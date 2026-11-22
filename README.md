@@ -79,6 +79,10 @@ pio run -t upload    # flashes connected Cardputer ADV automatically when in men
 | `src/writer.cpp`, `src/engine.cpp` | Flash backup, `0xB36014`/`0x856014`/`0xEB6014` detection, safe sector writer |
 | `src/ui.cpp`, `src/guided.cpp`, `src/advanced.cpp` | Polled TCA8418 ADV keyboard driver, 4-card icon menu, guided & advanced UI |
 
+The read-only FWSC component inspector and its host-test command are documented
+in [`docs/FWSC_INSPECTOR.md`](docs/FWSC_INSPECTOR.md). It enumerates package
+components without enabling multipart writes.
+
 ---
 
 ## Credits & Attribution

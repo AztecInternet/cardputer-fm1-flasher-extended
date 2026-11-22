@@ -74,6 +74,57 @@ static bool read_ufw(Stream &stream, uint32_t woven_blocks, uint32_t ufw_off, ui
     return true;
 }
 
+static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *identity, size_t identity_len,
+                              char *err, size_t errlen) {
+    uint32_t n = 0;
+    uint8_t blk[FWSC_BLOCK];
+    bool id_done = false;
+    size_t id_len = 0;
+
+    while (n < MAX_WOVEN_BLOCKS) {
+        if (stream.size < FWSC_BLOCK || n > stream.size / FWSC_BLOCK - 1) {
+            snprintf(err, errlen, "Not a valid .fwsc package");
+            return false;
+        }
+        if (!stream.read_at(n * FWSC_BLOCK, blk, FWSC_BLOCK)) {
+            snprintf(err, errlen, "Read error in .fwsc woven header");
+            return false;
+        }
+        uint8_t marker = blk[FWSC_KEEP];
+        if (n >= 20 && marker != 0x7D) break;
+        if (!id_done) {
+            if (marker == 0x7D) {
+                id_done = true;
+            } else if (id_len + 1 < identity_len) {
+                identity[id_len++] = (char)(uint8_t)(marker - (uint8_t)(n + 1));
+            }
+        }
+        n++;
+    }
+    if (n >= MAX_WOVEN_BLOCKS) {
+        snprintf(err, errlen, "Invalid .fwsc woven header");
+        return false;
+    }
+    identity[id_len] = 0;
+    *woven_blocks = n;
+    return true;
+}
+
+static uint32_t physical_offset(uint32_t woven_blocks, uint32_t logical_offset, bool *contiguous, uint32_t len) {
+    uint32_t woven_logical = woven_blocks * FWSC_KEEP;
+    if (logical_offset >= woven_logical) {
+        *contiguous = true;
+        return woven_blocks * FWSC_BLOCK + (logical_offset - woven_logical);
+    }
+    uint32_t block = logical_offset / FWSC_KEEP;
+    uint32_t in_block = logical_offset % FWSC_KEEP;
+    uint32_t available = woven_logical - logical_offset;
+    *contiguous = len <= FWSC_KEEP - in_block || len > available;
+    if (len > FWSC_KEEP - in_block && len <= available) *contiguous = false;
+    if (len > available) *contiguous = false;
+    return block * FWSC_BLOCK + in_block;
+}
+
 static void extract_model(const char *identity, char *model, size_t model_len) {
     const char *last_us = strrchr(identity, '_');
     size_t n = last_us ? (size_t)(last_us - identity) : strlen(identity);
@@ -197,6 +248,108 @@ static bool inspect_fwsc(Stream &stream, PackageInfo *out, char *err, size_t err
         return false;
     }
     out->kind = KIND_FWSC;
+    return true;
+}
+
+bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen) {
+    *out = PackageContents{};
+    if (stream.size < 0x1000) {
+        snprintf(err, errlen, "File too small for .fwsc");
+        return false;
+    }
+
+    uint32_t woven_blocks = 0;
+    if (!find_woven_header(stream, &woven_blocks, out->identity, sizeof(out->identity), err, errlen)) return false;
+    extract_model(out->identity, out->model, sizeof(out->model));
+    out->ufw_woven_blocks = woven_blocks;
+    if (woven_blocks > stream.size) {
+        snprintf(err, errlen, "Invalid .fwsc logical size");
+        return false;
+    }
+    out->logical_size = stream.size - woven_blocks;
+
+    uint8_t head[0x40];
+    if (!read_ufw(stream, woven_blocks, 0, head, sizeof(head))) {
+        snprintf(err, errlen, "Read error in UFW header");
+        return false;
+    }
+    enc(head, sizeof(head), 0xFFFF);
+    if (crc16_update(0, head + 2, 0x3E) != u16le(head, 0)) {
+        snprintf(err, errlen, "Bad .fwsc header CRC");
+        return false;
+    }
+
+    uint16_t list_crc = u16le(head, 2);
+    out->declared_size = u32le(head, 4);
+    if (out->declared_size != out->logical_size) {
+        snprintf(err, errlen, "UFW size is %lu, package contains %lu", (unsigned long)out->declared_size,
+                 (unsigned long)out->logical_size);
+        return false;
+    }
+    uint16_t count = u16le(head, 8);
+    if (count == 0 || count > MAX_COMPONENTS) {
+        snprintf(err, errlen, "Bad .fwsc component count (%u)", count);
+        return false;
+    }
+    uint32_t table_size = (uint32_t)count * 0x50;
+    if (out->logical_size < 0x40 || table_size > out->logical_size - 0x40) {
+        snprintf(err, errlen, "Truncated .fwsc component table");
+        return false;
+    }
+
+    uint16_t calc_list_crc = 0;
+    uint8_t entry[0x50];
+    for (uint16_t i = 0; i < count; i++) {
+        uint32_t entry_offset = 0x40 + (uint32_t)i * sizeof(entry);
+        if (!read_ufw(stream, woven_blocks, entry_offset, entry, sizeof(entry))) {
+            snprintf(err, errlen, "Read error in .fwsc component table");
+            return false;
+        }
+        calc_list_crc = crc16_update(calc_list_crc, entry, sizeof(entry));
+        enc(entry, sizeof(entry), 0xFFFF);
+
+        ComponentInfo &component = out->components[i];
+        component.type = u16le(entry, 0);
+        component.index = u16le(entry, 2);
+        component.declared_crc = u16le(entry, 4);
+        component.logical_offset = u32le(entry, 8);
+        component.size = u32le(entry, 12);
+        copy_cstr(component.name, sizeof(component.name), entry + 0x40, 16);
+        component.recognized_by_flasher = component.type == 0 && strcmp(component.name, "flash.bin") == 0;
+
+        if (component.logical_offset > out->logical_size || component.size > out->logical_size - component.logical_offset) {
+            snprintf(err, errlen, "Component %u (%s) outside package", i, component.name[0] ? component.name : "unnamed");
+            return false;
+        }
+        component.package_offset = physical_offset(woven_blocks, component.logical_offset,
+                                                   &component.package_contiguous, component.size);
+
+        uint8_t buf[512];
+        uint32_t done = 0;
+        uint16_t crc = 0;
+        while (done < component.size) {
+            size_t take = component.size - done < sizeof(buf) ? component.size - done : sizeof(buf);
+            if (!read_ufw(stream, woven_blocks, component.logical_offset + done, buf, take)) {
+                snprintf(err, errlen, "Read error in component %u (%s)", i,
+                         component.name[0] ? component.name : "unnamed");
+                return false;
+            }
+            crc = crc16_update(crc, buf, take);
+            done += (uint32_t)take;
+        }
+        component.calculated_crc = crc;
+        component.crc_valid = crc == component.declared_crc;
+        if (!component.crc_valid) {
+            snprintf(err, errlen, "Component %u (%s) CRC mismatch", i,
+                     component.name[0] ? component.name : "unnamed");
+            return false;
+        }
+    }
+    if (calc_list_crc != list_crc) {
+        snprintf(err, errlen, "Bad .fwsc file list CRC");
+        return false;
+    }
+    out->component_count = count;
     return true;
 }
 

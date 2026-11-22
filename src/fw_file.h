@@ -9,6 +9,7 @@ namespace fw {
 static constexpr uint32_t SECTOR = 0x1000;
 static constexpr uint32_t BOOT_AREA = 0x4000;
 static constexpr uint32_t FLASH_SIZE = 0x100000;
+static constexpr uint16_t MAX_COMPONENTS = 32;
 
 struct Stream {
     uint32_t size = 0;
@@ -33,12 +34,48 @@ struct PackageInfo {
     uint16_t flash_crc = 0;   // expected CRC16 of flash.bin
 };
 
+// One entry in the encrypted UFW file table inside an .fwsc package.
+// logical_offset is an offset in the de-woven UFW stream, not a flash address.
+// package_offset is the physical offset of the first byte in the .fwsc file;
+// package_contiguous is false when woven identity bytes interrupt the data.
+struct ComponentInfo {
+    char name[17] = {};
+    uint16_t type = 0;
+    uint16_t index = 0;
+    uint16_t declared_crc = 0;
+    uint16_t calculated_crc = 0;
+    uint32_t logical_offset = 0;
+    uint32_t package_offset = 0;
+    uint32_t size = 0;
+    bool package_contiguous = false;
+    bool crc_valid = false;
+    bool recognized_by_flasher = false;  // exactly type-0 flash.bin today
+    bool destination_known = false;      // UFW entries do not declare one
+    uint32_t destination = 0;
+};
+
+struct PackageContents {
+    char identity[64] = {};
+    char model[48] = {};
+    uint32_t logical_size = 0;       // actual de-woven UFW stream size
+    uint32_t declared_size = 0;      // UFW header field; reported, not treated as a flash address
+    uint32_t ufw_woven_blocks = 0;
+    uint16_t component_count = 0;
+    ComponentInfo components[MAX_COMPONENTS] = {};
+};
+
 uint16_t crc16_update(uint16_t crc, const uint8_t *d, size_t n);
 void enc(uint8_t *d, size_t n, uint16_t key);
 
 // Parses and CRC-verifies a .fwsc package or .bin image from `stream`.
 // `filename` is used as a hint for extension (.fwsc vs .bin).
 bool inspect(Stream &stream, const char *filename, PackageInfo *out, char *err, size_t errlen);
+
+// Enumerates and CRC-checks every UFW file-table entry in an .fwsc package.
+// This is read-only and does not require an FM-1. It does not infer destination
+// flash addresses from component names. Unlike inspect(), flash.bin is not
+// required, so package-analysis tools can describe otherwise valid containers.
+bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen);
 
 // Reads `len` bytes from the logical flash image inside `pkg` at `flash_addr`
 // (where `flash_addr` is 0..pkg.flash_len for FWSC/BIN_FULL, or 0x04000..0x04000+flash_len for BIN_APP).
