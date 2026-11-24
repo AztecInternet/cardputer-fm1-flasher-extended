@@ -1,3 +1,9 @@
 .pio/
 .vscode/
 dist/
+
+# Local verification logs
+task-004b-verification.log
+
+# Documentation backups
+docs/backups/
