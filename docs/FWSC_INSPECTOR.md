@@ -3,6 +3,10 @@
 `src/fw_file.cpp` contains a streaming, read-only inspector for M-VAVE/JieLi
 `.fwsc` packages. It does not connect to or write to a synthesizer.
 
+The general content-first artifact graph built on this parser is documented in
+[`ARTIFACT_MODEL.md`](ARTIFACT_MODEL.md). The FWSC parser remains the single
+implementation of FWSC/UFW structure and CRC validation.
+
 ## Verified container structure
 
 An `.fwsc` file is a JieLi UFW image with a product identity woven into its

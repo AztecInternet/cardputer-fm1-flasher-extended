@@ -77,6 +77,23 @@ bool inspect(Stream &stream, const char *filename, PackageInfo *out, char *err, 
 // required, so package-analysis tools can describe otherwise valid containers.
 bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen);
 
+// Content-only probe for the woven FWSC prefix. This deliberately does not
+// validate the package: malformed and CRC-damaged FWSC files still need to be
+// recognisable as FWSC candidates by read-only inspection tools.
+bool looks_like_fwsc(Stream &stream);
+
+// Extracts the woven package identity without parsing the UFW header/table.
+// Useful for reporting malformed packages when their outer identity is intact.
+bool read_fwsc_identity(Stream &stream, char *identity, size_t identity_len,
+                        uint32_t *woven_blocks, char *err, size_t errlen);
+
+// Reads a bounded range from the logical, de-woven UFW stream. `logical_size`
+// is normally PackageContents::logical_size. This exposes no destination or
+// installation semantics; it exists so container components can be inspected
+// through streaming subrange views without copying them into RAM.
+bool read_ufw_bytes(Stream &stream, uint32_t woven_blocks, uint32_t logical_size,
+                    uint32_t offset, uint8_t *buf, size_t len);
+
 // Reads `len` bytes from the logical flash image inside `pkg` at `flash_addr`
 // (where `flash_addr` is 0..pkg.flash_len for FWSC/BIN_FULL, or 0x04000..0x04000+flash_len for BIN_APP).
 bool read_flash_bytes(Stream &stream, const PackageInfo &pkg, uint32_t flash_addr, uint8_t *buf, size_t len);

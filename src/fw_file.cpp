@@ -74,6 +74,38 @@ static bool read_ufw(Stream &stream, uint32_t woven_blocks, uint32_t ufw_off, ui
     return true;
 }
 
+bool read_ufw_bytes(Stream &stream, uint32_t woven_blocks, uint32_t logical_size,
+                    uint32_t offset, uint8_t *buf, size_t len) {
+    if (offset > logical_size || len > (size_t)(logical_size - offset)) return false;
+    if (woven_blocks > stream.size || logical_size != stream.size - woven_blocks) return false;
+    return read_ufw(stream, woven_blocks, offset, buf, len);
+}
+
+bool looks_like_fwsc(Stream &stream) {
+    // Probe the fixed 20-block woven identity field. A candidate needs a
+    // non-empty printable identity followed by its 0x7D terminator/padding;
+    // printable marker bytes alone are too weak and can match uniform raw data.
+    // The full parser still enforces the header, table and all CRCs.
+    uint32_t blocks = stream.size / FWSC_BLOCK;
+    if (blocks < 4) return false;
+    if (blocks > 20) blocks = 20;
+    bool have_identity = false;
+    bool have_terminator = false;
+    for (uint32_t n = 0; n < blocks; n++) {
+        uint8_t marker = 0;
+        if (!stream.read_at(n * FWSC_BLOCK + FWSC_KEEP, &marker, 1)) return false;
+        if (marker == 0x7D) {
+            have_terminator = true;
+            continue;
+        }
+        if (have_terminator) return false;
+        uint8_t decoded = (uint8_t)(marker - (uint8_t)(n + 1));
+        if (decoded < 0x20 || decoded > 0x7E) return false;
+        have_identity = true;
+    }
+    return have_identity && have_terminator;
+}
+
 static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *identity, size_t identity_len,
                               char *err, size_t errlen) {
     uint32_t n = 0;
@@ -108,6 +140,16 @@ static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *iden
     identity[id_len] = 0;
     *woven_blocks = n;
     return true;
+}
+
+bool read_fwsc_identity(Stream &stream, char *identity, size_t identity_len,
+                        uint32_t *woven_blocks, char *err, size_t errlen) {
+    if (!identity || identity_len == 0 || !woven_blocks) {
+        if (err && errlen) snprintf(err, errlen, "Invalid FWSC identity destination");
+        return false;
+    }
+    identity[0] = 0;
+    return find_woven_header(stream, woven_blocks, identity, identity_len, err, errlen);
 }
 
 static uint32_t physical_offset(uint32_t woven_blocks, uint32_t logical_offset, bool *contiguous, uint32_t len) {

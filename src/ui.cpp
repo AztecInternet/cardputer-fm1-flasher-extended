@@ -193,6 +193,11 @@ int read_key() {
     if (st.del) return 27;
     if (!st.word.empty()) {
         char c = st.word[0];
+        // M5Cardputer <= 1.1.x exposes Fn and the base character separately.
+        // These combinations are the arrow legends printed on Cardputer keys
+        // and match M5Stack's current upstream Fn-layer key map.
+        const int arrow = ui_key::normalize_cardputer_arrow(st.fn, c);
+        if (arrow) return arrow;
         if (c == '`') return 27;
         return tolower(c);
     }

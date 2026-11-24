@@ -4,6 +4,8 @@
 #include <HWCDC.h>
 #include <M5Cardputer.h>
 
+#include "ui_keys.h"
+
 extern HWCDC dbg_serial;
 
 // Not a global reference: M5Cardputer lives in another file and may not be
@@ -22,7 +24,9 @@ static constexpr uint16_t CYAN = 0x065F, GREEN = 0x2F2D, ORANGE = 0xFCE3, RED = 
 // --- keys
 void init_keyboard();
 bool g0_pressed();
-// '\n' ENTER or G0, 27 ESC (` or DEL), a lower-case letter or digit, or 0.
+// '\n' ENTER or G0, 27 ESC (` or DEL), a ui_key navigation value, a
+// lower-case printable character, or 0. On the installed M5Cardputer library,
+// the physical arrows are Fn+; (up), Fn+, (left), Fn+. (down), Fn+/ (right).
 int read_key();
 void wait_released();
 bool any_key_cancel();

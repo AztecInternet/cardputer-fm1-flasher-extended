@@ -5,6 +5,7 @@
 #include "engine.h"
 #include "flasher.h"
 #include "hub.h"
+#include "inspector_ui.h"
 #include "modes.h"
 #include "sdcard.h"
 #include "uboot_host.h"
@@ -17,7 +18,7 @@ namespace advanced {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 
-static constexpr int ADV_ITEMS = 8;
+static constexpr int ADV_ITEMS = 9;
 static const char *const ADV_LABELS[ADV_ITEMS] = {
     "Connect (unit OFF -> USB key)",
     "Connect via USB-MIDI (unit ON)",
@@ -26,6 +27,7 @@ static const char *const ADV_LABELS[ADV_ITEMS] = {
     "Key only -> move cable to PC",
     "Pin check (unplugged)",
     "Pulse test (unplugged)",
+    "Firmware Inspector",
     "Back to Home menu",
 };
 
@@ -39,7 +41,7 @@ static void draw_adv_menu(int sel) {
     lcd.printf("Advanced %s", APP_VERSION);
     lcd.setTextSize(1);
     for (int i = 0; i < ADV_ITEMS; i++) {
-        int y = 23 + i * 12;
+        int y = 22 + i * 11;
         if (i == sel) {
             lcd.fillRect(0, y - 1, 240, 11, 0x0210);
             lcd.setTextColor(TFT_WHITE, 0x0210);
@@ -356,6 +358,7 @@ void run() {
         else if (k == 'h') act = 4;
         else if (k == 'p') act = 5;
         else if (k == 't') act = 6;
+        else if (k == 'i') act = 7;
 
         if (act == 0) {
             ui::wait_released();
@@ -408,6 +411,10 @@ void run() {
             while (!ui::read_key()) delay(20);
             draw_adv_menu(sel);
         } else if (act == 7) {
+            ui::wait_released();
+            inspector_ui::run();
+            draw_adv_menu(sel);
+        } else if (act == 8) {
             ui::wait_released();
             return;
         }
