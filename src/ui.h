@@ -1,10 +1,11 @@
 // Screen and keys: the log (to /fm1/log.txt and the advanced mode's console)
-// and the guided mode's pages (a picture, a few large words, the key to press).
+// and the guided mode's instrument-styled pages.
 #pragma once
 #include <HWCDC.h>
 #include <M5Cardputer.h>
 
 #include "ui_keys.h"
+#include "contextual_ui.h"
 
 extern HWCDC dbg_serial;
 
@@ -31,8 +32,12 @@ int read_key();
 void wait_released();
 bool any_key_cancel();
 
-// --- graphical icon menu on home screen (returns 0..3: Hub, SD Flash, Rescue, Advanced)
+// --- Phase 1 primary navigation
+// Returns 0..3: Install Firmware, Rescue, Advanced, Settings.
 int home_menu(int initial_sel = 0);
+// Returns 0 for SD Card, 1 for Firmware Hub, or -1 to return Home.
+int firmware_source_menu(int initial_sel = 0);
+void settings_screen();
 
 // --- the advanced mode's console: a title, the last log lines, a status line
 void console(const char *title, uint16_t color);
@@ -40,17 +45,16 @@ void status(const char *fmt, ...);
 void clear_log();
 void show_console();  // the log as it is, for "details" from the guided mode
 
-// --- guided pages: the picture on the left, the words on the right, and at
-// the bottom the key to press (key nullptr: none), what it does, and a small
-// grey label on the right (another key: "esc", "A: advanced").
+// --- guided pages: measured body text, semantic status and contextual actions.
+// Legacy key/hint/right data remains accepted while guided.cpp derives the
+// visible action labels from each page's existing accepted-key set.
 void page(const char *art, uint16_t accent, const char *title, const char *body, const char *key = nullptr,
-          const char *hint = nullptr, const char *right = "esc");
+          const char *hint = nullptr, const char *right = "esc",
+          const contextual_ui::Actions &actions = {});
 // A line in colour under the page's words (e.g. "Card found").
 void note(uint16_t color, const char *text);
 // A bar under the page's words (done of total).
 void progress(uint32_t done, uint32_t total);
-// The page's bottom line, replaced (e.g. a live state).
-void footer(uint16_t color, const char *text);
 // Three dots that move: call it often while waiting.
 void spinner();
 

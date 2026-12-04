@@ -10,15 +10,9 @@ namespace {
 
 static const HelpTopic TOPICS[TOPIC_COUNT] = {
     {
-        "Wi-Fi Hub",
-        "Browse available firmware, read descriptions and download files to an SD card. Selecting a catalog item does "
-        "not prove device compatibility, and catalog metadata does not authorise flashing.",
-    },
-    {
-        "SD Flash",
-        "Select a firmware file stored on the SD card and enter the existing validation and flashing workflow. The "
-        "workflow checks the file and connected device before writing. Unknown firmware or devices are not promised "
-        "support.",
+        "Install Firmware",
+        "Choose SD Card or Firmware Hub, then use the same validated request-driven installation workflow. Package "
+        "validation, target checks, deliberate confirmation and final verification remain required.",
     },
     {
         "Rescue",
@@ -30,9 +24,12 @@ static const HelpTopic TOPICS[TOPIC_COUNT] = {
         "Open technical connection options, firmware utilities, diagnostic tests and the read-only Firmware Inspector. "
         "Some operations can modify connected hardware. Inspector demonstration screens are not production inspection.",
     },
+    {
+        "Settings",
+        "View application settings when configurable options become available. This phase does not change firmware, "
+        "device, transport, rescue or safety behaviour, and no new hardware setting is introduced.",
+    },
 };
-
-static constexpr char FOOTER[] = ";UP .DOWN   I/ESC CLOSE";
 
 static bool append_line(WrappedText *output, const char *text, size_t length) {
     if (output->count >= MAX_LINES) return false;
@@ -89,6 +86,7 @@ static bool append_word(const ui_type::Font &font, const char *word, size_t leng
 const HelpTopic &topic_for_home(uint8_t home_item) { return TOPICS[home_item < TOPIC_COUNT ? home_item : 0]; }
 
 Input map_key(int key) {
+    if (key == '4') return INPUT_CLOSE;
     if (key == ui_key::UP || key == ';') return INPUT_UP;
     if (key == ui_key::DOWN || key == '.') return INPUT_DOWN;
     if (key == 'i' || key == 27) return INPUT_CLOSE;
@@ -154,8 +152,6 @@ bool has_below(const State &state, uint8_t line_count) {
     return static_cast<uint16_t>(state.scroll) + VISIBLE_LINES < line_count;
 }
 
-const char *footer_text() { return FOOTER; }
-
 }  // namespace help_ui
 
 #ifdef ARDUINO
@@ -171,26 +167,29 @@ namespace {
 static constexpr int BODY_X = 8;
 static constexpr int BODY_Y = 26;
 static constexpr int INDICATOR_X = 232;
-static constexpr ui_type::Rect BODY_CLIP = {BODY_X, BODY_Y, BODY_WIDTH, 89};
+static constexpr ui_type::Rect BODY_CLIP = {BODY_X, BODY_Y, BODY_WIDTH, 66};
 
 static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {
     lcd.startWrite();
-    lcd.fillScreen(ui_present::COLOR_BG);
-    ui_present::header(topic.title, "HELP", ui_present::COLOR_ACCENT);
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header(topic.title, "HELP");
     for (uint8_t row = 0; row < VISIBLE_LINES; row++) {
         const uint8_t line = state.scroll + row;
         if (line >= wrapped.count) break;
-        ui_present::text(inspector_fonts::Barlow15, BODY_X, BODY_Y + row * inspector_fonts::Barlow15.line_height,
-                         wrapped.lines[line], ui_present::COLOR_PRIMARY, ui_present::COLOR_BG, 0, &BODY_CLIP);
+        ui_present::text(inspector_fonts::BarlowMedium18, BODY_X,
+                         BODY_Y + row * inspector_fonts::BarlowMedium18.line_height,
+                         wrapped.lines[line], ui_present::COLOR_PALE_ORANGE,
+                         ui_present::COLOR_DARK_TEAL, 0, &BODY_CLIP);
     }
     if (has_above(state)) {
         lcd.fillTriangle(INDICATOR_X, BODY_Y + 2, INDICATOR_X - 4, BODY_Y + 7, INDICATOR_X + 4, BODY_Y + 7,
-                         ui_present::COLOR_ACCENT);
+                         ui_present::COLOR_PALE_ORANGE);
     }
     if (has_below(state, wrapped.count)) {
-        lcd.fillTriangle(INDICATOR_X, 111, INDICATOR_X - 4, 106, INDICATOR_X + 4, 106, ui_present::COLOR_ACCENT);
+        lcd.fillTriangle(INDICATOR_X, 104, INDICATOR_X - 4, 99, INDICATOR_X + 4, 99,
+                         ui_present::COLOR_PALE_ORANGE);
     }
-    ui_present::footer(footer_text());
+    ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
     lcd.endWrite();
 }
 
@@ -198,7 +197,7 @@ static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State
 
 void run(const HelpTopic &topic) {
     WrappedText wrapped;
-    wrap_text(inspector_fonts::Barlow15, topic.body, BODY_WIDTH, &wrapped);
+    wrap_text(inspector_fonts::BarlowMedium18, topic.body, BODY_WIDTH, &wrapped);
     State state;
     draw(topic, wrapped, state);
     ui::wait_released();

@@ -16,6 +16,7 @@
 #include "help_ui.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
+#include "search_ui.h"
 #include "sdcard.h"
 #include "ui.h"
 #include "ui_presentation.h"
@@ -58,10 +59,6 @@ enum CatId : uint8_t {
     CAT_TRACKER = 4,
     CAT_OTHER = 5,
     CAT_COUNT = 6,
-};
-
-static const uint16_t CAT_COLORS[CAT_COUNT] = {
-    ui::CYAN, 0x3E7F, ui::GREEN, ui::ORANGE, 0xF81F, ui::YELLOW,
 };
 
 // In-memory catalog cache (used ONLY when no SD card is inserted)
@@ -128,31 +125,26 @@ static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool 
 }
 
 static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {
-    size_t len = strlen(out);
+    search_ui::State state = search_ui::initial_state(out, maxlen);
     auto redraw = [&]() {
         lcd.startWrite();
-        lcd.fillScreen(TFT_BLACK);
-        lcd.setFont(&fonts::Font0);
-        lcd.setTextSize(2);
-        lcd.setTextColor(ui::CYAN, TFT_BLACK);
-        lcd.setCursor(4, 4);
-        lcd.print(title);
-        lcd.setTextSize(1);
-        lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-        lcd.setCursor(4, 28);
-        lcd.print(subtitle);
-        lcd.drawRoundRect(4, 48, 232, 24, 4, ui::CYAN);
-        lcd.fillRect(6, 50, 228, 20, TFT_BLACK);
-        lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-        lcd.setCursor(8, 56);
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header(title, "SEARCH");
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, 27, 224, subtitle,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+        lcd.fillRoundRect(6, 51, 228, 31, 2, ui_present::COLOR_INSTRUMENT_SELECTED);
+        lcd.drawRoundRect(6, 51, 228, 31, 2, ui_present::COLOR_PALE_TEAL);
+        char shown[24];
         if (mask) {
-            for (size_t i = 0; i < len && i < 35; i++) lcd.print('*');
+            const size_t count = state.length < sizeof shown - 1 ? state.length : sizeof shown - 1;
+            memset(shown, '*', count);
+            shown[count] = 0;
         } else {
-            lcd.print(len > 35 ? out + len - 35 : out);
+            ui_type::ellipsize(inspector_fonts::BarlowMedium18, out, 214, shown, sizeof shown);
         }
-        lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-        lcd.setCursor(4, 124);
-        lcd.print("ENTER confirm  DEL erase  ` cancel");
+        ui_present::fitted_text(inspector_fonts::BarlowMedium18, 12, 55, 214, shown,
+                                ui_present::COLOR_SELECTED_TEXT, ui_present::COLOR_INSTRUMENT_SELECTED);
+        ui_present::instrument_input_bar("ESC CANCEL", "ENTER SEARCH");
         lcd.endWrite();
     };
     redraw();
@@ -164,24 +156,16 @@ static bool prompt_text(const char *title, const char *subtitle, char *out, size
             delay(15);
             continue;
         }
-        if (esc) {
+        const search_ui::Effect effect = search_ui::apply_key(&state, c, ent, bs, esc);
+        if (effect == search_ui::EFFECT_CANCEL) {
             ui::wait_released();
             return false;
         }
-        if (ent) {
+        if (effect == search_ui::EFFECT_ACCEPT) {
             ui::wait_released();
             return true;
         }
-        if (bs) {
-            if (len > 0) {
-                out[--len] = 0;
-                redraw();
-            }
-        } else if (c >= 32 && c < 127 && len + 1 < maxlen) {
-            out[len++] = (char)c;
-            out[len] = 0;
-            redraw();
-        }
+        if (effect == search_ui::EFFECT_REDRAW) redraw();
     }
 }
 
@@ -741,133 +725,29 @@ static bool read_entry(int raw_idx, HubEntry *out) {
     return true;
 }
 
-// Crisp vector preview artwork for each firmware category inside (x, y, w, h)
-static void draw_cat_preview(CatId cat, int x, int y, int w, int h, uint16_t col, bool mini = false) {
-    lcd.fillRoundRect(x, y, w, h, 4, 0x0841);
-    lcd.drawRoundRect(x, y, w, h, 4, col);
-    int cx = x + w / 2;
-    int cy = y + h / 2;
-
-    if (cat == CAT_SYNTH) {
-        // Mini piano keys + sawtooth waveform
-        int kw = w - 10, kx = x + 5, ky = y + h - (mini ? 12 : 18);
-        int kh = mini ? 8 : 13;
-        int nkeys = mini ? 5 : 7;
-        int step = kw / nkeys;
-        for (int i = 0; i < nkeys; i++) {
-            lcd.fillRect(kx + i * step, ky, step - 1, kh, TFT_WHITE);
-            if (i != 2 && i != 6 && i + 1 < nkeys) {
-                lcd.fillRect(kx + i * step + step - 2, ky, 3, kh / 2 + 1, TFT_BLACK);
-            }
-        }
-        int wy = y + (mini ? 8 : 13);
-        int amp = mini ? 5 : 8;
-        lcd.drawLine(x + 6, wy + amp, cx - 6, wy - amp, col);
-        lcd.drawLine(cx - 6, wy - amp, cx - 6, wy + amp, col);
-        lcd.drawLine(cx - 6, wy + amp, cx + 8, wy - amp, col);
-        lcd.drawLine(cx + 8, wy - amp, cx + 8, wy + amp, col);
-        lcd.drawLine(cx + 8, wy + amp, x + w - 6, wy - amp, col);
-    } else if (cat == CAT_GROOVE) {
-        // 4x2 (mini) or 4x3 (full) step sequencer pad grid
-        int rows = mini ? 2 : 3;
-        int cols = 4;
-        int pw = (w - 14) / cols;
-        int ph = (h - 10) / rows;
-        int sx = x + (w - cols * pw) / 2 + 1;
-        int sy = y + (h - rows * ph) / 2 + 1;
-        static const uint8_t PAT[12] = {1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1};
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                bool on = PAT[(r * cols + c) % 12];
-                uint16_t pc = on ? (c == 0 ? TFT_WHITE : col) : 0x2104;
-                lcd.fillRoundRect(sx + c * pw, sy + r * ph, pw - 2, ph - 2, 2, pc);
-            }
-        }
-    } else if (cat == CAT_DRUMS) {
-        // Drum pads + kick circle
-        lcd.drawCircle(cx - (mini ? 8 : 12), cy, mini ? 7 : 12, col);
-        lcd.fillCircle(cx - (mini ? 8 : 12), cy, mini ? 3 : 5, col);
-        int px = cx + (mini ? 2 : 4);
-        int sz = mini ? 7 : 11;
-        lcd.fillRoundRect(px, cy - sz - 1, sz, sz, 2, TFT_WHITE);
-        lcd.fillRoundRect(px + sz + 2, cy - sz - 1, sz, sz, 2, col);
-        lcd.fillRoundRect(px, cy + 2, sz, sz, 2, col);
-        lcd.fillRoundRect(px + sz + 2, cy + 2, sz, sz, 2, 0x3186);
-    } else if (cat == CAT_TRACKER) {
-        // Tracker pattern columns
-        int rows = mini ? 4 : 6;
-        int sy = y + 5;
-        int rh = (h - 10) / rows;
-        for (int r = 0; r < rows; r++) {
-            int ry = sy + r * rh;
-            uint16_t rc = (r == 1) ? TFT_WHITE : col;
-            lcd.fillRect(x + 5, ry, 8, rh - 2, rc);
-            lcd.fillRect(x + 16, ry, (w - 28) / 2, rh - 2, (r % 2 == 0) ? col : 0x2104);
-            lcd.fillRect(x + 19 + (w - 28) / 2, ry, (w - 28) / 2, rh - 2, (r % 2 == 1) ? col : 0x2104);
-        }
-    } else if (cat == CAT_OTHER) {
-        // Chords / Tools: 3 stacked harmonic bars + FM-1 badge
-        int bw = w - 16;
-        int bh = mini ? 4 : 6;
-        lcd.fillRoundRect(x + 8, y + 6, bw, bh, 2, col);
-        lcd.fillRoundRect(x + 8, y + 6 + bh + 3, bw - 8, bh, 2, TFT_WHITE);
-        lcd.fillRoundRect(x + 8, y + 6 + (bh + 3) * 2, bw - 4, bh, 2, col);
-    } else {
-        // ALL: Globe / Hub signal arcs + grid
-        lcd.drawCircle(cx, cy, mini ? 9 : 14, col);
-        lcd.drawFastHLine(cx - (mini ? 9 : 14), cy, mini ? 18 : 28, col);
-        lcd.drawFastVLine(cx, cy - (mini ? 9 : 14), mini ? 18 : 28, col);
-        lcd.drawEllipse(cx, cy, mini ? 5 : 7, mini ? 9 : 14, col);
-    }
-}
-
 static void draw_category_menu(int sel) {
     lcd.startWrite();
-    lcd.fillScreen(ui_present::COLOR_BG);
-    lcd.setFont(&fonts::Font0);
-    lcd.setTextSize(1);
-    lcd.setTextColor(ui::CYAN, TFT_BLACK);
-    lcd.setCursor(4, 3);
-    lcd.print("thefirmwarehub.com");
-    lcd.setTextDatum(top_right);
-    lcd.setTextColor(filter_new_only ? ui::GREEN : ui::ORANGE, TFT_BLACK);
-    lcd.drawString(filter_new_only ? "[NEW 0xB36014]" : "[ALL CHIPS]", 236, 3);
-    lcd.setTextDatum(top_left);
-    lcd.drawFastHLine(0, 14, 240, 0x2104);
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Firmware Hub", filter_new_only ? "NEW" : "ALL");
 
-    // 2 rows x 3 cols of category cards
     for (int i = 0; i < CAT_COUNT; i++) {
         int col = i % 3;
         int row = i / 3;
-        int x = 4 + col * 78;
-        int y = 18 + row * 47;
-        int w = 74, h = 43;
-        bool active = (i == sel);
-        uint16_t ac = CAT_COLORS[i];
-        uint16_t bg = active ? ui_present::COLOR_SELECTED : ui_present::COLOR_BG;
-        if (active) {
-            lcd.fillRoundRect(x, y, w, h, 5, bg);
-            lcd.drawRoundRect(x, y, w, h, 5, ac);
-            lcd.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 4, ac);
-        } else {
-            lcd.drawRoundRect(x, y, w, h, 5, ui_present::COLOR_SEPARATOR);
-        }
-        draw_cat_preview((CatId)i, x + 5, y + 4, 20, 16, active ? ac : ui::GREY, true);
+        int x = hub_ui::CATEGORY_TILE_X + col * (hub_ui::CATEGORY_TILE_WIDTH + hub_ui::CATEGORY_TILE_X_GAP);
+        int y = hub_ui::CATEGORY_TILE_Y + row * (hub_ui::CATEGORY_TILE_HEIGHT + hub_ui::CATEGORY_TILE_Y_GAP);
         char count[8];
         snprintf(count, sizeof count, "%d", cat_counts[i]);
-        ui_present::text_right(inspector_fonts::Barlow15, x + w - 5, y + 2, count,
-                               active ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED, bg);
-        ui_present::fitted_text(inspector_fonts::Barlow15, x + 5, y + 22, w - 10, hub_ui::category_name(i),
-                                active ? ac : ui_present::COLOR_PRIMARY, bg);
+        ui_present::instrument_tile(x, y, hub_ui::CATEGORY_TILE_WIDTH, hub_ui::CATEGORY_TILE_HEIGHT,
+                                    hub_ui::category_name(i), count, i == sel);
     }
 
-    ui_present::footer(hub_ui::category_footer_text());
+    ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_CATEGORIES));
     lcd.endWrite();
 }
 
 static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     lcd.startWrite();
-    lcd.fillScreen(ui_present::COLOR_BG);
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     char status[24];
     if (view_count > 0) {
         snprintf(status, sizeof status, "%s %u/%d", filter_new_only ? "NEW" : "ALL",
@@ -875,16 +755,13 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     } else {
         snprintf(status, sizeof status, "%s 0/0", filter_new_only ? "NEW" : "ALL");
     }
-    ui_present::header(hub_ui::category_name(cat), status,
-                       filter_new_only ? ui_present::COLOR_SUCCESS : ui_present::COLOR_WARNING);
+    ui_present::instrument_header(hub_ui::category_name(cat), status);
 
     if (view_count == 0) {
-        ui_present::text(inspector_fonts::Barlow15, 8, 38,
-                         total_entries == 0 ? "No catalog loaded." : "No matching firmwares.",
-                         ui_present::COLOR_PRIMARY);
-        ui_present::text(inspector_fonts::Barlow15, 8, 60, "U updates; C changes chip filter.",
-                         ui_present::COLOR_MUTED);
-        ui_present::footer(hub_ui::browser_footer_text());
+        ui_present::instrument_body_line(38,
+            total_entries == 0 ? "No catalog loaded." : "No matching firmwares.");
+        ui_present::instrument_body_line(64, "U updates; C changes filter.", ui_present::COLOR_PALE_TEAL);
+        ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_BROWSER));
         lcd.endWrite();
         return;
     }
@@ -893,8 +770,6 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     bool use_sd = sd_ready() && SD.exists(INDEX_PATH);
     if (use_sd) idx = SD.open(INDEX_PATH, FILE_READ);
 
-    static constexpr int ROW_Y = 26;
-    static constexpr int ROW_PITCH = 22;
     for (int i = 0; i < hub_ui::BROWSER_VISIBLE_ROWS && state.first_visible + i < view_count; i++) {
         HubEntry e{};
         int raw = view_idx[state.first_visible + i];
@@ -905,28 +780,22 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         } else if (ram_entries && raw < ram_count) {
             e = ram_entries[raw];
         }
-        const int y = ROW_Y + i * ROW_PITCH;
+        const int y = hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool active = state.first_visible + i == state.selection;
-        const uint16_t background = active ? ui_present::COLOR_SELECTED : ui_present::COLOR_BG;
-        if (active) {
-            lcd.fillRect(5, y - 1, 230, 21, background);
-            lcd.fillRect(5, y + 4, 3, 12, CAT_COLORS[kind_to_cat(e.kind)]);
-        } else {
-            lcd.drawFastHLine(9, y + 20, 226, ui_present::COLOR_SEPARATOR);
-        }
-        ui_present::fitted_text(active ? inspector_fonts::Barlow18 : inspector_fonts::Barlow15,
-                                active ? 13 : 10, y, active ? 216 : 220, e.name,
-                                active ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED, background);
+        ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT, e.name, active,
+                             ui_present::ICON_NONE, hub_ui::human_kind(e.kind));
+        if (!active) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
+                                      ui_present::COLOR_TEAL_DIVIDER);
     }
     if (idx) idx.close();
 
     if (hub_ui::has_above(state)) {
-        lcd.fillTriangle(232, 27, 228, 32, 236, 32, ui_present::COLOR_ACCENT);
+        lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
     }
     if (hub_ui::has_below(state, view_count)) {
-        lcd.fillTriangle(232, 112, 228, 107, 236, 107, ui_present::COLOR_ACCENT);
+        lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
     }
-    ui_present::footer(hub_ui::browser_footer_text());
+    ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_BROWSER));
     lcd.endWrite();
 }
 
@@ -1066,24 +935,18 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
 }
 
 static void show_detail(const HubEntry &e) {
-    CatId cat = kind_to_cat(e.kind);
-    uint16_t col = CAT_COLORS[cat];
     uint16_t desc_scroll = 0;
     const char *desc = e.what[0] ? e.what : "Open-source FM-1 firmware from thefirmwarehub.com.";
     static constexpr int DESC_WIDTH = 216;
+    static constexpr int DESC_Y = 65;
+    static constexpr uint8_t VISIBLE_DESC_LINES = 2;
     char kind_size[64];
     char stars[12];
     hub_ui::format_metadata(e.kind, e.size, 0, kind_size, sizeof kind_size);
     snprintf(stars, sizeof stars, "%u", static_cast<unsigned>(e.stars));
-    const int chip_width = ui_type::text_width(inspector_fonts::Barlow15, "ANY", 0);
-    const int stars_width = 24 + ui_type::text_width(inspector_fonts::Barlow15, stars, 0);
-    const bool metadata_two_lines = ui_type::text_width(inspector_fonts::Barlow15, kind_size, 0) + stars_width +
-                                        chip_width + 24 >
-                                    224;
-    const int desc_y = metadata_two_lines ? 79 : 61;
-    const uint8_t visible_desc_lines = metadata_two_lines ? 2 : hub_ui::DETAIL_VISIBLE_LINES;
+    const char *chip = e.chip == CHIP_OLD ? "OLD" : (e.chip == CHIP_NEW ? "NEW" : "ANY");
     const uint16_t desc_lines = hub_ui::wrapped_line_count(inspector_fonts::Barlow15, desc, DESC_WIDTH);
-    const uint16_t max_scroll = hub_ui::maximum_scroll(desc_lines, visible_desc_lines);
+    const uint16_t max_scroll = hub_ui::maximum_scroll(desc_lines, VISIBLE_DESC_LINES);
 
     auto draw_star = [&](int x, int y) {
         lcd.drawLine(x + 4, y, x + 5, y + 3, ui_present::COLOR_WARNING);
@@ -1100,48 +963,45 @@ static void show_detail(const HubEntry &e) {
 
     auto draw_detail = [&]() {
         lcd.startWrite();
-        lcd.fillScreen(ui_present::COLOR_BG);
-        draw_cat_preview(cat, 6, 3, 34, 24, col, true);
-        ui_present::fitted_text(inspector_fonts::Barlow18, 46, 1, 188, e.name, col);
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header(e.name, chip);
 
         char identity[72] = "";
         if (e.version[0] && e.author[0]) snprintf(identity, sizeof identity, "v%s by %s", e.version, e.author);
         else if (e.version[0]) snprintf(identity, sizeof identity, "v%s", e.version);
         else if (e.author[0]) snprintf(identity, sizeof identity, "By %s", e.author);
-        ui_present::fitted_text(inspector_fonts::Barlow15, 46, 22, 188, identity, ui_present::COLOR_MUTED);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, 25, 224, identity,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
 
-        int metadata_x = 8;
         if (kind_size[0]) {
-            metadata_x += ui_present::text(inspector_fonts::Barlow15, metadata_x, 40, kind_size,
-                                            ui_present::COLOR_PRIMARY);
+            ui_present::fitted_text(inspector_fonts::Barlow15, 8, 43, 150, kind_size,
+                                    ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
         }
-        if (kind_size[0]) metadata_x += 11;
-        draw_star(metadata_x, 44);
-        ui_present::text(inspector_fonts::Barlow15, metadata_x + 13, 40, stars, ui_present::COLOR_WARNING);
-        const char *chip = e.chip == CHIP_OLD ? "OLD" : (e.chip == CHIP_NEW ? "NEW" : "ANY");
-        ui_present::text_right(inspector_fonts::Barlow15, 232, metadata_two_lines ? 58 : 40, chip,
-                               e.chip == CHIP_OLD ? ui_present::COLOR_ERROR : ui_present::COLOR_SUCCESS);
-        lcd.drawFastHLine(8, desc_y - 3, 224, ui_present::COLOR_SEPARATOR);
+        draw_star(177, 47);
+        ui_present::text(inspector_fonts::Barlow15, 190, 43, stars, ui_present::COLOR_PALE_TEAL,
+                         ui_present::COLOR_DARK_TEAL);
+        lcd.drawFastHLine(8, DESC_Y - 3, 224, ui_present::COLOR_TEAL_DIVIDER);
 
-        const ui_type::Rect desc_clip = {8, static_cast<int16_t>(desc_y), DESC_WIDTH,
-                                         static_cast<int16_t>(visible_desc_lines * inspector_fonts::Barlow15.line_height)};
-        for (uint8_t row = 0; row < visible_desc_lines; row++) {
+        const ui_type::Rect desc_clip = {8, DESC_Y, DESC_WIDTH,
+                                         static_cast<int16_t>(VISIBLE_DESC_LINES * inspector_fonts::Barlow15.line_height)};
+        for (uint8_t row = 0; row < VISIBLE_DESC_LINES; row++) {
             char line[hub_ui::WRAP_LINE_CHARS];
             if (!hub_ui::wrapped_line_at(inspector_fonts::Barlow15, desc, DESC_WIDTH, desc_scroll + row,
                                          line, sizeof line)) {
                 break;
             }
             ui_present::text(inspector_fonts::Barlow15, 8,
-                             desc_y + row * inspector_fonts::Barlow15.line_height, line,
-                             ui_present::COLOR_PRIMARY, ui_present::COLOR_BG, 0, &desc_clip);
+                             DESC_Y + row * inspector_fonts::Barlow15.line_height, line,
+                             ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL, 0, &desc_clip);
         }
         if (desc_scroll > 0) {
-            lcd.fillTriangle(232, desc_y + 2, 228, desc_y + 7, 236, desc_y + 7, ui_present::COLOR_ACCENT);
+            lcd.fillTriangle(237, DESC_Y + 2, 233, DESC_Y + 7, 239, DESC_Y + 7,
+                             ui_present::COLOR_PALE_ORANGE);
         }
         if (desc_scroll < max_scroll) {
-            lcd.fillTriangle(232, 112, 228, 107, 236, 107, ui_present::COLOR_ACCENT);
+            lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
         }
-        ui_present::footer(hub_ui::detail_footer_text());
+        ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_DETAIL));
         lcd.endWrite();
     };
 

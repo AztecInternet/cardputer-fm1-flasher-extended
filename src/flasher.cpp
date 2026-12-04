@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "engine.h"
+#include "firmware_dispatch.h"
+#include "fm1_installation_ui.h"
 #include "fw_file.h"
 #include "modes.h"
 #include "sdcard.h"
@@ -219,6 +221,15 @@ static void flash_selected(const FileEntry &entry) {
         while (!ui::read_key()) delay(20);
         return;
     }
+    if (pkg.kind != fw::KIND_BIN_APP) {
+        stream.close();
+        ui::console("Unsupported raw file", TFT_RED);
+        ulog("FWSC packages must use the generic OTA installer.");
+        ui::status("Any key: back");
+        ui::wait_released();
+        while (!ui::read_key()) delay(20);
+        return;
+    }
 
     ulog("ID: %s", pkg.identity);
     ulog("Payload: %lu KiB", (unsigned long)(pkg.flash_len / 1024));
@@ -270,24 +281,10 @@ static void flash_selected(const FileEntry &entry) {
     }
 
     ui::console("Connected", TFT_GREEN);
-    bool fm1 = engine::unit.model == engine::MODEL_FM1;
     bool smk37 = engine::unit.model == engine::MODEL_SMK37;
     ulog("%s | Flash %06lX %s", engine::unit.name, (unsigned long)info.flash_id,
          engine::flash_chip_name(info.flash_id));
     ulog("Chip key: %04X", info.chip_key);
-
-    if (pkg.kind == fw::KIND_FWSC && !fw::model_matches(pkg, fm1, smk37)) {
-        // Warn if model string doesn't match FM-1/MiniFM (e.g. SMK-37 package on FM-1)
-        if ((smk37 && strstr(pkg.model, "FM-1")) || (fm1 && strstr(pkg.model, "SMK"))) {
-            stream.close();
-            ui::console("Wrong model!", TFT_RED);
-            ulog("Package %s is not for %s.", pkg.model, engine::unit.name);
-            ui::status("Any key: restart");
-            wait_choice("\n\x1b");
-            modes::restart_into(modes::GUIDED);
-        }
-        ulog("Note: custom ID '%s' (verifying key...)", pkg.model);
-    }
 
     if (!fw::verify_app_area(stream, pkg, info.chip_key, err, sizeof(err))) {
         stream.close();
@@ -311,7 +308,7 @@ static void flash_selected(const FileEntry &entry) {
     }
 
     FlashSourceCtx sctx{&stream, &pkg};
-    uint32_t hi = (pkg.kind == fw::KIND_BIN_APP) ? (writer::BOOT_AREA + pkg.flash_len) : pkg.flash_len;
+    uint32_t hi = writer::BOOT_AREA + pkg.flash_len;
     if (hi > writer::END) hi = writer::END;
     writer::Source src{
         entry.name,
@@ -382,6 +379,20 @@ static void flash_selected(const FileEntry &entry) {
 }
 
 void flash_path(const char *path) {
+    const firmware_dispatch::PathKind kind = firmware_dispatch::classify_path(path);
+    if (kind == firmware_dispatch::PATH_GENERIC_OTA) {
+        fm1_installation_ui::run_path(path);
+        return;
+    }
+    if (kind != firmware_dispatch::PATH_RAW_BIN) {
+        ui::clear_log();
+        ui::console("Unsupported file", TFT_RED);
+        ulog("Only FWSC and BIN firmware files are supported.");
+        ui::status("Any key: back");
+        ui::wait_released();
+        while (!ui::read_key()) delay(20);
+        return;
+    }
     if (!sd_ready()) return;
     File f = SD.open(path, FILE_READ);
     if (!f) return;
@@ -430,7 +441,7 @@ void run() {
                 draw_browser(sel, scroll);
             } else if (k == '\n') {
                 ui::wait_released();
-                flash_selected(files[sel]);
+                flash_path(files[sel].path);
                 scan_sd();
                 if (sel >= file_count) sel = file_count > 0 ? file_count - 1 : 0;
                 draw_browser(sel, scroll);

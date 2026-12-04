@@ -8,7 +8,7 @@
 namespace help_ui {
 
 static constexpr uint8_t TOPIC_COUNT = 4;
-static constexpr uint8_t VISIBLE_LINES = 5;
+static constexpr uint8_t VISIBLE_LINES = 3;
 static constexpr uint8_t MAX_LINES = 24;
 static constexpr size_t MAX_LINE_CHARS = 64;
 static constexpr int BODY_WIDTH = 216;
@@ -46,7 +46,6 @@ Effect transition(State *state, Input input, uint8_t line_count);
 bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output);
 bool has_above(const State &state);
 bool has_below(const State &state, uint8_t line_count);
-const char *footer_text();
 
 // Contextual help is descriptive only and cannot expose firmware actions.
 constexpr uint8_t executable_action_count() { return 0; }

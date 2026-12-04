@@ -7,14 +7,18 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "firmware_dispatch.h"
 #include "fm1_ota_preflight.h"
 #include "inspection_presenter.h"
+#include "inspector_fonts.h"
 #include "modes.h"
 #include "official_legacy_ota_hardware.h"
 #include "sd_readonly.h"
+#include "sd_firmware_browser_ui.h"
 #include "sdcard.h"
 #include "uboot_host.h"
 #include "ui.h"
+#include "ui_presentation.h"
 #include "usbkey.h"
 
 namespace fm1_installation_ui {
@@ -66,6 +70,61 @@ void wait_back() {
     while (!ui::read_key()) delay(20);
 }
 
+void show_file_details(const sdreadonly::CatalogEntry &entry) {
+    static constexpr int TEXT_WIDTH = 224;
+    static constexpr int TEXT_Y = 29;
+    const uint16_t filename_lines = ui_type::wrapped_line_count(
+        inspector_fonts::BarlowMedium18, entry.name, TEXT_WIDTH);
+    const uint16_t line_count = filename_lines + 2;
+    sd_firmware_browser_ui::DetailState state;
+    char size[24];
+    inspection_presenter::format_size(entry.size, size, sizeof size);
+
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        char position[16];
+        snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.scroll) + 1,
+                 static_cast<unsigned>(sd_firmware_browser_ui::maximum_detail_scroll(line_count)) + 1);
+        ui_present::instrument_header("File Details", position);
+        for (uint8_t row = 0; row < sd_firmware_browser_ui::DETAIL_VISIBLE_LINES; ++row) {
+            const uint16_t line = state.scroll + row;
+            if (line >= line_count) break;
+            char text[sdreadonly::MAX_CATALOG_NAME + 16];
+            if (line < filename_lines) {
+                ui_type::wrapped_line_at(inspector_fonts::BarlowMedium18, entry.name,
+                                         TEXT_WIDTH, line, text, sizeof text);
+            } else if (line == filename_lines) {
+                snprintf(text, sizeof text, "Size: %s", size);
+            } else {
+                snprintf(text, sizeof text, "Type: %s",
+                         sd_firmware_browser_ui::file_type_hint(entry.extension));
+            }
+            ui_present::instrument_body_line(TEXT_Y + row * inspector_fonts::BarlowMedium18.line_height,
+                                             text);
+        }
+        if (state.scroll > 0)
+            lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
+        if (state.scroll < sd_firmware_browser_ui::maximum_detail_scroll(line_count))
+            lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
+        ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+        lcd.endWrite();
+        ui::wait_released();
+        for (;;) {
+            const int key = ui::read_key();
+            if (!key) { delay(15); continue; }
+            const sd_firmware_browser_ui::DetailEffect effect =
+                sd_firmware_browser_ui::detail_transition(&state, line_count,
+                                                          contextual_ui::map_key(key));
+            if (effect == sd_firmware_browser_ui::DETAIL_EFFECT_REDRAW) break;
+            if (effect == sd_firmware_browser_ui::DETAIL_EFFECT_BACK) {
+                ui::wait_released();
+                return;
+            }
+        }
+    }
+}
+
 bool select_fwsc(sdreadonly::CatalogEntry *selected) {
     if (!selected) return false;
     const SdReadOnlyMountStatus mount = sd_mount_read_only_status();
@@ -92,35 +151,45 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected) {
         return false;
     }
 
-    uint16_t selection = 0;
-    uint16_t first = 0;
-    static constexpr uint16_t visible = 7;
+    sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(catalog.count());
     for (;;) {
-        ui::clear_log();
-        ui::console("Select FWSC", ui::CYAN);
-        for (uint16_t i = first; i < catalog.count() && i < first + visible; ++i) {
-            char size[24];
-            inspection_presenter::format_size(catalog.entry(i).size, size, sizeof size);
-            ulog("%c %s", i == selection ? '>' : ' ', catalog.entry(i).name);
-            if (i == selection) ulog("  %s", size);
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        char position[16];
+        snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
+                 static_cast<unsigned>(catalog.count()));
+        ui_present::instrument_header("SD Firmware", position);
+        for (uint8_t row = 0; row < sd_firmware_browser_ui::VISIBLE_ROWS; ++row) {
+            const uint16_t i = state.first_visible + row;
+            if (i >= catalog.count()) break;
+            const int y = sd_firmware_browser_ui::LIST_Y +
+                          row * (sd_firmware_browser_ui::ROW_HEIGHT + sd_firmware_browser_ui::ROW_GAP);
+            ui_present::list_row(sd_firmware_browser_ui::LIST_X, y,
+                                 sd_firmware_browser_ui::ROW_WIDTH,
+                                 sd_firmware_browser_ui::ROW_HEIGHT,
+                                 catalog.entry(i).name, i == state.selection,
+                                 ui_present::ICON_FIRMWARE);
         }
-        ui::status(";/. move  ENTER select  ESC cancel");
+        if (state.first_visible > 0)
+            lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
+        if (state.first_visible + sd_firmware_browser_ui::VISIBLE_ROWS < catalog.count())
+            lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
+        ui_present::instrument_action_bar({"BACK", "DETAILS", "OPEN"});
+        lcd.endWrite();
         ui::wait_released();
         for (;;) {
             const int key = ui::read_key();
             if (!key) { delay(15); continue; }
-            if ((key == ';' || key == ui_key::UP) && selection > 0) {
-                --selection;
-                if (selection < first) first = selection;
+            uint16_t selection = 0;
+            const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
+                &state, catalog.count(), contextual_ui::map_key(key), &selection);
+            if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) break;
+            if (effect == sd_firmware_browser_ui::EFFECT_BACK) return false;
+            if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) {
+                show_file_details(catalog.entry(selection));
                 break;
             }
-            if ((key == '.' || key == ui_key::DOWN) && selection + 1 < catalog.count()) {
-                ++selection;
-                if (selection >= first + visible) first = selection - visible + 1;
-                break;
-            }
-            if (key == 27) return false;
-            if (key == '\n') {
+            if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {
                 *selected = catalog.entry(selection);
                 return true;
             }
@@ -406,11 +475,7 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
     }
 }
 
-}  // namespace
-
-void run() {
-    sdreadonly::CatalogEntry selected;
-    if (!select_fwsc(&selected)) return;
+void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_mode) {
     sdreadonly::SdFileStream stream;
     fm1_ota_preflight::PackageReport package;
     fm1_fwsc_package::Package prepared_package;
@@ -420,7 +485,52 @@ void run() {
         installation_confirmation(package, prepared_package, target);
     }
     stream.close();
-    modes::restart_into(modes::ADVANCED);
+    modes::restart_into(return_mode);
+}
+
+}  // namespace
+
+void run() {
+    sdreadonly::CatalogEntry selected;
+    if (!select_fwsc(&selected)) return;
+    run_selected(selected, modes::ADVANCED);
+}
+
+void run_from_home() {
+    sdreadonly::CatalogEntry selected;
+    if (!select_fwsc(&selected)) return;
+    run_selected(selected, modes::GUIDED);
+}
+
+void run_path(const char *path) {
+    sdreadonly::CatalogEntry selected;
+    const char *base = path ? strrchr(path, '/') : nullptr;
+    base = base ? base + 1 : path;
+    if (firmware_dispatch::classify_path(path) != firmware_dispatch::PATH_GENERIC_OTA ||
+        !base || !base[0] ||
+        strlen(path) >= sizeof selected.path || strlen(base) >= sizeof selected.name) {
+        ui::clear_log();
+        ui::console("Install Firmware", ui::RED);
+        ulog("Selected FWSC path is invalid or too long.");
+        ui::status("Any key: back");
+        wait_back();
+        return;
+    }
+    sdreadonly::SdFileStream probe;
+    if (!probe.open(path)) {
+        ui::clear_log();
+        ui::console("Install Firmware", ui::RED);
+        ulog("Selected FWSC could not be opened read-only.");
+        ui::status("Any key: back");
+        wait_back();
+        return;
+    }
+    snprintf(selected.path, sizeof selected.path, "%s", path);
+    snprintf(selected.name, sizeof selected.name, "%s", base);
+    selected.size = probe.size;
+    selected.extension = sdreadonly::EXTENSION_FWSC;
+    probe.close();
+    run_selected(selected, modes::GUIDED);
 }
 
 }  // namespace fm1_installation_ui

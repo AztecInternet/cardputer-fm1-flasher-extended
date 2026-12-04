@@ -124,4 +124,69 @@ bool ellipsize(const Font &font, const char *text, int maximum_width, char *outp
     return true;
 }
 
+namespace {
+
+bool next_wrapped_line(const Font &font, const char **cursor, int maximum_width,
+                       const char **line_start, size_t *line_length, int letter_spacing) {
+    if (!cursor || !*cursor || !**cursor || !line_start || !line_length || maximum_width <= 0) return false;
+    const char *start = *cursor;
+    while (*start == ' ') ++start;
+    if (!*start) return false;
+    const char *p = start;
+    const char *last_break = nullptr;
+    size_t fitting = 0;
+    while (*p) {
+        const size_t length = static_cast<size_t>(p - start + 1);
+        char measured[128];
+        const size_t copy = length < sizeof measured ? length : sizeof measured - 1;
+        memcpy(measured, start, copy);
+        measured[copy] = 0;
+        if (copy < length || text_width(font, measured, letter_spacing) > maximum_width) break;
+        fitting = length;
+        if (*p == ' ') last_break = p;
+        ++p;
+    }
+    if (!fitting) fitting = 1;
+    size_t length = fitting;
+    if (*p && last_break && last_break >= start) length = static_cast<size_t>(last_break - start);
+    while (length && start[length - 1] == ' ') --length;
+    *line_start = start;
+    *line_length = length;
+    *cursor = start + (length ? length : fitting);
+    while (**cursor == ' ') ++*cursor;
+    return true;
+}
+
+}  // namespace
+
+uint16_t wrapped_line_count(const Font &font, const char *text, int maximum_width, int letter_spacing) {
+    if (!text) return 0;
+    uint16_t count = 0;
+    const char *cursor = text;
+    const char *start = nullptr;
+    size_t length = 0;
+    while (next_wrapped_line(font, &cursor, maximum_width, &start, &length, letter_spacing)) {
+        if (count != UINT16_MAX) ++count;
+    }
+    return count;
+}
+
+bool wrapped_line_at(const Font &font, const char *text, int maximum_width, uint16_t line_index,
+                     char *output, size_t output_size, int letter_spacing) {
+    if (!output || !output_size || !text) return false;
+    output[0] = 0;
+    const char *cursor = text;
+    const char *start = nullptr;
+    size_t length = 0;
+    uint16_t current = 0;
+    while (next_wrapped_line(font, &cursor, maximum_width, &start, &length, letter_spacing)) {
+        if (current++ != line_index) continue;
+        const size_t copy = length < output_size - 1 ? length : output_size - 1;
+        memcpy(output, start, copy);
+        output[copy] = 0;
+        return copy == length;
+    }
+    return false;
+}
+
 }  // namespace ui_type

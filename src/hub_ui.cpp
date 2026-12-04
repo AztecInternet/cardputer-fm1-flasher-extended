@@ -25,24 +25,26 @@ static const char *const CATEGORY_SUBTITLES[CATEGORY_COUNT] = {
 static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Categories",
-        "Choose a firmware category with the directional keys and press Enter to browse it. C changes the existing chip "
-        "filter, U updates the catalog and W opens Wi-Fi setup. Catalog entries do not prove compatibility or authorise flashing.",
+        "Choose a category with the directional keys. The bottom boxes map 4 to Back, 5 to Help and 6 to Open. C changes "
+        "the chip filter, U updates the catalog and W opens Wi-Fi setup. Catalog entries do not prove compatibility or authorise flashing.",
     },
     {
         "Hub Browser",
-        "Browse every matching firmware with Up and Down. Enter opens details, S edits the search, C changes the chip "
-        "filter and U updates the catalog. Search and help do not download or flash firmware.",
+        "Browse matching firmware with Up and Down. The bottom boxes map 4 to Back, 5 to Search and 6 to View. C changes "
+        "the chip filter and U updates the catalog. Search and help do not download or flash firmware.",
     },
     {
         "Firmware Details",
-        "Read the selected firmware description with Up and Down. Enter keeps the existing download action and Esc returns "
-        "to the browser. Catalog descriptions and ratings do not establish compatibility or permission to flash.",
+        "Read the description with Up and Down. The bottom boxes map 4 to Back, 5 to Help and 6 to the existing Open/download "
+        "action. Catalog descriptions and ratings do not establish compatibility or permission to flash.",
     },
 };
 
-static constexpr char CATEGORY_FOOTER[] = ";,./ ENTER C U W I ESC";
-static constexpr char BROWSER_FOOTER[] = ";/. ENTER S C U I ESC";
-static constexpr char DETAIL_FOOTER[] = ";UP .DOWN ENTER I ESC";
+static const contextual_ui::Actions ACTIONS[] = {
+    {"BACK", "HELP", "OPEN"},
+    {"BACK", "SEARCH", "VIEW"},
+    {"BACK", "HELP", "OPEN"},
+};
 
 static bool equals_ignore_case(const char *left, const char *right) {
     if (!left || !right) return false;
@@ -75,6 +77,9 @@ static void normalize(ListState *state, int count, uint8_t visible_rows) {
 }  // namespace
 
 Input map_key(Context context, int key) {
+    if (key == '4') return INPUT_BACK;
+    if (key == '5') return context == CONTEXT_BROWSER ? INPUT_SEARCH : INPUT_HELP;
+    if (key == '6') return INPUT_SELECT;
     if (key == 'i') return INPUT_HELP;
     if (key == 27) return INPUT_BACK;
     if (key == '\n') return INPUT_SELECT;
@@ -247,8 +252,9 @@ const help_ui::HelpTopic &help_topic(Context context) {
     return HELP_TOPICS[index];
 }
 
-const char *category_footer_text() { return CATEGORY_FOOTER; }
-const char *browser_footer_text() { return BROWSER_FOOTER; }
-const char *detail_footer_text() { return DETAIL_FOOTER; }
+const contextual_ui::Actions &actions(Context context) {
+    const uint8_t index = context <= CONTEXT_DETAIL ? static_cast<uint8_t>(context) : 0;
+    return ACTIONS[index];
+}
 
 }  // namespace hub_ui

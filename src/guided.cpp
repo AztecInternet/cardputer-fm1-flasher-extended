@@ -20,8 +20,10 @@
 #include "advanced.h"
 #include "engine.h"
 #include "flasher.h"
+#include "fm1_installation_ui.h"
 #include "hub.h"
 #include "modes.h"
+#include "rescue_ui.h"
 #include "sdcard.h"
 #include "ui.h"
 #include "writer.h"
@@ -39,18 +41,42 @@ struct Page {
     const char *right;  // the footer's small grey label
 };
 
-static void show(const Page &p) { ui::page(p.art, p.accent, p.title, p.body, p.key, p.hint, p.right); }
+static const char *primary_label(const Page &p, const char *keys) {
+    if (p.key && strcmp(p.key, "7") == 0) return "RETRY";
+    if (p.hint && strstr(p.hint, "try again")) return "RETRY";
+    if (p.hint && strstr(p.hint, "repair")) return "RESCUE";
+    if (p.hint && strstr(p.hint, "finish")) return "DONE";
+    if (strchr(keys, '6')) return "RETRY";
+    return p.key ? "NEXT" : nullptr;
+}
+
+static void show(const Page &p, const char *keys = "", bool details = false) {
+    const bool numeric_left = strchr(keys, '4');
+    const bool numeric_center = strchr(keys, '5');
+    const bool can_back = strchr(keys, 27) && !numeric_left;
+    ui::page(p.art, p.accent, p.title, p.body, p.key, p.hint, p.right,
+             {numeric_left ? (p.title && strstr(p.title, "already") ? "OFF" : "RETRY") :
+                             (can_back ? "BACK" : nullptr),
+              numeric_center ? "RETRY" : (details ? "DETAILS" : nullptr), primary_label(p, keys)});
+}
 
 // Shows p and waits for one of `keys` (27 = ESC). V shows the log (on pages
 // with `details`), any key back. With `session` the loader is kept busy, and
 // a lost unit returns 0. tick runs while waiting (a live line, a spinner).
 static int ask(const Page &p, const char *keys, bool details = false, bool session = false,
                void (*tick)() = nullptr) {
-    show(p);
+    show(p, keys, details);
     ui::wait_released();
     uint32_t last_ping = millis();
     for (;;) {
         int k = ui::read_key();
+        const int primary = strchr(keys, 'y') ? 'y' :
+                            (strchr(keys, '7') ? '7' :
+                             (strchr(keys, 'c') ? 'c' :
+                              (strchr(keys, '6') ? '6' :
+                               (strchr(keys, '\n') ? '\n' : 0))));
+        k = rescue_ui::map_soft_key(k, {strchr(keys, '4') ? '4' : (strchr(keys, 27) ? 27 : 0),
+                                        strchr(keys, '5') ? '5' : (details ? 'v' : 0), primary});
         if (k && strchr(keys, k)) {
             ui::wait_released();
             return k;
@@ -59,7 +85,7 @@ static int ask(const Page &p, const char *keys, bool details = false, bool sessi
             ui::show_console();
             ui::wait_released();
             while (!ui::read_key()) delay(20);
-            show(p);
+            show(p, keys, details);
             ui::wait_released();
         }
         if (tick) tick();
@@ -97,12 +123,12 @@ static void sd_tick() {
 
 static bool key_poll(const usbkey::KeyStats *) {
     ui::spinner();
-    // only ESC cancels: a key pressed again for the step before must not
+    // ESC and the displayed left soft key cancel; previous step keys do not.
     M5Cardputer.update();
     auto &kb = M5Cardputer.Keyboard;
     if (kb.isChange() && kb.isPressed()) {
         auto st = kb.keysState();
-        if (st.del || (!st.word.empty() && st.word[0] == '`')) return true;
+        if (st.del || (!st.word.empty() && (st.word[0] == '`' || st.word[0] == '4'))) return true;
     }
     return false;
 }
@@ -119,7 +145,7 @@ static bool connect(jl::Info *info) {
     for (;;) {
         Page on = {"switch_on", ui::GREEN, "Switch it on", "Turn the synth on now. The Cardputer takes it from there.",
                    nullptr, "Waiting for it...  esc cancels", nullptr};
-        show(on);
+        show(on, "\x1b");
         usbkey::KeyStats ks;
         engine::EnterResult r = engine::enter_download_mode({key_poll, answered, no_cancel}, KEY_TIMEOUT_MS, &ks);
         if (r == engine::ENTER_CANCELLED) return false;
@@ -208,15 +234,18 @@ void run(bool switch_on) {
         if (!switch_on) {
             menu_sel = ui::home_menu(menu_sel);
             if (menu_sel == 0) {
-                hub::run();
+                const int source = ui::firmware_source_menu();
+                if (source == 0) fm1_installation_ui::run_from_home();
+                else if (source == 1) hub::run();
                 continue;
             }
             if (menu_sel == 1) {
-                flasher::run();
-                continue;
-            }
-            if (menu_sel == 3) {
+                // Rescue continues below through the established guided flow.
+            } else if (menu_sel == 2) {
                 advanced::run();
+                continue;
+            } else if (menu_sel == 3) {
+                ui::settings_screen();
                 continue;
             }
             Page off = {"switch_off", ui::CYAN, "Switch it off", "Turn the synth's power switch off.", "ENTER",

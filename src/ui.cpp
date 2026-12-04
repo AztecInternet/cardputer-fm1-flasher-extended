@@ -6,14 +6,14 @@
 #include <utility/Adafruit_TCA8418/Adafruit_TCA8418.h>
 #include <utility/Keyboard/KeyboardReader/KeyboardReader.h>
 
-#include "art.h"
 #include "fm1pkg_cardputer_linkage.h"
 #include "help_ui.h"
 #include "home_ui.h"
+#include "firmware_source_ui.h"
 #include "hub.h"
 #include "inspector_fonts.h"
+#include "rescue_ui.h"
 #include "sdcard.h"
-#include "ui_fonts.h"
 #include "ui_presentation.h"
 
 HWCDC dbg_serial;
@@ -104,22 +104,24 @@ static bool con_visible;  // the console is what the screen shows
 
 static void draw_console() {
     lcd.startWrite();
-    lcd.fillScreen(TFT_BLACK);
-    lcd.setFont(&fonts::Font0);
-    lcd.setTextSize(2);
-    lcd.setTextColor(con_color, TFT_BLACK);
-    lcd.setCursor(4, 2);
-    lcd.print(con_title);
-    lcd.setTextSize(1);
-    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-    int first = log_n > LOG_LINES ? log_n - LOG_LINES : 0;
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    const char *state = con_color == TFT_RED ? "FAILED" :
+                        (con_color == TFT_GREEN ? "READY" :
+                         (con_color == TFT_ORANGE || con_color == TFT_YELLOW ? "ATTENTION" : nullptr));
+    ui_present::instrument_header(con_title, state);
+    static constexpr int VISIBLE_LOG_LINES = 4;
+    int first = log_n > VISIBLE_LOG_LINES ? log_n - VISIBLE_LOG_LINES : 0;
     for (int i = first; i < log_n; i++) {
-        lcd.setCursor(2, 22 + (i - first) * 10);
-        lcd.print(log_buf[i % LOG_LINES]);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8,
+                                26 + (i - first) * inspector_fonts::Barlow15.line_height,
+                                224, log_buf[i % LOG_LINES], ui_present::COLOR_PALE_ORANGE,
+                                ui_present::COLOR_DARK_TEAL);
     }
-    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-    lcd.setCursor(2, 124);
-    lcd.print(con_status);
+    lcd.fillRect(0, contextual_ui::ACTION_Y, contextual_ui::SCREEN_WIDTH,
+                 contextual_ui::ACTION_HEIGHT, ui_present::COLOR_DARK_ORANGE);
+    ui_present::fitted_text(inspector_fonts::Barlow15, 6, contextual_ui::ACTION_LABEL_Y,
+                            228, con_status, ui_present::COLOR_BAR_TEXT,
+                            ui_present::COLOR_DARK_ORANGE);
     lcd.endWrite();
 }
 
@@ -251,141 +253,83 @@ bool any_key_cancel() {
 }
 
 // ---------------------------------------------------------------------------
-// Guided pages
-//
-//  +------------+-----------------------------+
-//  |            | Title (bold, accent)        |  240 x 135
-//  |  picture   | body text, word-wrapped     |
-//  |  100x100   | [progress bar]              |
-//  |            |                             |
-//  +------------+-----------------------------+
-//  | [KEY] what it does                       |  footer
-//  +------------------------------------------+
-
-static constexpr int ART_X = 2, ART_Y = 6, ART_W = 100, ART_H = 100;
-static constexpr int TEXT_X = 106, TEXT_W = 240 - 106 - 2, TEXT_Y = 4;
-static constexpr int FOOT_Y = 113, FOOT_H = 135 - 113;
-// the pages' fonts (src/ui_fonts.h: DejaVu Sans, permissive) and line pitches
-static const lgfx::IFont *const TITLE = &UiTitle, *const BODY = &UiBody;
-static constexpr int TITLE_LINE = 18, LINE = 16;
+// Guided Rescue pages share the approved instrument presentation. The Page
+// data and accepted keys remain owned by guided.cpp.
+static constexpr int FOOT_Y = contextual_ui::ACTION_Y;
 static int text_end_y;           // where the page's words ended
 static uint16_t page_accent;
 
-// Draws s word-wrapped in [x, x + w) from top y, `pitch` apart; returns the next y.
-static int wrap(const char *s, int x, int y, int w, int pitch = LINE) {
-    char line[64], word[40];
-    int ll = 0;
-    line[0] = 0;
-    auto flush = [&]() {
-        if (ll) {
-            lcd.drawString(line, x, y);
-            y += pitch;
-        }
-        ll = 0;
-        line[0] = 0;
-    };
-    while (*s) {
-        if (*s == '\n') {
-            flush();
-            s++;
-            continue;
-        }
-        int wl = 0;
-        while (*s && *s != ' ' && *s != '\n' && wl < (int)sizeof word - 1) word[wl++] = *s++;
-        word[wl] = 0;
-        while (*s == ' ') s++;
-        char trial[64];
-        snprintf(trial, sizeof trial, ll ? "%s %s" : "%s%s", line, word);
-        if (ll && lcd.textWidth(trial) > w) {
-            flush();
-            snprintf(trial, sizeof trial, "%s", word);
-        }
-        snprintf(line, sizeof line, "%s", trial);
-        ll = strlen(line);
-    }
-    flush();
-    return y;
-}
-
-void footer(uint16_t color, const char *text) {
-    lcd.fillRect(0, FOOT_Y, 240, FOOT_H, TFT_BLACK);
-    lcd.drawFastHLine(0, FOOT_Y, 240, 0x2104);
-    lcd.setFont(BODY);
-    lcd.setTextColor(color, TFT_BLACK);
-    lcd.setTextDatum(middle_left);
-    lcd.drawString(text, 6, FOOT_Y + FOOT_H / 2 + 1);
-    lcd.setTextDatum(top_left);
-}
-
-static void key_footer(const char *key, const char *hint, const char *right) {
-    lcd.fillRect(0, FOOT_Y, 240, FOOT_H, TFT_BLACK);
-    lcd.drawFastHLine(0, FOOT_Y, 240, 0x2104);
-    lcd.setFont(TITLE);
-    int kw = lcd.textWidth(key) + 12;
-    if (kw < 22) kw = 22;
-    // the key cap
-    lcd.fillRoundRect(4, FOOT_Y + 3, kw, FOOT_H - 5, 4, page_accent);
-    lcd.setTextColor(TFT_BLACK, page_accent);
-    lcd.setTextDatum(middle_center);
-    lcd.drawString(key, 4 + kw / 2, FOOT_Y + FOOT_H / 2 + 1);
-    if (hint) {
-        lcd.setFont(BODY);
-        lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-        lcd.setTextDatum(middle_left);
-        lcd.drawString(hint, 4 + kw + 6, FOOT_Y + FOOT_H / 2 + 1);
-    }
-    if (right) {
-        lcd.setFont(BODY);
-        lcd.setTextColor(GREY, TFT_BLACK);
-        lcd.setTextDatum(middle_right);
-        lcd.drawString(right, 236, FOOT_Y + FOOT_H / 2 + 1);
-    }
-    lcd.setTextDatum(top_left);
-}
-
 void page(const char *art_name, uint16_t accent, const char *title, const char *body, const char *key,
-          const char *hint, const char *right) {
+          const char *hint, const char *right, const contextual_ui::Actions &actions) {
     con_visible = false;
     page_accent = accent;
     lcd.startWrite();
-    lcd.fillScreen(TFT_BLACK);
-    art::draw(art_name, ART_X, ART_Y, ART_W, ART_H, accent);
-    lcd.setTextDatum(top_left);
-    lcd.setFont(TITLE);
-    lcd.setTextColor(accent, TFT_BLACK);
-    int y = wrap(title, TEXT_X, TEXT_Y, TEXT_W, TITLE_LINE);
-    lcd.setFont(BODY);
-    lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-    text_end_y = wrap(body ? body : "", TEXT_X, y + 2, TEXT_W);
-    if (key) key_footer(key, hint, right);
-    else if (hint) footer(TFT_LIGHTGREY, hint);
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    const bool failure = art_name && strcmp(art_name, "error") == 0;
+    const bool warning = art_name && strcmp(art_name, "warning") == 0;
+    const bool success = art_name && strcmp(art_name, "success") == 0;
+    ui_present::instrument_header(title, failure ? "FAILED" :
+                                         (warning ? "WARNING" :
+                                          (success ? "DONE" : "RESCUE")));
+    const uint16_t semantic = failure ? ui_present::COLOR_ERROR :
+                              (warning ? ui_present::COLOR_WARNING :
+                               (success ? ui_present::COLOR_SUCCESS : ui_present::COLOR_TEAL_DIVIDER));
+    lcd.fillRect(0, contextual_ui::HEADER_HEIGHT, 3,
+                 contextual_ui::ACTION_Y - contextual_ui::HEADER_HEIGHT, semantic);
+    help_ui::WrappedText wrapped;
+    const char *page_body = body ? body : "";
+    const ui_type::Font *body_font = &inspector_fonts::BarlowMedium18;
+    help_ui::wrap_text(*body_font, page_body, rescue_ui::BODY_WIDTH, &wrapped);
+    uint8_t maximum_lines = rescue_ui::MEDIUM_VISIBLE_LINES;
+    if (wrapped.count > maximum_lines) {
+        body_font = &inspector_fonts::Barlow15;
+        maximum_lines = rescue_ui::COMPACT_VISIBLE_LINES;
+        help_ui::wrap_text(*body_font, page_body, rescue_ui::BODY_WIDTH, &wrapped);
+    }
+    const uint8_t visible = wrapped.count < maximum_lines ? wrapped.count : maximum_lines;
+    const ui_type::Rect clip = {rescue_ui::BODY_X, rescue_ui::BODY_Y, rescue_ui::BODY_WIDTH,
+                                static_cast<int16_t>(maximum_lines * body_font->line_height)};
+    for (uint8_t row = 0; row < visible; row++) {
+        ui_present::text(*body_font, rescue_ui::BODY_X,
+                         rescue_ui::BODY_Y + row * body_font->line_height,
+                         wrapped.lines[row], ui_present::COLOR_PALE_ORANGE,
+                         ui_present::COLOR_DARK_TEAL, 0, &clip);
+    }
+    text_end_y = rescue_ui::BODY_Y + visible * body_font->line_height;
+    if (actions.left || actions.center || actions.right) {
+        ui_present::instrument_action_bar(actions);
+    } else if (hint) {
+        ui_present::instrument_input_bar(hint, nullptr);
+    }
+    (void)key;
+    (void)right;
     lcd.endWrite();
 }
 
 void note(uint16_t color, const char *text) {
     int y = text_end_y + 2;
     lcd.startWrite();
-    lcd.fillRect(TEXT_X, y, TEXT_W, LINE + 2, TFT_BLACK);
-    lcd.setFont(TITLE);
-    lcd.setTextColor(color, TFT_BLACK);
-    lcd.drawString(text, TEXT_X, y);
+    lcd.fillRect(rescue_ui::BODY_X, y, rescue_ui::BODY_WIDTH, inspector_fonts::Barlow15.line_height,
+                 ui_present::COLOR_DARK_TEAL);
+    ui_present::fitted_text(inspector_fonts::Barlow15, rescue_ui::BODY_X, y, rescue_ui::BODY_WIDTH, text,
+                            color, ui_present::COLOR_DARK_TEAL);
     lcd.endWrite();
 }
 
 void progress(uint32_t done, uint32_t total) {
-    int y = text_end_y + 4, w = TEXT_W, h = 12;
-    if (y + h + 16 > FOOT_Y) y = FOOT_Y - h - 18;
+    int y = text_end_y + 4, w = rescue_ui::BODY_WIDTH, h = 10;
+    if (y + h + 18 > FOOT_Y) y = FOOT_Y - h - 18;
     uint32_t pct = total ? done * 100 / total : 0;
     if (pct > 100) pct = 100;
     lcd.startWrite();
-    lcd.drawRoundRect(TEXT_X, y, w, h, 3, TFT_DARKGREY);
-    lcd.fillRoundRect(TEXT_X + 2, y + 2, (w - 4) * pct / 100, h - 4, 2, page_accent);
-    lcd.fillRect(TEXT_X, y + h + 2, w, 16, TFT_BLACK);
-    lcd.setFont(BODY);
-    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.drawRoundRect(rescue_ui::BODY_X, y, w, h, 2, ui_present::COLOR_TEAL_DIVIDER);
+    lcd.fillRoundRect(rescue_ui::BODY_X + 2, y + 2, (w - 4) * pct / 100, h - 4, 2, page_accent);
+    lcd.fillRect(rescue_ui::BODY_X, y + h + 2, w, inspector_fonts::Barlow15.line_height,
+                 ui_present::COLOR_DARK_TEAL);
     char s[8];
     snprintf(s, sizeof s, "%lu%%", (unsigned long)pct);
-    lcd.drawString(s, TEXT_X, y + h + 2);
+    ui_present::text(inspector_fonts::Barlow15, rescue_ui::BODY_X, y + h + 2, s,
+                     ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
     lcd.endWrite();
 }
 
@@ -399,58 +343,30 @@ void spinner() {
     if (y > FOOT_Y - 8) y = FOOT_Y - 8;
     lcd.startWrite();
     for (int i = 0; i < 3; i++)
-        lcd.fillCircle(TEXT_X + 6 + i * 14, y, 4, i < phase ? page_accent : 0x2104);
+        lcd.fillCircle(rescue_ui::BODY_X + 6 + i * 14, y, 4,
+                       i < phase ? page_accent : ui_present::COLOR_TEAL_DIVIDER);
     lcd.endWrite();
-}
-
-static void draw_menu_icon(int idx, int cx, int cy, uint16_t col) {
-    if (idx == 0) {
-        lcd.fillCircle(cx, cy + 6, 2, col);
-        lcd.drawArc(cx, cy + 6, 6, 5, 225, 315, col);
-        lcd.drawArc(cx, cy + 6, 10, 9, 225, 315, col);
-    } else if (idx == 1) {
-        lcd.drawRoundRect(cx - 8, cy - 10, 16, 20, 2, col);
-        lcd.fillRect(cx - 5, cy - 7, 2, 4, col);
-        lcd.fillRect(cx - 1, cy - 7, 2, 4, col);
-        lcd.fillRect(cx + 3, cy - 7, 2, 4, col);
-        lcd.fillTriangle(cx + 1, cy, cx - 4, cy + 5, cx, cy + 5, col);
-        lcd.fillTriangle(cx - 1, cy + 9, cx + 4, cy + 4, cx, cy + 4, col);
-    } else if (idx == 2) {
-        lcd.drawRoundRect(cx - 9, cy - 9, 18, 18, 3, col);
-        lcd.fillRect(cx - 2, cy - 6, 4, 12, col);
-        lcd.fillRect(cx - 6, cy - 2, 12, 4, col);
-    } else {
-        lcd.drawRoundRect(cx - 10, cy - 8, 20, 16, 3, col);
-        lcd.drawWideLine(cx - 6, cy - 4, cx - 2, cy, 1, col);
-        lcd.drawWideLine(cx - 2, cy, cx - 6, cy + 4, 1, col);
-        lcd.fillRect(cx, cy + 3, 6, 1, col);
-    }
 }
 
 int home_menu(int initial_sel) {
     home_ui::State state = home_ui::initial_state(initial_sel);
-    bool has_sd = sd_ready();
-    uint32_t last_sd = millis();
 
     auto draw = [&]() {
         con_visible = false;
         lcd.startWrite();
-        lcd.fillScreen(ui_present::COLOR_BG);
-        ui_present::header("FM-1 Flasher", has_sd ? "SD OK" : "NO SD",
-                           has_sd ? ui_present::COLOR_SUCCESS : ui_present::COLOR_MUTED);
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("FM-1 Flasher Extended");
 
         for (uint8_t i = 0; i < home_ui::ITEM_COUNT; i++) {
-            const int x = 5 + (i & 1U) * 117;
-            const int y = 27 + (i / 2) * 45;
-            const bool active = i == state.selection;
-            ui_present::card(x, y, home_ui::CARD_WIDTH, home_ui::CARD_HEIGHT, active);
-            const uint16_t background = active ? ui_present::COLOR_SELECTED : ui_present::COLOR_PANEL;
-            const uint16_t foreground = active ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED;
-            draw_menu_icon(i, x + 19, y + home_ui::CARD_HEIGHT / 2, active ? ui_present::COLOR_ACCENT : foreground);
-            ui_present::fitted_text(inspector_fonts::Barlow15, x + 36, y + 11, home_ui::CARD_LABEL_WIDTH,
-                                    home_ui::label(i), foreground, background);
+            const int y = home_ui::LIST_Y + i * (home_ui::ROW_HEIGHT + home_ui::ROW_GAP);
+            static const ui_present::ListIcon ICONS[home_ui::ITEM_COUNT] = {
+                ui_present::ICON_INSTALL, ui_present::ICON_RESCUE,
+                ui_present::ICON_ADVANCED, ui_present::ICON_SETTINGS,
+            };
+            ui_present::list_row(home_ui::LIST_X, y, home_ui::ROW_WIDTH, home_ui::ROW_HEIGHT,
+                                 home_ui::label(i), i == state.selection, ICONS[i]);
         }
-        ui_present::footer(home_ui::footer_text());
+        ui_present::instrument_action_bar({"HELP", nullptr, "OPEN"});
         lcd.endWrite();
     };
 
@@ -464,13 +380,6 @@ int home_menu(int initial_sel) {
                 draw();
             } else if (ch == 'P') {
                 report_fm1pkg_linkage();
-            }
-        }
-        if (!has_sd && millis() - last_sd > 2500) {
-            last_sd = millis();
-            if (sd_ready()) {
-                has_sd = true;
-                draw();
             }
         }
         int k = read_key();
@@ -489,6 +398,64 @@ int home_menu(int initial_sel) {
             wait_released();
             return action;
         }
+    }
+}
+
+int firmware_source_menu(int initial_sel) {
+    firmware_source_ui::State state = firmware_source_ui::initial_state(initial_sel);
+    auto draw = [&]() {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("Select Firmware");
+        static const ui_present::ListIcon ICONS[firmware_source_ui::ITEM_COUNT] = {
+            ui_present::ICON_SD_CARD, ui_present::ICON_CLOUD,
+        };
+        for (uint8_t i = 0; i < firmware_source_ui::ITEM_COUNT; ++i) {
+            const int y = 33 + i * 31;
+            ui_present::list_row(8, y, 224, 27, firmware_source_ui::label(i),
+                                 i == state.selection, ICONS[i]);
+        }
+        ui_present::instrument_action_bar({"BACK", nullptr, "OPEN"});
+        lcd.endWrite();
+    };
+    draw();
+    wait_released();
+    for (;;) {
+        const int key = read_key();
+        if (!key) {
+            delay(15);
+            continue;
+        }
+        uint8_t action = 0;
+        const firmware_source_ui::Effect effect =
+            firmware_source_ui::transition(&state, contextual_ui::map_key(key), &action);
+        if (effect == firmware_source_ui::EFFECT_REDRAW) draw();
+        else if (effect == firmware_source_ui::EFFECT_BACK) {
+            wait_released();
+            return -1;
+        } else if (effect == firmware_source_ui::EFFECT_SELECT) {
+            wait_released();
+            return action;
+        }
+    }
+}
+
+void settings_screen() {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_BG);
+    ui_present::header("Settings", "", ui_present::COLOR_PRIMARY);
+    ui_present::text(inspector_fonts::Barlow18, 12, 38, "No settings available", ui_present::COLOR_PRIMARY);
+    ui_present::text(inspector_fonts::Barlow15, 12, 64, "System defaults remain active.", ui_present::COLOR_MUTED);
+    ui_present::action_bar({"BACK", nullptr, nullptr});
+    lcd.endWrite();
+    wait_released();
+    for (;;) {
+        const contextual_ui::Input input = contextual_ui::map_key(read_key());
+        if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) {
+            wait_released();
+            return;
+        }
+        delay(15);
     }
 }
 

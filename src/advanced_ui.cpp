@@ -7,8 +7,8 @@ namespace advanced_ui {
 namespace {
 
 static const char *const LABELS[ITEM_COUNT] = {
-    "USB Key", "USB-MIDI", "SD Flash", "Wi-Fi Hub", "PC Handoff",
-    "Pin Test", "Pulse Test", "Inspector", "Install Firmware", "Home",
+    "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash", "Firmware Hub", "PC Handoff",
+    "USB Pin Test", "USB Pulse Test", "Firmware Inspector", "Install Firmware", "Home",
 };
 
 static const help_ui::HelpTopic TOPICS[ITEM_COUNT] = {
@@ -65,8 +65,6 @@ static const help_ui::HelpTopic TOPICS[ITEM_COUNT] = {
     },
 };
 
-static constexpr char FOOTER[] = ";UP .DOWN ENTER I:HELP ESC";
-
 static void normalize(State *state) {
     if (state->selection >= ITEM_COUNT) state->selection = 0;
     const uint8_t maximum_first = ITEM_COUNT > VISIBLE_ROWS ? ITEM_COUNT - VISIBLE_ROWS : 0;
@@ -99,6 +97,9 @@ State initial_state(int selection) {
 }
 
 Input map_key(int key) {
+    if (key == '4') return INPUT_EXIT;
+    if (key == '5') return INPUT_HELP;
+    if (key == '6') return INPUT_SELECT;
     if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
     if (key == ui_key::DOWN || key == '.' || key == 'j') return INPUT_DOWN;
     if (key == ui_key::LEFT || key == ',') return INPUT_LEFT;
@@ -154,7 +155,5 @@ bool has_below(const State &state) { return state.first_visible + VISIBLE_ROWS <
 const char *label(uint8_t item) { return item < ITEM_COUNT ? LABELS[item] : ""; }
 
 const help_ui::HelpTopic &help_topic(uint8_t item) { return TOPICS[item < ITEM_COUNT ? item : 0]; }
-
-const char *footer_text() { return FOOTER; }
 
 }  // namespace advanced_ui

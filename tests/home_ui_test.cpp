@@ -1,6 +1,10 @@
+#include "contextual_ui.h"
+#include "firmware_source_ui.h"
 #include "home_ui.h"
 #include "inspector_fonts.h"
+#include "sd_firmware_browser_ui.h"
 #include "ui_keys.h"
+#include "ui_presentation.h"
 #include "ui_typography.h"
 
 #include <stdio.h>
@@ -8,191 +12,233 @@
 
 namespace {
 
-static int passed;
-static int failed;
+int passed;
+int failed;
 
-#define CHECK(condition)                                                                                               \
-    do {                                                                                                               \
-        if (!(condition)) {                                                                                            \
-            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                                      \
-            return false;                                                                                              \
-        }                                                                                                              \
-    } while (0)
+#define CHECK(condition) do { if (!(condition)) { \
+    fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); return false; } } while (0)
 
-bool initial_selection() {
-    CHECK(home_ui::initial_state().selection == 0);
-    CHECK(home_ui::initial_state(3).selection == 3);
-    CHECK(home_ui::initial_state(-1).selection == 0);
-    CHECK(home_ui::initial_state(4).selection == 0);
+bool visual_constants_fit_screen() {
+    CHECK(contextual_ui::SCREEN_WIDTH == 240);
+    CHECK(contextual_ui::SCREEN_HEIGHT == 135);
+    CHECK(contextual_ui::ACTION_WIDTH == 80);
+    CHECK(contextual_ui::ACTION_WIDTH * 3 == contextual_ui::SCREEN_WIDTH);
+    CHECK(contextual_ui::ACTION_Y + contextual_ui::ACTION_HEIGHT == contextual_ui::SCREEN_HEIGHT);
+    CHECK(contextual_ui::ACTION_HEIGHT == 26);
+    CHECK(contextual_ui::ACTION_ARROW_X[0] == 69);
+    CHECK(contextual_ui::ACTION_ARROW_X[1] == 122);
+    CHECK(contextual_ui::ACTION_ARROW_X[2] == 176);
+    CHECK(contextual_ui::ACTION_LABEL_CENTER_X[0] == 40);
+    CHECK(contextual_ui::ACTION_LABEL_CENTER_X[1] == 120);
+    CHECK(contextual_ui::ACTION_LABEL_CENTER_X[2] == 200);
+    CHECK(home_ui::LIST_X + home_ui::ROW_WIDTH <= contextual_ui::SCREEN_WIDTH);
+    CHECK(home_ui::LIST_Y + home_ui::ITEM_COUNT * (home_ui::ROW_HEIGHT + home_ui::ROW_GAP) <=
+          contextual_ui::ACTION_Y);
+    CHECK(ui_present::COLOR_DARK_TEAL == 0x01E7);
+    CHECK(ui_present::COLOR_DARK_ORANGE == 0xAA21);
+    CHECK(ui_present::COLOR_PALE_ORANGE == 0xFE94);
+    CHECK(ui_present::COLOR_PALE_TEAL == 0xC77C);
+    CHECK(ui_present::COLOR_INSTRUMENT_SELECTED == 0xB73B);
+    CHECK(contextual_ui::ACTION_Y -
+              (home_ui::LIST_Y + home_ui::ITEM_COUNT *
+                  (home_ui::ROW_HEIGHT + home_ui::ROW_GAP)) >= 1);
     return true;
 }
 
-bool every_directional_movement() {
-    struct Case { uint8_t from; home_ui::Input input; uint8_t to; };
-    static const Case CASES[] = {
-        {0, home_ui::INPUT_RIGHT, 1}, {0, home_ui::INPUT_DOWN, 2},
-        {1, home_ui::INPUT_LEFT, 0},  {1, home_ui::INPUT_DOWN, 3},
-        {2, home_ui::INPUT_UP, 0},    {2, home_ui::INPUT_RIGHT, 3},
-        {3, home_ui::INPUT_UP, 1},    {3, home_ui::INPUT_LEFT, 2},
+bool action_labels_fit_without_shrinking() {
+    static const char *const LABELS[] = {
+        "BACK", "NEXT", "SELECT", "DETAILS", "INSTALL", "RESCUE", "RETRY", "CANCEL", "SCAN",
+        "SAVE", "HELP", "MENU", "DONE", "EXIT", "SD CARD", "HUB", "LOG",
     };
-    for (const Case &item : CASES) {
-        home_ui::State state = home_ui::initial_state(item.from);
-        CHECK(home_ui::transition(&state, item.input) == home_ui::EFFECT_REDRAW);
-        CHECK(state.selection == item.to);
+    for (const char *label : LABELS) {
+        CHECK(strlen(label) <= 7);
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, label, 0) <=
+              contextual_ui::ACTION_LABEL_MAX_WIDTH);
     }
+    contextual_ui::Actions actions{"BACK", nullptr, "DONE"};
+    CHECK(strcmp(contextual_ui::action_label(actions, 0), "BACK") == 0);
+    CHECK(contextual_ui::action_label(actions, 1) == nullptr);
+    CHECK(strcmp(contextual_ui::action_label(actions, 2), "DONE") == 0);
+    CHECK(!contextual_ui::action_available(actions, contextual_ui::INPUT_ACTION_CENTER));
+    CHECK(contextual_ui::action_available(actions, contextual_ui::INPUT_ACTION_LEFT));
+    CHECK(contextual_ui::action_available(actions, contextual_ui::INPUT_ACTION_RIGHT));
+    contextual_ui::Actions browser_actions{"BACK", "DETAILS", "OPEN"};
+    CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_LEFT));
+    CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_CENTER));
+    CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_RIGHT));
     return true;
 }
 
-bool bounded_without_wrapping() {
-    struct Case { uint8_t from; home_ui::Input input; };
-    static const Case CASES[] = {
-        {0, home_ui::INPUT_UP}, {0, home_ui::INPUT_LEFT}, {1, home_ui::INPUT_UP}, {1, home_ui::INPUT_RIGHT},
-        {2, home_ui::INPUT_DOWN}, {2, home_ui::INPUT_LEFT}, {3, home_ui::INPUT_DOWN}, {3, home_ui::INPUT_RIGHT},
-    };
-    for (const Case &item : CASES) {
-        home_ui::State state = home_ui::initial_state(item.from);
-        CHECK(home_ui::transition(&state, item.input) == home_ui::EFFECT_NONE);
-        CHECK(state.selection == item.from);
+bool centralized_key_mapping() {
+    CHECK(contextual_ui::map_key('4') == contextual_ui::INPUT_ACTION_LEFT);
+    CHECK(contextual_ui::map_key('5') == contextual_ui::INPUT_ACTION_CENTER);
+    CHECK(contextual_ui::map_key('6') == contextual_ui::INPUT_ACTION_RIGHT);
+    CHECK(contextual_ui::map_key(';') == contextual_ui::INPUT_UP);
+    CHECK(contextual_ui::map_key('.') == contextual_ui::INPUT_DOWN);
+    CHECK(contextual_ui::map_key(',') == contextual_ui::INPUT_LEFT);
+    CHECK(contextual_ui::map_key('/') == contextual_ui::INPUT_RIGHT);
+    CHECK(contextual_ui::map_key(ui_key::UP) == contextual_ui::INPUT_UP);
+    CHECK(contextual_ui::map_key(ui_key::DOWN) == contextual_ui::INPUT_DOWN);
+    CHECK(contextual_ui::map_key('\n') == contextual_ui::INPUT_SELECT);
+    CHECK(contextual_ui::map_key(27) == contextual_ui::INPUT_BACK);
+    CHECK(contextual_ui::map_key('i') == contextual_ui::INPUT_HELP);
+    return true;
+}
+
+bool home_navigation_and_actions() {
+    static const char *const LABELS[] = {"Install Firmware", "Rescue", "Advanced", "Settings"};
+    for (uint8_t i = 0; i < home_ui::ITEM_COUNT; ++i) {
+        CHECK(strcmp(home_ui::label(i), LABELS[i]) == 0);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, home_ui::label(i), 0) <=
+              home_ui::LABEL_WIDTH);
     }
-    return true;
-}
-
-bool direct_and_normalized_navigation() {
-    CHECK(home_ui::map_key(';') == home_ui::INPUT_UP);
-    CHECK(home_ui::map_key('.') == home_ui::INPUT_DOWN);
-    CHECK(home_ui::map_key(',') == home_ui::INPUT_LEFT);
-    CHECK(home_ui::map_key('/') == home_ui::INPUT_RIGHT);
-    CHECK(home_ui::map_key(ui_key::UP) == home_ui::INPUT_UP);
-    CHECK(home_ui::map_key(ui_key::DOWN) == home_ui::INPUT_DOWN);
-    CHECK(home_ui::map_key(ui_key::LEFT) == home_ui::INPUT_LEFT);
-    CHECK(home_ui::map_key(ui_key::RIGHT) == home_ui::INPUT_RIGHT);
-    CHECK(ui_key::normalize_cardputer_arrow(false, ';') == 0);
-    CHECK(ui_key::normalize_cardputer_arrow(false, '/') == 0);
-
-    home_ui::State direct = home_ui::initial_state(0);
-    CHECK(home_ui::transition(&direct, home_ui::map_key('/')) == home_ui::EFFECT_REDRAW);
-    CHECK(direct.selection == 1);
-    CHECK(home_ui::transition(&direct, home_ui::map_key('.')) == home_ui::EFFECT_REDRAW);
-    CHECK(direct.selection == 3);
-    CHECK(home_ui::transition(&direct, home_ui::map_key(',')) == home_ui::EFFECT_REDRAW);
-    CHECK(direct.selection == 2);
-    CHECK(home_ui::transition(&direct, home_ui::map_key(';')) == home_ui::EFFECT_REDRAW);
-    CHECK(direct.selection == 0);
-
-    home_ui::State normalized = home_ui::initial_state(0);
-    CHECK(home_ui::transition(&normalized, home_ui::map_key(ui_key::RIGHT)) == home_ui::EFFECT_REDRAW);
-    CHECK(normalized.selection == 1);
-    CHECK(home_ui::transition(&normalized, home_ui::map_key(ui_key::DOWN)) == home_ui::EFFECT_REDRAW);
-    CHECK(normalized.selection == 3);
-    CHECK(home_ui::transition(&normalized, home_ui::map_key(ui_key::LEFT)) == home_ui::EFFECT_REDRAW);
-    CHECK(normalized.selection == 2);
-    CHECK(home_ui::transition(&normalized, home_ui::map_key(ui_key::UP)) == home_ui::EFFECT_REDRAW);
-    CHECK(normalized.selection == 0);
-    return true;
-}
-
-bool enter_and_g0_selection() {
-    // ui::read_key() intentionally normalizes both physical Enter and G0 to '\n'.
-    home_ui::State enter = home_ui::initial_state(2);
+    home_ui::State state = home_ui::initial_state();
+    for (uint8_t expected = 1; expected < home_ui::ITEM_COUNT; ++expected) {
+        CHECK(home_ui::transition(&state, home_ui::INPUT_DOWN) == home_ui::EFFECT_REDRAW);
+        CHECK(state.selection == expected);
+    }
+    CHECK(home_ui::transition(&state, home_ui::INPUT_DOWN) == home_ui::EFFECT_NONE);
+    CHECK(home_ui::transition(&state, home_ui::map_context_input(contextual_ui::INPUT_ACTION_LEFT)) ==
+          home_ui::EFFECT_HELP);
     uint8_t action = 99;
-    CHECK(home_ui::transition(&enter, home_ui::map_key('\n'), &action) == home_ui::EFFECT_SELECT);
-    CHECK(action == 2);
-    home_ui::State g0 = home_ui::initial_state(3);
-    action = 99;
-    CHECK(home_ui::transition(&g0, home_ui::map_key('\n'), &action) == home_ui::EFFECT_SELECT);
+    CHECK(home_ui::transition(&state, home_ui::map_context_input(contextual_ui::INPUT_ACTION_RIGHT), &action) ==
+          home_ui::EFFECT_SELECT);
     CHECK(action == 3);
+    CHECK(home_ui::map_context_input(contextual_ui::INPUT_ACTION_CENTER) == home_ui::INPUT_NONE);
     return true;
 }
 
-bool number_shortcuts_and_action_mapping() {
-    for (int key = '1'; key <= '4'; ++key) {
-        home_ui::State state = home_ui::initial_state(3);
-        uint8_t action = 99;
-        CHECK(home_ui::transition(&state, home_ui::map_key(key), &action) == home_ui::EFFECT_SELECT);
-        CHECK(action == key - '1');
-        CHECK(state.selection == 3);
+bool firmware_source_navigation_and_dispatch() {
+    firmware_source_ui::State state = firmware_source_ui::initial_state();
+    CHECK(strcmp(firmware_source_ui::label(0), "SD Card") == 0);
+    CHECK(strcmp(firmware_source_ui::label(1), "Firmware Hub") == 0);
+    CHECK(firmware_source_ui::transition(&state, contextual_ui::INPUT_DOWN) ==
+          firmware_source_ui::EFFECT_REDRAW);
+    CHECK(state.selection == 1);
+    uint8_t action = 99;
+    CHECK(firmware_source_ui::transition(&state, contextual_ui::INPUT_ACTION_RIGHT, &action) ==
+          firmware_source_ui::EFFECT_SELECT);
+    CHECK(action == 1);
+    CHECK(firmware_source_ui::transition(&state, contextual_ui::INPUT_ACTION_LEFT) ==
+          firmware_source_ui::EFFECT_BACK);
+    CHECK(firmware_source_ui::transition(&state, contextual_ui::INPUT_ACTION_CENTER) ==
+          firmware_source_ui::EFFECT_NONE);
+    return true;
+}
+
+bool sd_browser_scrolls_and_dispatches() {
+    CHECK(sd_firmware_browser_ui::VISIBLE_ROWS == 3);
+    CHECK(sd_firmware_browser_ui::LIST_Y +
+              sd_firmware_browser_ui::VISIBLE_ROWS *
+                  (sd_firmware_browser_ui::ROW_HEIGHT + sd_firmware_browser_ui::ROW_GAP) <=
+          contextual_ui::ACTION_Y);
+    sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(5);
+    CHECK(sd_firmware_browser_ui::selection_visible(state, 5));
+    for (uint16_t expected = 1; expected < 5; ++expected) {
+        CHECK(sd_firmware_browser_ui::transition(&state, 5, contextual_ui::INPUT_DOWN) ==
+              sd_firmware_browser_ui::EFFECT_REDRAW);
+        CHECK(state.selection == expected);
+        CHECK(sd_firmware_browser_ui::selection_visible(state, 5));
     }
-    CHECK(strcmp(home_ui::label(0), "Wi-Fi Hub") == 0);
-    CHECK(strcmp(home_ui::label(1), "SD Flash") == 0);
-    CHECK(strcmp(home_ui::label(2), "Rescue") == 0);
-    CHECK(strcmp(home_ui::label(3), "Advanced") == 0);
+    CHECK(state.first_visible == 2);
+    uint16_t selected = 99;
+    CHECK(sd_firmware_browser_ui::transition(&state, 5, contextual_ui::INPUT_ACTION_CENTER, &selected) ==
+          sd_firmware_browser_ui::EFFECT_DETAILS);
+    CHECK(selected == 4);
+    CHECK(sd_firmware_browser_ui::transition(&state, 5, contextual_ui::INPUT_ACTION_RIGHT, &selected) ==
+          sd_firmware_browser_ui::EFFECT_SELECT);
+    CHECK(selected == 4);
+    CHECK(sd_firmware_browser_ui::transition(&state, 5, contextual_ui::INPUT_ACTION_LEFT) ==
+          sd_firmware_browser_ui::EFFECT_BACK);
     return true;
 }
 
-bool legacy_aliases_are_directional() {
-    CHECK(home_ui::map_key('w') == home_ui::INPUT_UP);
-    CHECK(home_ui::map_key('k') == home_ui::INPUT_UP);
-    CHECK(home_ui::map_key('s') == home_ui::INPUT_DOWN);
-    CHECK(home_ui::map_key('j') == home_ui::INPUT_DOWN);
-    CHECK(home_ui::map_key(' ') == home_ui::INPUT_DOWN);
-    CHECK(home_ui::map_key('a') == home_ui::INPUT_LEFT);
-    CHECK(home_ui::map_key('h') == home_ui::INPUT_LEFT);
-    CHECK(home_ui::map_key('d') == home_ui::INPUT_RIGHT);
-    CHECK(home_ui::map_key('l') == home_ui::INPUT_RIGHT);
+bool medium_typography_and_wrapping() {
+    CHECK(inspector_fonts::BarlowMedium18.line_height == 22);
+    CHECK(inspector_fonts::BarlowMedium18.ascent == 18);
+    CHECK(inspector_fonts::BarlowMedium18.bitmap != inspector_fonts::Barlow18.bitmap);
+    CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, "Install Firmware", 0) <=
+          home_ui::LABEL_WIDTH);
+    static const char LONG_NAME[] =
+        "community-release-with-a-complete-and-deliberately-long-firmware-filename-for-cardputer.fwsc";
+    const uint16_t lines = ui_type::wrapped_line_count(inspector_fonts::BarlowMedium18, LONG_NAME, 224);
+    CHECK(lines >= 2);
+    char rebuilt[sizeof LONG_NAME + 8] = {};
+    size_t used = 0;
+    for (uint16_t line = 0; line < lines; ++line) {
+        char output[96];
+        CHECK(ui_type::wrapped_line_at(inspector_fonts::BarlowMedium18, LONG_NAME, 224,
+                                       line, output, sizeof output));
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, output, 0) <= 224);
+        const size_t length = strlen(output);
+        memcpy(rebuilt + used, output, length);
+        used += length;
+    }
+    CHECK(strcmp(rebuilt, LONG_NAME) == 0);
+    const uint16_t blended_unselected = ui_type::blend_rgb565(
+        ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL, 8);
+    const uint16_t blended_selected = ui_type::blend_rgb565(
+        ui_present::COLOR_SELECTED_TEXT, ui_present::COLOR_INSTRUMENT_SELECTED, 8);
+    CHECK(blended_unselected != ui_present::COLOR_PALE_ORANGE &&
+          blended_unselected != ui_present::COLOR_DARK_TEAL);
+    CHECK(blended_selected != ui_present::COLOR_SELECTED_TEXT &&
+          blended_selected != ui_present::COLOR_INSTRUMENT_SELECTED);
+    return true;
+}
+
+bool file_details_navigation_is_read_only() {
+    CHECK(29 + sd_firmware_browser_ui::DETAIL_VISIBLE_LINES *
+                   inspector_fonts::BarlowMedium18.line_height <= contextual_ui::ACTION_Y);
+    CHECK(strcmp(sd_firmware_browser_ui::file_type_hint(sdreadonly::EXTENSION_FWSC),
+                 "FWSC (extension hint)") == 0);
+    CHECK(strcmp(sd_firmware_browser_ui::file_type_hint(sdreadonly::EXTENSION_UFW),
+                 "UFW (extension hint)") == 0);
+    CHECK(strcmp(sd_firmware_browser_ui::file_type_hint(sdreadonly::EXTENSION_BIN),
+                 "BIN (extension hint)") == 0);
+    CHECK(sd_firmware_browser_ui::maximum_detail_scroll(2) == 0);
+    CHECK(sd_firmware_browser_ui::maximum_detail_scroll(7) == 4);
+    sd_firmware_browser_ui::DetailState detail;
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_DOWN) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_REDRAW);
+    CHECK(detail.scroll == 1);
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_ACTION_CENTER) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_NONE);
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_ACTION_RIGHT) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_NONE);
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_ACTION_LEFT) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_BACK);
     return true;
 }
 
 bool navigation_never_dispatches() {
-    static const home_ui::Input INPUTS[] = {home_ui::INPUT_UP, home_ui::INPUT_DOWN, home_ui::INPUT_LEFT,
-                                            home_ui::INPUT_RIGHT};
-    for (home_ui::Input input : INPUTS) {
-        home_ui::State state = home_ui::initial_state();
-        uint8_t action = 77;
-        const home_ui::Effect effect = home_ui::transition(&state, input, &action);
-        CHECK(effect == home_ui::EFFECT_NONE || effect == home_ui::EFFECT_REDRAW);
-        CHECK(action == 77);
-    }
-    home_ui::State help = home_ui::initial_state(2);
+    home_ui::State home = home_ui::initial_state(1);
     uint8_t action = 77;
-    CHECK(home_ui::map_key('i') == home_ui::INPUT_HELP);
-    CHECK(home_ui::transition(&help, home_ui::map_key('i'), &action) == home_ui::EFFECT_HELP);
-    CHECK(help.selection == 2);
+    CHECK(home_ui::transition(&home, home_ui::INPUT_DOWN, &action) == home_ui::EFFECT_REDRAW);
     CHECK(action == 77);
-    CHECK(home_ui::map_key('?') == home_ui::INPUT_NONE);
-    return true;
-}
-
-bool typography_and_layout_fit() {
-    CHECK(home_ui::HEADER_HEIGHT + (home_ui::FOOTER_Y - home_ui::HEADER_HEIGHT) + home_ui::FOOTER_HEIGHT ==
-          home_ui::SCREEN_HEIGHT);
-    CHECK(home_ui::CARD_WIDTH * 2 + 4 + 10 == home_ui::SCREEN_WIDTH);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow18, "FM-1 Flasher", 0) <= 150);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "SD OK", 0) <= 50);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "NO SD", 0) <= 50);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, home_ui::footer_text(), 0) <= 228);
-    for (uint8_t item = 0; item < home_ui::ITEM_COUNT; ++item) {
-        CHECK(ui_type::text_width(inspector_fonts::Barlow15, home_ui::label(item), 0) <= home_ui::CARD_LABEL_WIDTH);
-    }
-    char shortened[12];
-    const int limit = ui_type::text_width(inspector_fonts::Barlow15, "Long...", 0);
-    CHECK(ui_type::ellipsize(inspector_fonts::Barlow15, "Long Home Label", limit, shortened, sizeof shortened));
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, shortened, 0) <= limit);
-    CHECK(strcmp(shortened + strlen(shortened) - 3, "...") == 0);
+    firmware_source_ui::State source = firmware_source_ui::initial_state();
+    CHECK(firmware_source_ui::transition(&source, contextual_ui::INPUT_RIGHT, &action) ==
+          firmware_source_ui::EFFECT_REDRAW);
+    CHECK(action == 77);
     return true;
 }
 
 void run_test(const char *name, bool (*test)()) {
-    if (test()) {
-        passed++;
-        printf("PASS %s\n", name);
-    } else {
-        failed++;
-        printf("FAIL %s\n", name);
-    }
+    if (test()) { ++passed; printf("PASS %s\n", name); }
+    else { ++failed; printf("FAIL %s\n", name); }
 }
 
 }  // namespace
 
 int main() {
-    run_test("initial selection", initial_selection);
-    run_test("every directional movement", every_directional_movement);
-    run_test("bounded without wrapping", bounded_without_wrapping);
-    run_test("direct and normalized navigation", direct_and_normalized_navigation);
-    run_test("enter and G0 selection", enter_and_g0_selection);
-    run_test("number shortcuts and action mapping", number_shortcuts_and_action_mapping);
-    run_test("legacy aliases are directional", legacy_aliases_are_directional);
+    run_test("visual constants fit screen", visual_constants_fit_screen);
+    run_test("action labels fit without shrinking", action_labels_fit_without_shrinking);
+    run_test("centralized key mapping", centralized_key_mapping);
+    run_test("home navigation and actions", home_navigation_and_actions);
+    run_test("firmware source navigation and dispatch", firmware_source_navigation_and_dispatch);
+    run_test("SD browser scrolls and dispatches", sd_browser_scrolls_and_dispatches);
+    run_test("medium typography and wrapping", medium_typography_and_wrapping);
+    run_test("file details navigation is read only", file_details_navigation_is_read_only);
     run_test("navigation never dispatches", navigation_never_dispatches);
-    run_test("typography and layout fit", typography_and_layout_fit);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

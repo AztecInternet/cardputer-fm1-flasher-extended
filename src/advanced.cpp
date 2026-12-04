@@ -25,33 +25,28 @@ static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 
 static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.startWrite();
-    lcd.fillScreen(ui_present::COLOR_BG);
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     char position[8];
     snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
              static_cast<unsigned>(advanced_ui::ITEM_COUNT));
-    ui_present::header("Advanced", position, ui_present::COLOR_MUTED);
+    ui_present::instrument_header("Advanced", position);
     for (uint8_t row = 0; row < advanced_ui::VISIBLE_ROWS; row++) {
         const uint8_t item = state.first_visible + row;
         if (item >= advanced_ui::ITEM_COUNT) break;
-        const int y = 27 + row * advanced_ui::ROW_HEIGHT;
+        const int y = advanced_ui::LIST_Y + row * (advanced_ui::ROW_HEIGHT + advanced_ui::ROW_GAP);
         const bool selected = item == state.selection;
-        const uint16_t background = selected ? ui_present::COLOR_SELECTED : ui_present::COLOR_BG;
-        if (selected) {
-            lcd.fillRect(5, y - 1, 230, advanced_ui::ROW_HEIGHT - 1, background);
-            lcd.fillRect(5, y - 1, 2, advanced_ui::ROW_HEIGHT - 1, ui_present::COLOR_ACCENT);
-        }
-        ui_present::fitted_text(inspector_fonts::Barlow15, 11, y, advanced_ui::LABEL_WIDTH,
-                                advanced_ui::label(item),
-                                selected ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED, background);
-        if (!selected) lcd.drawFastHLine(11, y + advanced_ui::ROW_HEIGHT - 3, 218, ui_present::COLOR_PANEL);
+        ui_present::list_row(5, y, 230, advanced_ui::ROW_HEIGHT,
+                             advanced_ui::label(item), selected);
+        if (!selected) lcd.drawFastHLine(10, y + advanced_ui::ROW_HEIGHT - 1, 220,
+                                        ui_present::COLOR_TEAL_DIVIDER);
     }
     if (advanced_ui::has_above(state)) {
-        lcd.fillTriangle(232, 27, 228, 32, 236, 32, ui_present::COLOR_ACCENT);
+        lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
     }
     if (advanced_ui::has_below(state)) {
-        lcd.fillTriangle(232, 112, 228, 107, 236, 107, ui_present::COLOR_ACCENT);
+        lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
     }
-    ui_present::footer(";UP .DOWN ENTER D:OTA I:HELP ESC");
+    ui_present::instrument_action_bar({"BACK", "HELP", "OPEN"});
     lcd.endWrite();
 }
 

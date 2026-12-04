@@ -62,4 +62,11 @@ int draw_text(const Surface &surface, const Rect &clip, const Font &font, int16_
 bool ellipsize(const Font &font, const char *text, int maximum_width, char *output, size_t output_size,
                int letter_spacing = 0);
 
+// Measured, allocation-free wrapping. Long words and filenames are split at
+// glyph boundaries when no whitespace break fits.
+uint16_t wrapped_line_count(const Font &font, const char *text, int maximum_width,
+                            int letter_spacing = 0);
+bool wrapped_line_at(const Font &font, const char *text, int maximum_width, uint16_t line_index,
+                     char *output, size_t output_size, int letter_spacing = 0);
+
 }  // namespace ui_type

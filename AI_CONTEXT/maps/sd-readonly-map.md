@@ -2,6 +2,28 @@
 
 Navigation index only; source files are authoritative.
 
+### `src/sd_firmware_browser_ui.cpp` (88 lines)
+Includes: `sd_firmware_browser_ui.h`
+- L3: `namespace sd_firmware_browser_ui {`
+- L7: `void normalize(State *state, uint16_t item_count) {`
+- L23: `State initial_state(uint16_t item_count, uint16_t selection) {`
+- L55: `bool selection_visible(const State &state, uint16_t item_count) {`
+- L60: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
+- L81: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+
+### `src/sd_firmware_browser_ui.h` (49 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
+- L8: `namespace sd_firmware_browser_ui {`
+- L18: `enum Effect : uint8_t {`
+- L26: `struct State {`
+- L31: `enum DetailEffect : uint8_t {`
+- L37: `struct DetailState {`
+- L44: `bool selection_visible(const State &state, uint16_t item_count);`
+- L45: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
+- L46: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L47: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`
 - L5: `namespace sdreadonly {`

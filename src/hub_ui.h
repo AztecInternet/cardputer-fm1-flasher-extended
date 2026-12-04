@@ -3,15 +3,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "contextual_ui.h"
 #include "help_ui.h"
 #include "ui_typography.h"
 
 namespace hub_ui {
 
 static constexpr uint8_t CATEGORY_COUNT = 6;
-static constexpr uint8_t BROWSER_VISIBLE_ROWS = 4;
+static constexpr uint8_t BROWSER_VISIBLE_ROWS = 3;
 static constexpr uint8_t DETAIL_VISIBLE_LINES = 3;
 static constexpr size_t WRAP_LINE_CHARS = 128;
+static constexpr int CATEGORY_TILE_X = 4;
+static constexpr int CATEGORY_TILE_Y = 27;
+static constexpr int CATEGORY_TILE_WIDTH = 75;
+static constexpr int CATEGORY_TILE_HEIGHT = 38;
+static constexpr int CATEGORY_TILE_X_GAP = 3;
+static constexpr int CATEGORY_TILE_Y_GAP = 3;
+static constexpr int CATEGORY_TITLE_WIDTH = CATEGORY_TILE_WIDTH - 10;
+static constexpr int BROWSER_LIST_Y = 26;
+static constexpr int BROWSER_ROW_HEIGHT = 25;
+static constexpr int BROWSER_ROW_GAP = 2;
 
 enum Context : uint8_t {
     CONTEXT_CATEGORIES = 0,
@@ -64,8 +75,6 @@ bool wrapped_line_at(const ui_type::Font &font, const char *text, int maximum_wi
 uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);
 
 const help_ui::HelpTopic &help_topic(Context context);
-const char *category_footer_text();
-const char *browser_footer_text();
-const char *detail_footer_text();
+const contextual_ui::Actions &actions(Context context);
 
 }  // namespace hub_ui

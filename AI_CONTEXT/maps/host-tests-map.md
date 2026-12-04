@@ -2,25 +2,25 @@
 
 Navigation index only; source files are authoritative.
 
-### `tests/advanced_ui_test.cpp` (232 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L27: `struct has_execute : std::false_type {};`
-- L29: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L34: `bool entries_and_order() {`
-- L43: `bool initial_selection_and_bounds() {`
-- L58: `bool navigation_and_scrolling() {`
-- L76: `bool input_mapping_and_left_right_noop() {`
-- L93: `bool selection_and_action_mapping() {`
-- L103: `bool retained_shortcuts() {`
-- L104: `struct Shortcut { int key; uint8_t action; };`
-- L121: `bool help_and_inspector_shortcut_change() {`
-- L135: `bool help_topics() {`
-- L161: `bool help_close_and_state_restoration() {`
-- L172: `bool exit_and_no_accidental_dispatch() {`
-- L182: `bool measured_text_fit() {`
-- L196: `bool home_help_regression() {`
-- L205: `void run_test(const char *name, bool (*test)()) {`
-- L217: `int main() {`
+### `tests/advanced_ui_test.cpp` (238 lines)
+Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L28: `struct has_execute : std::false_type {};`
+- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L35: `bool entries_and_order() {`
+- L44: `bool initial_selection_and_bounds() {`
+- L59: `bool navigation_and_scrolling() {`
+- L77: `bool input_mapping_and_left_right_noop() {`
+- L97: `bool selection_and_action_mapping() {`
+- L107: `bool retained_shortcuts() {`
+- L108: `struct Shortcut { int key; uint8_t action; };`
+- L125: `bool help_and_inspector_shortcut_change() {`
+- L139: `bool help_topics() {`
+- L165: `bool help_close_and_state_restoration() {`
+- L176: `bool exit_and_no_accidental_dispatch() {`
+- L186: `bool measured_text_fit() {`
+- L202: `bool home_help_regression() {`
+- L211: `void run_test(const char *name, bool (*test)()) {`
+- L223: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
@@ -54,6 +54,14 @@ Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `
 - L317: `MemoryStream stream(std::move(nested));`
 - L329: `bool component_and_node_limits() {`
 - L332: `MemoryStream bad_stream(std::move(too_many));`
+
+### `tests/firmware_dispatch_test.cpp` (55 lines)
+Includes: `firmware_dispatch.h`, `stdio.h`
+- L13: `bool fwsc_uses_generic_ota() {`
+- L21: `bool bin_preserves_raw_flash_path() {`
+- L29: `bool unsupported_paths_fail_closed() {`
+- L37: `void run(const char *name, bool (*test)()) {`
+- L49: `int main() {`
 
 ### `tests/fm1_installation_evidence_test.cpp` (166 lines)
 Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
@@ -191,15 +199,15 @@ Includes: `fw_file.h`, `stdint.h`, `stdio.h`, `string.h`, `string`, `vector`, `l
 - L371: `bool component_crc_mismatch() {`
 - L374: `MemoryStream stream(std::move(bytes));`
 
-### `tests/help_ui_test.cpp` (216 lines)
+### `tests/help_ui_test.cpp` (214 lines)
 Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L26: `struct has_callback : std::false_type {};`
 - L28: `struct has_callback<T, std::void_t<decltype(&T::callback)>> : std::true_type {};`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L41: `bool topics_are_correct_and_bounded() {`
-- L61: `bool home_i_opens_without_dispatch() {`
-- L71: `bool close_inputs() {`
+- L60: `bool home_i_opens_without_dispatch() {`
+- L70: `bool close_inputs() {`
 - L80: `bool direct_and_fn_scrolling() {`
 - L97: `bool scroll_bounds_and_indicators() {`
 - L113: `bool measured_word_wrapping() {`
@@ -207,41 +215,40 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L143: `bool repeated_open_close_preserves_home() {`
 - L156: `bool help_isolates_home_actions() {`
 - L168: `bool help_mapping_is_context_local() {`
-- L176: `bool footer_and_topics_fit() {`
-- L190: `void run_test(const char *name, bool (*test)()) {`
-- L202: `int main() {`
+- L176: `bool topics_fit() {`
+- L188: `void run_test(const char *name, bool (*test)()) {`
+- L200: `int main() {`
 
-### `tests/home_ui_test.cpp` (198 lines)
-Includes: `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
-- L22: `bool initial_selection() {`
-- L30: `bool every_directional_movement() {`
-- L31: `struct Case { uint8_t from; home_ui::Input input; uint8_t to; };`
-- L46: `bool bounded_without_wrapping() {`
-- L47: `struct Case { uint8_t from; home_ui::Input input; };`
-- L60: `bool direct_and_normalized_navigation() {`
-- L94: `bool enter_and_g0_selection() {`
-- L107: `bool number_shortcuts_and_action_mapping() {`
-- L122: `bool legacy_aliases_are_directional() {`
-- L135: `bool navigation_never_dispatches() {`
-- L155: `bool typography_and_layout_fit() {`
-- L174: `void run_test(const char *name, bool (*test)()) {`
-- L186: `int main() {`
+### `tests/home_ui_test.cpp` (244 lines)
+Includes: `contextual_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L21: `bool visual_constants_fit_screen() {`
+- L48: `bool action_labels_fit_without_shrinking() {`
+- L72: `bool centralized_key_mapping() {`
+- L88: `bool home_navigation_and_actions() {`
+- L111: `bool firmware_source_navigation_and_dispatch() {`
+- L129: `bool sd_browser_scrolls_and_dispatches() {`
+- L156: `bool medium_typography_and_wrapping() {`
+- L189: `bool file_details_navigation_is_read_only() {`
+- L213: `bool navigation_never_dispatches() {`
+- L225: `void run_test(const char *name, bool (*test)()) {`
+- L232: `int main() {`
 
-### `tests/hub_ui_test.cpp` (213 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L28: `struct has_execute : std::false_type {};`
-- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L35: `bool category_order_and_labels() {`
-- L45: `bool context_local_key_mapping() {`
-- L62: `bool firmware_list_navigation_and_preservation() {`
-- L88: `bool metadata_and_file_sizes() {`
-- L112: `bool measured_description_wrapping() {`
-- L126: `bool long_description_has_no_ui_line_cap() {`
-- L144: `bool help_topics_and_action_isolation() {`
-- L162: `bool shared_help_regressions() {`
-- L182: `bool footer_fit() {`
-- L189: `void run_test(const char *name, bool (*test)()) {`
-- L201: `int main() {`
+### `tests/hub_ui_test.cpp` (258 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L29: `struct has_execute : std::false_type {};`
+- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L36: `bool category_order_and_labels() {`
+- L53: `bool context_local_key_mapping() {`
+- L79: `bool firmware_list_navigation_and_preservation() {`
+- L105: `bool metadata_and_file_sizes() {`
+- L129: `bool measured_description_wrapping() {`
+- L143: `bool long_description_has_no_ui_line_cap() {`
+- L161: `bool help_topics_and_action_isolation() {`
+- L179: `bool shared_help_regressions() {`
+- L199: `bool contextual_actions_fit() {`
+- L219: `bool numeric_search_input_is_not_a_soft_key() {`
+- L233: `void run_test(const char *name, bool (*test)()) {`
+- L245: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (787 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -486,6 +493,15 @@ Includes: `recognition.h`, `stdio.h`, `string.h`, `type_traits`
 - L330: `bool no_installation_authority() {`
 - L347: `void run(const char *name, bool (*test)()) {`
 - L359: `int main() {`
+
+### `tests/rescue_ui_test.cpp` (122 lines)
+Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L23: `bool soft_keys_only_dispatch_available_actions() {`
+- L37: `bool legacy_confirmation_keys_are_preserved() {`
+- L46: `bool action_labels_fit() {`
+- L60: `bool rescue_body_geometry_preserves_safety_text() {`
+- L103: `void run_test(const char *name, bool (*test)()) {`
+- L115: `int main() {`
 
 ### `tests/sd_readonly_test.cpp` (346 lines)
 Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

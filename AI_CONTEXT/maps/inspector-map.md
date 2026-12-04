@@ -106,11 +106,11 @@ Includes: `stddef.h`, `stdint.h`, `fm1pkg_profile_recognition.h`
 - L187: `const char *error_name(ErrorCategory error);`
 - L188: `const char *stage_name(Stage stage);`
 
-### `src/inspector_fonts.cpp` (784 lines)
+### `src/inspector_fonts.cpp` (1203 lines)
 Includes: `inspector_fonts.h`
 - L6: `namespace inspector_fonts {`
 
-### `src/inspector_fonts.h` (10 lines)
+### `src/inspector_fonts.h` (11 lines)
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 

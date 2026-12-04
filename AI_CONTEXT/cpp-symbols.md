@@ -2,53 +2,52 @@
 
 Approximate regex index; declarations may be missed or misclassified.
 
-### `src/advanced.cpp` (477 lines)
+### `src/advanced.cpp` (472 lines)
 Includes: `advanced.h`, `advanced_ui.h`, `engine.h`, `flasher.h`, `fm1_installation_ui.h`, `help_ui.h`, `hub.h`, `inspector_fonts.h`, `inspector_ui.h`, `modes.h`
 - L22: `namespace advanced {`
 - L26: `static void draw_adv_menu(const advanced_ui::State &state) {`
-- L60: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L76: `static bool enter_download_mode() {`
-- L105: `static void run_handoff() {`
-- L115: `static int choose(const char *keys) {`
-- L129: `static void read_progress(uint32_t done, uint32_t total) {`
-- L132: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L135: `static void write_progress(uint32_t done, uint32_t total) {`
-- L145: `static void rescue(const jl::Info &info) {`
-- L243: `static void connected_menu(const jl::Info &info) {`
-- L279: `static void run_session() {`
-- L296: `static void run_midi_session() {`
-- L315: `static void run_midi_identity() {`
-- L373: `static void end_session() {`
-- L380: `void run() {`
+- L55: `static bool key_poll(const usbkey::KeyStats *s) {`
+- L71: `static bool enter_download_mode() {`
+- L100: `static void run_handoff() {`
+- L110: `static int choose(const char *keys) {`
+- L124: `static void read_progress(uint32_t done, uint32_t total) {`
+- L127: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L130: `static void write_progress(uint32_t done, uint32_t total) {`
+- L140: `static void rescue(const jl::Info &info) {`
+- L238: `static void connected_menu(const jl::Info &info) {`
+- L274: `static void run_session() {`
+- L291: `static void run_midi_session() {`
+- L310: `static void run_midi_identity() {`
+- L368: `static void end_session() {`
+- L375: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
 - L6: `void run();`
 
-### `src/advanced_ui.cpp` (160 lines)
+### `src/advanced_ui.cpp` (159 lines)
 Includes: `advanced_ui.h`, `ui_keys.h`
 - L5: `namespace advanced_ui {`
-- L70: `static void normalize(State *state) {`
-- L80: `static uint8_t shortcut_action(Input input) {`
-- L94: `State initial_state(int selection) {`
-- L101: `Input map_key(int key) {`
-- L118: `Effect transition(State *state, Input input, uint8_t *action) {`
-- L146: `bool selection_visible(const State &state) {`
+- L68: `static void normalize(State *state) {`
+- L78: `static uint8_t shortcut_action(Input input) {`
+- L92: `State initial_state(int selection) {`
+- L99: `Input map_key(int key) {`
+- L119: `Effect transition(State *state, Input input, uint8_t *action) {`
+- L147: `bool selection_visible(const State &state) {`
 
-### `src/advanced_ui.h` (54 lines)
+### `src/advanced_ui.h` (55 lines)
 Includes: `stdint.h`, `help_ui.h`
 - L7: `namespace advanced_ui {`
-- L14: `enum Input : uint8_t {`
-- L31: `enum Effect : uint8_t {`
-- L39: `struct State {`
-- L45: `Input map_key(int key);`
-- L46: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
-- L47: `bool selection_visible(const State &state);`
-- L48: `bool has_above(const State &state);`
-- L49: `bool has_below(const State &state);`
-- L50: `const char *label(uint8_t item);`
-- L51: `const help_ui::HelpTopic &help_topic(uint8_t item);`
-- L52: `const char *footer_text();`
+- L16: `enum Input : uint8_t {`
+- L33: `enum Effect : uint8_t {`
+- L41: `struct State {`
+- L47: `Input map_key(int key);`
+- L48: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
+- L49: `bool selection_visible(const State &state);`
+- L50: `bool has_above(const State &state);`
+- L51: `bool has_below(const State &state);`
+- L52: `const char *label(uint8_t item);`
+- L53: `const help_ui::HelpTopic &help_topic(uint8_t item);`
 
 ### `src/art.cpp` (46 lines)
 Includes: `art.h`, `string.h`, `ui.h`
@@ -103,6 +102,22 @@ Includes: `stddef.h`, `stdint.h`, `fw_file.h`
 - L110: `const char *structure_name(StructureStatus status);`
 - L111: `const char *integrity_name(IntegrityStatus status);`
 
+### `src/contextual_ui.cpp` (35 lines)
+Includes: `contextual_ui.h`, `ui_keys.h`
+- L5: `namespace contextual_ui {`
+- L7: `Input map_key(int key) {`
+- L21: `bool action_available(const Actions &actions, Input input) {`
+- L28: `const char *action_label(const Actions &actions, uint8_t index) {`
+
+### `src/contextual_ui.h` (43 lines)
+Includes: `stdint.h`
+- L5: `namespace contextual_ui {`
+- L19: `enum Input : uint8_t {`
+- L33: `struct Actions {`
+- L39: `Input map_key(int key);`
+- L40: `bool action_available(const Actions &actions, Input input);`
+- L41: `const char *action_label(const Actions &actions, uint8_t index);`
+
 ### `src/engine.cpp` (266 lines)
 Includes: `engine.h`, `Arduino.h`, `string.h`, `sdcard.h`, `uboot_host.h`, `ui.h`
 - L10: `namespace engine {`
@@ -131,33 +146,54 @@ Includes: `stddef.h`, `stdint.h`, `jl.h`, `usbkey.h`
 - L44: `bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk, Progress progress);`
 - L47: `bool keepalive();`
 
-### `src/flasher.cpp` (443 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `engine.h`, `fw_file.h`, `modes.h`, `sdcard.h`, `ui.h`, `writer.h`
-- L14: `namespace flasher {`
-- L19: `struct FileEntry {`
-- L29: `struct SdStream : fw::Stream {`
-- L31: `bool open(const char *path) {`
-- L37: `void close() {`
-- L40: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L47: `static bool ends_with_ci(const char *s, const char *ext) {`
-- L57: `static void scan_dir(const char *dir_path) {`
-- L87: `static void scan_sd() {`
-- L95: `static void draw_browser(int sel, int scroll) {`
-- L144: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L158: `static void read_progress(uint32_t done, uint32_t total) {`
-- L161: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L164: `static void write_progress(uint32_t done, uint32_t total) {`
-- L168: `static int wait_choice(const char *keys) {`
-- L182: `struct FlashSourceCtx {`
-- L187: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L196: `static void flash_selected(const FileEntry &entry) {`
-- L384: `void flash_path(const char *path) {`
-- L398: `void run() {`
+### `src/firmware_dispatch.h` (34 lines)
+Includes: `ctype.h`, `stddef.h`, `string.h`
+- L7: `namespace firmware_dispatch {`
+- L9: `enum PathKind : unsigned char {`
+- L15: `inline bool ends_with_ci(const char *path, const char *extension) {`
+- L28: `inline PathKind classify_path(const char *path) {`
 
-### `src/flasher.h` (12 lines)
-- L7: `namespace flasher {`
-- L9: `void run();`
-- L10: `void flash_path(const char *path);`
+### `src/firmware_source_ui.cpp` (37 lines)
+Includes: `firmware_source_ui.h`
+- L3: `namespace firmware_source_ui {`
+- L11: `State initial_state(int selection) {`
+- L17: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action) {`
+
+### `src/firmware_source_ui.h` (26 lines)
+Includes: `stdint.h`, `contextual_ui.h`
+- L7: `namespace firmware_source_ui {`
+- L11: `enum Effect : uint8_t {`
+- L18: `struct State {`
+- L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
+- L24: `const char *label(uint8_t item);`
+
+### `src/flasher.cpp` (454 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`, `modes.h`, `sdcard.h`
+- L16: `namespace flasher {`
+- L21: `struct FileEntry {`
+- L31: `struct SdStream : fw::Stream {`
+- L33: `bool open(const char *path) {`
+- L39: `void close() {`
+- L42: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L49: `static bool ends_with_ci(const char *s, const char *ext) {`
+- L59: `static void scan_dir(const char *dir_path) {`
+- L89: `static void scan_sd() {`
+- L97: `static void draw_browser(int sel, int scroll) {`
+- L146: `static bool key_poll(const usbkey::KeyStats *s) {`
+- L160: `static void read_progress(uint32_t done, uint32_t total) {`
+- L163: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L166: `static void write_progress(uint32_t done, uint32_t total) {`
+- L170: `static int wait_choice(const char *keys) {`
+- L184: `struct FlashSourceCtx {`
+- L189: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L198: `static void flash_selected(const FileEntry &entry) {`
+- L381: `void flash_path(const char *path) {`
+- L409: `void run() {`
+
+### `src/flasher.h` (14 lines)
+- L9: `namespace flasher {`
+- L11: `void run();`
+- L12: `void flash_path(const char *path);`
 
 ### `src/fm1_fwsc_package.cpp` (357 lines)
 Includes: `fm1_fwsc_package.h`, `stdio.h`, `string.h`
@@ -212,27 +248,33 @@ Includes: `stdint.h`, `inspection_service.h`
 - L56: `const char *category_name(Category category);`
 - L57: `const char *status_name(Status status);`
 
-### `src/fm1_installation_ui.cpp` (426 lines)
-Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdio.h`, `string.h`, `fm1_ota_preflight.h`, `inspection_presenter.h`, `modes.h`
-- L20: `namespace fm1_installation_ui {`
-- L26: `struct PreparationDiagnostics {`
-- L31: `const char *reset_reason_name(esp_reset_reason_t reason) {`
-- L43: `bool preparation_cancel(void *) {`
-- L47: `void preparation_yield(void *) {`
-- L64: `void wait_back() {`
-- L69: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L166: `bool wait_continue(const char *status) {`
-- L177: `bool review_package(const fm1_ota_preflight::PackageReport &package) {`
-- L230: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L241: `fm1_ota_preflight::TargetReport identify_target() {`
-- L297: `bool installation_cancel(void *) {`
-- L301: `const char *progress_name(official_legacy_ota::Stage stage) {`
-- L315: `void installation_progress(void *, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L411: `void run() {`
+### `src/fm1_installation_ui.cpp` (536 lines)
+Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdio.h`, `string.h`, `firmware_dispatch.h`, `fm1_ota_preflight.h`, `inspection_presenter.h`
+- L24: `namespace fm1_installation_ui {`
+- L30: `struct PreparationDiagnostics {`
+- L35: `const char *reset_reason_name(esp_reset_reason_t reason) {`
+- L47: `bool preparation_cancel(void *) {`
+- L51: `void preparation_yield(void *) {`
+- L68: `void wait_back() {`
+- L73: `void show_file_details(const sdreadonly::CatalogEntry &entry) {`
+- L128: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
+- L235: `bool wait_continue(const char *status) {`
+- L246: `bool review_package(const fm1_ota_preflight::PackageReport &package) {`
+- L299: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L310: `fm1_ota_preflight::TargetReport identify_target() {`
+- L366: `bool installation_cancel(void *) {`
+- L370: `const char *progress_name(official_legacy_ota::Stage stage) {`
+- L384: `void installation_progress(void *, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L478: `void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_mode) {`
+- L493: `void run() {`
+- L499: `void run_from_home() {`
+- L505: `void run_path(const char *path) {`
 
-### `src/fm1_installation_ui.h` (9 lines)
+### `src/fm1_installation_ui.h` (13 lines)
 - L3: `namespace fm1_installation_ui {`
-- L7: `void run();`
+- L6: `void run();`
+- L7: `void run_from_home();`
+- L11: `void run_path(const char *path);`
 
 ### `src/fm1_ota_preflight.cpp` (192 lines)
 Includes: `fm1_ota_preflight.h`, `stdio.h`, `string.h`
@@ -447,33 +489,34 @@ Includes: `stddef.h`, `stdint.h`
 - L171: `bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, char *err, size_t errlen);`
 - L174: `bool model_matches(const PackageInfo &pkg, bool is_fm1, bool is_smk37);`
 
-### `src/guided.cpp` (317 lines)
-Includes: `guided.h`, `advanced.h`, `engine.h`, `flasher.h`, `hub.h`, `modes.h`, `sdcard.h`, `ui.h`, `writer.h`
-- L31: `namespace guided {`
-- L35: `struct Page {`
-- L86: `static void sd_tick() {`
-- L98: `static bool key_poll(const usbkey::KeyStats *) {`
-- L118: `static bool connect(jl::Info *info) {`
-- L168: `static bool backup_or_not(const jl::Info &info) {`
-- L205: `void run(bool switch_on) {`
+### `src/guided.cpp` (346 lines)
+Includes: `guided.h`, `advanced.h`, `engine.h`, `flasher.h`, `fm1_installation_ui.h`, `hub.h`, `modes.h`, `rescue_ui.h`, `sdcard.h`, `ui.h`
+- L33: `namespace guided {`
+- L37: `struct Page {`
+- L44: `static const char *primary_label(const Page &p, const char *keys) {`
+- L112: `static void sd_tick() {`
+- L124: `static bool key_poll(const usbkey::KeyStats *) {`
+- L144: `static bool connect(jl::Info *info) {`
+- L194: `static bool backup_or_not(const jl::Info &info) {`
+- L231: `void run(bool switch_on) {`
 
 ### `src/guided.h` (7 lines)
 - L4: `namespace guided {`
 - L6: `void run(bool switch_on);`
 
-### `src/help_ui.cpp` (224 lines)
+### `src/help_ui.cpp` (223 lines)
 Includes: `help_ui.h`, `string.h`, `ui_keys.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
 - L7: `namespace help_ui {`
-- L37: `static bool append_line(WrappedText *output, const char *text, size_t length) {`
-- L91: `Input map_key(int key) {`
-- L98: `Effect transition(State *state, Input input, uint8_t line_count) {`
-- L114: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {`
-- L153: `bool has_below(const State &state, uint8_t line_count) {`
-- L167: `namespace help_ui {`
-- L176: `static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {`
-- L199: `void run(const HelpTopic &topic) {`
+- L34: `static bool append_line(WrappedText *output, const char *text, size_t length) {`
+- L88: `Input map_key(int key) {`
+- L96: `Effect transition(State *state, Input input, uint8_t line_count) {`
+- L112: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {`
+- L151: `bool has_below(const State &state, uint8_t line_count) {`
+- L163: `namespace help_ui {`
+- L172: `static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {`
+- L198: `void run(const HelpTopic &topic) {`
 
-### `src/help_ui.h` (59 lines)
+### `src/help_ui.h` (58 lines)
 Includes: `stddef.h`, `stdint.h`, `ui_typography.h`
 - L8: `namespace help_ui {`
 - L16: `struct HelpTopic {`
@@ -487,108 +530,107 @@ Includes: `stddef.h`, `stdint.h`, `ui_typography.h`
 - L46: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output);`
 - L47: `bool has_above(const State &state);`
 - L48: `bool has_below(const State &state, uint8_t line_count);`
-- L49: `const char *footer_text();`
-- L55: `void run(const HelpTopic &topic);`
-- L56: `void run(uint8_t home_item);`
+- L54: `void run(const HelpTopic &topic);`
+- L55: `void run(uint8_t home_item);`
 
-### `src/home_ui.cpp` (57 lines)
+### `src/home_ui.cpp` (48 lines)
 Includes: `home_ui.h`, `ui_keys.h`
 - L5: `namespace home_ui {`
-- L14: `State initial_state(int selection) {`
-- L20: `Input map_key(int key) {`
-- L33: `Effect transition(State *state, Input input, uint8_t *action) {`
+- L13: `State initial_state(int selection) {`
+- L19: `Input map_key(int key) {`
+- L23: `Input map_context_input(contextual_ui::Input input) {`
+- L31: `Effect transition(State *state, Input input, uint8_t *action) {`
 
-### `src/home_ui.h` (48 lines)
-Includes: `stdint.h`
-- L5: `namespace home_ui {`
-- L17: `enum Input : uint8_t {`
-- L31: `enum Effect : uint8_t {`
-- L38: `struct State {`
-- L43: `Input map_key(int key);`
-- L44: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
-- L45: `const char *label(uint8_t item);`
-- L46: `const char *footer_text();`
+### `src/home_ui.h` (43 lines)
+Includes: `stdint.h`, `contextual_ui.h`
+- L7: `namespace home_ui {`
+- L18: `enum Input : uint8_t {`
+- L26: `enum Effect : uint8_t {`
+- L33: `struct State {`
+- L38: `Input map_key(int key);`
+- L39: `Input map_context_input(contextual_ui::Input input);`
+- L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
+- L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1348 lines)
+### `src/hub.cpp` (1208 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
-- L23: `namespace hub {`
-- L33: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
-- L35: `struct __attribute__((packed)) HubEntry {`
-- L48: `struct IndexHeader {`
-- L53: `enum CatId : uint8_t {`
-- L79: `static void free_ram_buf() {`
-- L87: `static bool ensure_ram_buf() {`
-- L94: `static void wifi_off() {`
-- L99: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L130: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L188: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L214: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L230: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L274: `static bool wifi_setup_ui() {`
-- L416: `static bool ensure_wifi() {`
-- L428: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L458: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L469: `static CatId kind_to_cat(const char *kind) {`
-- L477: `static bool fetch_catalog() {`
-- L668: `static bool ci_contains(const char *hay, const char *needle) {`
-- L679: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L689: `static void rebuild_view(CatId cat) {`
-- L730: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L745: `static void draw_cat_preview(CatId cat, int x, int y, int w, int h, uint16_t col, bool mini = false) {`
-- L824: `static void draw_category_menu(int sel) {`
-- L868: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L933: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
-- L1068: `static void show_detail(const HubEntry &e) {`
-- L1201: `static void browse_category(CatId cat) {`
-- L1254: `void debug_test() {`
+- L24: `namespace hub {`
+- L34: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L36: `struct __attribute__((packed)) HubEntry {`
+- L49: `struct IndexHeader {`
+- L54: `enum CatId : uint8_t {`
+- L76: `static void free_ram_buf() {`
+- L84: `static bool ensure_ram_buf() {`
+- L91: `static void wifi_off() {`
+- L96: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
+- L127: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
+- L172: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L198: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L214: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L258: `static bool wifi_setup_ui() {`
+- L400: `static bool ensure_wifi() {`
+- L412: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L442: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L453: `static CatId kind_to_cat(const char *kind) {`
+- L461: `static bool fetch_catalog() {`
+- L652: `static bool ci_contains(const char *hay, const char *needle) {`
+- L663: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L673: `static void rebuild_view(CatId cat) {`
+- L714: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L728: `static void draw_category_menu(int sel) {`
+- L748: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
+- L802: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
+- L937: `static void show_detail(const HubEntry &e) {`
+- L1061: `static void browse_category(CatId cat) {`
+- L1114: `void debug_test() {`
+- L1146: `void run() {`
 
 ### `src/hub.h` (13 lines)
 - L8: `namespace hub {`
 - L10: `void run();`
 - L11: `void debug_test();`
 
-### `src/hub_ui.cpp` (254 lines)
+### `src/hub_ui.cpp` (260 lines)
 Includes: `hub_ui.h`, `stdio.h`, `string.h`, `ui_keys.h`
 - L8: `namespace hub_ui {`
-- L47: `static bool equals_ignore_case(const char *left, const char *right) {`
-- L59: `static void normalize(ListState *state, int count, uint8_t visible_rows) {`
-- L77: `Input map_key(Context context, int key) {`
-- L104: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
-- L114: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
-- L120: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
-- L126: `const char *category_subtitle(uint8_t category) {`
-- L130: `const char *human_kind(const char *kind) {`
-- L142: `void format_size(uint32_t bytes, char *output, size_t output_size) {`
-- L157: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size) {`
-- L169: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line) {`
-- L210: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width) {`
-- L241: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {`
-- L245: `const help_ui::HelpTopic &help_topic(Context context) {`
+- L49: `static bool equals_ignore_case(const char *left, const char *right) {`
+- L61: `static void normalize(ListState *state, int count, uint8_t visible_rows) {`
+- L79: `Input map_key(Context context, int key) {`
+- L109: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
+- L119: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
+- L125: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
+- L131: `const char *category_subtitle(uint8_t category) {`
+- L135: `const char *human_kind(const char *kind) {`
+- L147: `void format_size(uint32_t bytes, char *output, size_t output_size) {`
+- L162: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size) {`
+- L174: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line) {`
+- L215: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width) {`
+- L246: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {`
+- L250: `const help_ui::HelpTopic &help_topic(Context context) {`
+- L255: `const contextual_ui::Actions &actions(Context context) {`
 
-### `src/hub_ui.h` (71 lines)
-Includes: `stddef.h`, `stdint.h`, `help_ui.h`, `ui_typography.h`
-- L9: `namespace hub_ui {`
-- L16: `enum Context : uint8_t {`
-- L22: `enum Input : uint8_t {`
-- L37: `struct ListState {`
-- L42: `struct TextLine {`
-- L48: `Input map_key(Context context, int key);`
-- L49: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L50: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L51: `bool has_above(const ListState &state);`
-- L52: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L54: `const char *category_name(uint8_t category);`
-- L55: `const char *category_subtitle(uint8_t category);`
-- L56: `const char *human_kind(const char *kind);`
-- L57: `void format_size(uint32_t bytes, char *output, size_t output_size);`
-- L58: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);`
-- L60: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line);`
-- L61: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width);`
-- L64: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);`
-- L66: `const help_ui::HelpTopic &help_topic(Context context);`
-- L67: `const char *category_footer_text();`
-- L68: `const char *browser_footer_text();`
-- L69: `const char *detail_footer_text();`
+### `src/hub_ui.h` (80 lines)
+Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `help_ui.h`, `ui_typography.h`
+- L10: `namespace hub_ui {`
+- L27: `enum Context : uint8_t {`
+- L33: `enum Input : uint8_t {`
+- L48: `struct ListState {`
+- L53: `struct TextLine {`
+- L59: `Input map_key(Context context, int key);`
+- L60: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L61: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L62: `bool has_above(const ListState &state);`
+- L63: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L65: `const char *category_name(uint8_t category);`
+- L66: `const char *category_subtitle(uint8_t category);`
+- L67: `const char *human_kind(const char *kind);`
+- L68: `void format_size(uint32_t bytes, char *output, size_t output_size);`
+- L69: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);`
+- L71: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line);`
+- L72: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width);`
+- L75: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);`
+- L77: `const help_ui::HelpTopic &help_topic(Context context);`
+- L78: `const contextual_ui::Actions &actions(Context context);`
 
 ### `src/inspection_presenter.cpp` (543 lines)
 Includes: `inspection_presenter.h`, `stdio.h`, `string.h`
@@ -694,11 +736,11 @@ Includes: `stddef.h`, `stdint.h`, `fm1pkg_profile_recognition.h`
 - L187: `const char *error_name(ErrorCategory error);`
 - L188: `const char *stage_name(Stage stage);`
 
-### `src/inspector_fonts.cpp` (784 lines)
+### `src/inspector_fonts.cpp` (1203 lines)
 Includes: `inspector_fonts.h`
 - L6: `namespace inspector_fonts {`
 
-### `src/inspector_fonts.h` (10 lines)
+### `src/inspector_fonts.h` (11 lines)
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 
@@ -1143,6 +1185,18 @@ Includes: `stddef.h`, `stdint.h`, `artifact.h`
 Includes: `stdint.h`
 - No matching top-level declarations (inspect source if needed)
 
+### `src/rescue_ui.cpp` (22 lines)
+Includes: `rescue_ui.h`
+- L3: `namespace rescue_ui {`
+- L5: `int map_soft_key(int key, const Actions &actions) {`
+- L12: `const char *label_for_key(int key) {`
+
+### `src/rescue_ui.h` (20 lines)
+- L3: `namespace rescue_ui {`
+- L11: `struct Actions {`
+- L17: `int map_soft_key(int key, const Actions &actions);`
+- L18: `const char *label_for_key(int key);`
+
 ### `src/sd.cpp` (42 lines)
 Includes: `sdcard.h`, `SPI.h`
 - L7: `static bool mount_card() {`
@@ -1150,6 +1204,28 @@ Includes: `sdcard.h`, `SPI.h`
 - L27: `bool sd_mount_read_only() {`
 - L31: `SdReadOnlyMountStatus sd_mount_read_only_status() {`
 - L39: `bool sd_ready() {`
+
+### `src/sd_firmware_browser_ui.cpp` (88 lines)
+Includes: `sd_firmware_browser_ui.h`
+- L3: `namespace sd_firmware_browser_ui {`
+- L7: `void normalize(State *state, uint16_t item_count) {`
+- L23: `State initial_state(uint16_t item_count, uint16_t selection) {`
+- L55: `bool selection_visible(const State &state, uint16_t item_count) {`
+- L60: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
+- L81: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+
+### `src/sd_firmware_browser_ui.h` (49 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
+- L8: `namespace sd_firmware_browser_ui {`
+- L18: `enum Effect : uint8_t {`
+- L26: `struct State {`
+- L31: `enum DetailEffect : uint8_t {`
+- L37: `struct DetailState {`
+- L44: `bool selection_visible(const State &state, uint16_t item_count);`
+- L45: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
+- L46: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L47: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
 
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`
@@ -1217,6 +1293,20 @@ Includes: `SD.h`
 - L20: `SdReadOnlyMountStatus sd_mount_read_only_status();`
 - L22: `bool sd_ready();`
 
+### `src/search_ui.cpp` (34 lines)
+Includes: `search_ui.h`, `string.h`
+- L5: `namespace search_ui {`
+- L7: `State initial_state(char *text, size_t capacity) {`
+- L17: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape) {`
+
+### `src/search_ui.h` (24 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace search_ui {`
+- L8: `enum Effect : uint8_t {`
+- L15: `struct State {`
+- L21: `State initial_state(char *text, size_t capacity);`
+- L22: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape);`
+
 ### `src/uboot_host.cpp` (1076 lines)
 Includes: `uboot_host.h`, `uboot_host_legacy_ota.h`, `atomic`, `initializer_list`, `string.h`, `stdio.h`, `freertos/FreeRTOS.h`, `freertos/semphr.h`, `freertos/task.h`, `usb/usb_host.h`
 - L20: `namespace host {`
@@ -1268,48 +1358,46 @@ Includes: `stdint.h`, `official_legacy_ota_transport.h`
 - L11: `using LegacyOtaCancel = bool (*)(void *context);`
 - L12: `using LegacyOtaLog = void (*)(const char *fmt, ...);`
 
-### `src/ui.cpp` (495 lines)
-Includes: `ui.h`, `algorithm`, `memory`, `stdarg.h`, `utility/Adafruit_TCA8418/Adafruit_TCA8418.h`, `utility/Keyboard/KeyboardReader/KeyboardReader.h`, `art.h`, `fm1pkg_cardputer_linkage.h`, `help_ui.h`, `home_ui.h`
+### `src/ui.cpp` (462 lines)
+Includes: `ui.h`, `algorithm`, `memory`, `stdarg.h`, `utility/Adafruit_TCA8418/Adafruit_TCA8418.h`, `utility/Keyboard/KeyboardReader/KeyboardReader.h`, `fm1pkg_cardputer_linkage.h`, `help_ui.h`, `home_ui.h`, `firmware_source_ui.h`
 - L27: `class AdvPolledKeyboardReader : public KeyboardReader {`
 - L29: `void begin() override {`
 - L35: `void update() override {`
 - L83: `void _try_init() {`
 - L105: `static void draw_console() {`
-- L126: `static void report_fm1pkg_linkage() {`
-- L149: `void ulog(const char *fmt, ...) {`
-- L171: `namespace ui {`
-- L173: `void console(const char *title, uint16_t color) {`
-- L180: `void status(const char *fmt, ...) {`
-- L190: `void show_console() {`
-- L201: `void init_keyboard() {`
-- L211: `int read_key() {`
-- L235: `void wait_released() {`
-- L247: `bool any_key_cancel() {`
-- L275: `static int wrap(const char *s, int x, int y, int w, int pitch = LINE) {`
-- L310: `void footer(uint16_t color, const char *text) {`
-- L320: `static void key_footer(const char *key, const char *hint, const char *right) {`
-- L365: `void note(uint16_t color, const char *text) {`
-- L375: `void progress(uint32_t done, uint32_t total) {`
-- L392: `void spinner() {`
-- L406: `static void draw_menu_icon(int idx, int cx, int cy, uint16_t col) {`
-- L430: `int home_menu(int initial_sel) {`
+- L128: `static void report_fm1pkg_linkage() {`
+- L151: `void ulog(const char *fmt, ...) {`
+- L173: `namespace ui {`
+- L175: `void console(const char *title, uint16_t color) {`
+- L182: `void status(const char *fmt, ...) {`
+- L192: `void show_console() {`
+- L203: `void init_keyboard() {`
+- L213: `int read_key() {`
+- L237: `void wait_released() {`
+- L249: `bool any_key_cancel() {`
+- L309: `void note(uint16_t color, const char *text) {`
+- L319: `void progress(uint32_t done, uint32_t total) {`
+- L336: `void spinner() {`
+- L351: `int home_menu(int initial_sel) {`
+- L404: `int firmware_source_menu(int initial_sel) {`
+- L443: `void settings_screen() {`
 
-### `src/ui.h` (57 lines)
-Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`
-- L17: `void ulog(const char *fmt, ...);`
-- L19: `namespace ui {`
-- L25: `void init_keyboard();`
-- L26: `bool g0_pressed();`
-- L30: `int read_key();`
-- L31: `void wait_released();`
-- L32: `bool any_key_cancel();`
-- L38: `void console(const char *title, uint16_t color);`
-- L39: `void status(const char *fmt, ...);`
-- L40: `void clear_log();`
-- L49: `void note(uint16_t color, const char *text);`
-- L51: `void progress(uint32_t done, uint32_t total);`
-- L53: `void footer(uint16_t color, const char *text);`
-- L55: `void spinner();`
+### `src/ui.h` (61 lines)
+Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`, `contextual_ui.h`
+- L18: `void ulog(const char *fmt, ...);`
+- L20: `namespace ui {`
+- L26: `void init_keyboard();`
+- L27: `bool g0_pressed();`
+- L31: `int read_key();`
+- L32: `void wait_released();`
+- L33: `bool any_key_cancel();`
+- L40: `void settings_screen();`
+- L43: `void console(const char *title, uint16_t color);`
+- L44: `void status(const char *fmt, ...);`
+- L45: `void clear_log();`
+- L55: `void note(uint16_t color, const char *text);`
+- L57: `void progress(uint32_t done, uint32_t total);`
+- L59: `void spinner();`
 
 ### `src/ui_fonts.h` (364 lines)
 Includes: `M5GFX.h`
@@ -1319,21 +1407,34 @@ Includes: `M5GFX.h`
 - L3: `namespace ui_key {`
 - L14: `constexpr int normalize_cardputer_arrow(bool fn, char character) {`
 
-### `src/ui_presentation.cpp` (69 lines)
+### `src/ui_presentation.cpp` (212 lines)
 Includes: `ui_presentation.h`, `inspector_fonts.h`, `ui.h`
 - L8: `namespace ui_present {`
-- L48: `void header(const char *title, const char *status, uint16_t status_color) {`
-- L55: `void footer(const char *hint) {`
-- L60: `void card(int x, int y, int width, int height, bool selected) {`
+- L22: `static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {`
+- L95: `void header(const char *title, const char *status, uint16_t status_color) {`
+- L102: `void instrument_header(const char *title, const char *status) {`
+- L111: `void footer(const char *hint) {`
+- L116: `void card(int x, int y, int width, int height, bool selected) {`
+- L156: `void instrument_body_line(int y, const char *value, uint16_t color) {`
+- L161: `void action_bar(const contextual_ui::Actions &actions) {`
+- L178: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
+- L196: `void instrument_input_bar(const char *left, const char *right) {`
 
-### `src/ui_presentation.h` (34 lines)
-Includes: `stdint.h`, `ui_typography.h`
-- L7: `namespace ui_present {`
-- L29: `void header(const char *title, const char *status, uint16_t status_color);`
-- L30: `void footer(const char *hint);`
-- L31: `void card(int x, int y, int width, int height, bool selected);`
+### `src/ui_presentation.h` (70 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `ui_typography.h`
+- L8: `namespace ui_present {`
+- L10: `constexpr uint16_t rgb565(uint8_t red, uint8_t green, uint8_t blue) {`
+- L36: `enum ListIcon : uint8_t {`
+- L56: `void header(const char *title, const char *status, uint16_t status_color);`
+- L57: `void instrument_header(const char *title, const char *status = nullptr);`
+- L58: `void footer(const char *hint);`
+- L59: `void card(int x, int y, int width, int height, bool selected);`
+- L64: `void action_bar(const contextual_ui::Actions &actions);`
+- L65: `void instrument_action_bar(const contextual_ui::Actions &actions);`
+- L66: `void instrument_input_bar(const char *left, const char *right);`
+- L67: `void instrument_body_line(int y, const char *value, uint16_t color = COLOR_PALE_ORANGE);`
 
-### `src/ui_typography.cpp` (127 lines)
+### `src/ui_typography.cpp` (192 lines)
 Includes: `ui_typography.h`, `string.h`
 - L5: `namespace ui_type {`
 - L7: `const Glyph *glyph(const Font &font, char character) {`
@@ -1341,8 +1442,9 @@ Includes: `ui_typography.h`, `string.h`
 - L31: `int text_width(const Font &font, const char *text, int letter_spacing) {`
 - L47: `uint16_t blend_rgb565(uint16_t foreground, uint16_t background, uint8_t coverage) {`
 - L63: `static bool contains(const Rect &rect, int16_t x, int16_t y) {`
+- L162: `uint16_t wrapped_line_count(const Font &font, const char *text, int maximum_width, int letter_spacing) {`
 
-### `src/ui_typography.h` (65 lines)
+### `src/ui_typography.h` (72 lines)
 Includes: `stddef.h`, `stdint.h`
 - L6: `namespace ui_type {`
 - L8: `struct Glyph {`
@@ -1424,25 +1526,25 @@ Includes: `stddef.h`, `stdint.h`
 - L54: `bool plan(const Image &img, Plan *p, Progress progress, char *err, size_t errlen);`
 - L55: `bool apply(const Image &img, const Plan &p, Log log, Progress progress, char *err, size_t errlen);`
 
-### `tests/advanced_ui_test.cpp` (232 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L27: `struct has_execute : std::false_type {};`
-- L29: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L34: `bool entries_and_order() {`
-- L43: `bool initial_selection_and_bounds() {`
-- L58: `bool navigation_and_scrolling() {`
-- L76: `bool input_mapping_and_left_right_noop() {`
-- L93: `bool selection_and_action_mapping() {`
-- L103: `bool retained_shortcuts() {`
-- L104: `struct Shortcut { int key; uint8_t action; };`
-- L121: `bool help_and_inspector_shortcut_change() {`
-- L135: `bool help_topics() {`
-- L161: `bool help_close_and_state_restoration() {`
-- L172: `bool exit_and_no_accidental_dispatch() {`
-- L182: `bool measured_text_fit() {`
-- L196: `bool home_help_regression() {`
-- L205: `void run_test(const char *name, bool (*test)()) {`
-- L217: `int main() {`
+### `tests/advanced_ui_test.cpp` (238 lines)
+Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L28: `struct has_execute : std::false_type {};`
+- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L35: `bool entries_and_order() {`
+- L44: `bool initial_selection_and_bounds() {`
+- L59: `bool navigation_and_scrolling() {`
+- L77: `bool input_mapping_and_left_right_noop() {`
+- L97: `bool selection_and_action_mapping() {`
+- L107: `bool retained_shortcuts() {`
+- L108: `struct Shortcut { int key; uint8_t action; };`
+- L125: `bool help_and_inspector_shortcut_change() {`
+- L139: `bool help_topics() {`
+- L165: `bool help_close_and_state_restoration() {`
+- L176: `bool exit_and_no_accidental_dispatch() {`
+- L186: `bool measured_text_fit() {`
+- L202: `bool home_help_regression() {`
+- L211: `void run_test(const char *name, bool (*test)()) {`
+- L223: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
@@ -1476,6 +1578,14 @@ Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `
 - L317: `MemoryStream stream(std::move(nested));`
 - L329: `bool component_and_node_limits() {`
 - L332: `MemoryStream bad_stream(std::move(too_many));`
+
+### `tests/firmware_dispatch_test.cpp` (55 lines)
+Includes: `firmware_dispatch.h`, `stdio.h`
+- L13: `bool fwsc_uses_generic_ota() {`
+- L21: `bool bin_preserves_raw_flash_path() {`
+- L29: `bool unsupported_paths_fail_closed() {`
+- L37: `void run(const char *name, bool (*test)()) {`
+- L49: `int main() {`
 
 ### `tests/fm1_installation_evidence_test.cpp` (166 lines)
 Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
@@ -1613,15 +1723,15 @@ Includes: `fw_file.h`, `stdint.h`, `stdio.h`, `string.h`, `string`, `vector`, `l
 - L371: `bool component_crc_mismatch() {`
 - L374: `MemoryStream stream(std::move(bytes));`
 
-### `tests/help_ui_test.cpp` (216 lines)
+### `tests/help_ui_test.cpp` (214 lines)
 Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L26: `struct has_callback : std::false_type {};`
 - L28: `struct has_callback<T, std::void_t<decltype(&T::callback)>> : std::true_type {};`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L41: `bool topics_are_correct_and_bounded() {`
-- L61: `bool home_i_opens_without_dispatch() {`
-- L71: `bool close_inputs() {`
+- L60: `bool home_i_opens_without_dispatch() {`
+- L70: `bool close_inputs() {`
 - L80: `bool direct_and_fn_scrolling() {`
 - L97: `bool scroll_bounds_and_indicators() {`
 - L113: `bool measured_word_wrapping() {`
@@ -1629,41 +1739,40 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L143: `bool repeated_open_close_preserves_home() {`
 - L156: `bool help_isolates_home_actions() {`
 - L168: `bool help_mapping_is_context_local() {`
-- L176: `bool footer_and_topics_fit() {`
-- L190: `void run_test(const char *name, bool (*test)()) {`
-- L202: `int main() {`
+- L176: `bool topics_fit() {`
+- L188: `void run_test(const char *name, bool (*test)()) {`
+- L200: `int main() {`
 
-### `tests/home_ui_test.cpp` (198 lines)
-Includes: `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
-- L22: `bool initial_selection() {`
-- L30: `bool every_directional_movement() {`
-- L31: `struct Case { uint8_t from; home_ui::Input input; uint8_t to; };`
-- L46: `bool bounded_without_wrapping() {`
-- L47: `struct Case { uint8_t from; home_ui::Input input; };`
-- L60: `bool direct_and_normalized_navigation() {`
-- L94: `bool enter_and_g0_selection() {`
-- L107: `bool number_shortcuts_and_action_mapping() {`
-- L122: `bool legacy_aliases_are_directional() {`
-- L135: `bool navigation_never_dispatches() {`
-- L155: `bool typography_and_layout_fit() {`
-- L174: `void run_test(const char *name, bool (*test)()) {`
-- L186: `int main() {`
+### `tests/home_ui_test.cpp` (244 lines)
+Includes: `contextual_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L21: `bool visual_constants_fit_screen() {`
+- L48: `bool action_labels_fit_without_shrinking() {`
+- L72: `bool centralized_key_mapping() {`
+- L88: `bool home_navigation_and_actions() {`
+- L111: `bool firmware_source_navigation_and_dispatch() {`
+- L129: `bool sd_browser_scrolls_and_dispatches() {`
+- L156: `bool medium_typography_and_wrapping() {`
+- L189: `bool file_details_navigation_is_read_only() {`
+- L213: `bool navigation_never_dispatches() {`
+- L225: `void run_test(const char *name, bool (*test)()) {`
+- L232: `int main() {`
 
-### `tests/hub_ui_test.cpp` (213 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L28: `struct has_execute : std::false_type {};`
-- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L35: `bool category_order_and_labels() {`
-- L45: `bool context_local_key_mapping() {`
-- L62: `bool firmware_list_navigation_and_preservation() {`
-- L88: `bool metadata_and_file_sizes() {`
-- L112: `bool measured_description_wrapping() {`
-- L126: `bool long_description_has_no_ui_line_cap() {`
-- L144: `bool help_topics_and_action_isolation() {`
-- L162: `bool shared_help_regressions() {`
-- L182: `bool footer_fit() {`
-- L189: `void run_test(const char *name, bool (*test)()) {`
-- L201: `int main() {`
+### `tests/hub_ui_test.cpp` (258 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L29: `struct has_execute : std::false_type {};`
+- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L36: `bool category_order_and_labels() {`
+- L53: `bool context_local_key_mapping() {`
+- L79: `bool firmware_list_navigation_and_preservation() {`
+- L105: `bool metadata_and_file_sizes() {`
+- L129: `bool measured_description_wrapping() {`
+- L143: `bool long_description_has_no_ui_line_cap() {`
+- L161: `bool help_topics_and_action_isolation() {`
+- L179: `bool shared_help_regressions() {`
+- L199: `bool contextual_actions_fit() {`
+- L219: `bool numeric_search_input_is_not_a_soft_key() {`
+- L233: `void run_test(const char *name, bool (*test)()) {`
+- L245: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (787 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -1908,6 +2017,15 @@ Includes: `recognition.h`, `stdio.h`, `string.h`, `type_traits`
 - L330: `bool no_installation_authority() {`
 - L347: `void run(const char *name, bool (*test)()) {`
 - L359: `int main() {`
+
+### `tests/rescue_ui_test.cpp` (122 lines)
+Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L23: `bool soft_keys_only_dispatch_available_actions() {`
+- L37: `bool legacy_confirmation_keys_are_preserved() {`
+- L46: `bool action_labels_fit() {`
+- L60: `bool rescue_body_geometry_preserves_safety_text() {`
+- L103: `void run_test(const char *name, bool (*test)()) {`
+- L115: `int main() {`
 
 ### `tests/sd_readonly_test.cpp` (346 lines)
 Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

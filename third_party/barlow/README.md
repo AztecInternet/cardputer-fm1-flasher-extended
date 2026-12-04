@@ -1,11 +1,13 @@
 # Barlow font source
 
-`BarlowSemiCondensed-SemiBold.ttf` is an unmodified copy obtained from the
+`BarlowSemiCondensed-SemiBold.ttf` and `BarlowSemiCondensed-Medium.ttf` are
+unmodified copies obtained from the
 authoritative Barlow project repository:
 
 - Project: Barlow by The Barlow Project Authors
 - Source: `https://github.com/jpt/barlow`
 - Upstream path: `fonts/ttf/BarlowSemiCondensed-SemiBold.ttf`
+- Upstream path: `fonts/ttf/BarlowSemiCondensed-Medium.ttf`
 - Copyright: Copyright 2017 The Barlow Project Authors
 - License: SIL Open Font License, Version 1.1
 

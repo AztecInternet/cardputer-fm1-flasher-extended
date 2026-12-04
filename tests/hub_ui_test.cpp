@@ -3,6 +3,7 @@
 #include "home_ui.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
+#include "search_ui.h"
 #include "ui_keys.h"
 #include "ui_typography.h"
 
@@ -37,8 +38,15 @@ bool category_order_and_labels() {
     for (uint8_t i = 0; i < hub_ui::CATEGORY_COUNT; i++) {
         CHECK(strcmp(hub_ui::category_name(i), NAMES[i]) == 0);
         CHECK(hub_ui::category_subtitle(i)[0] != 0);
-        CHECK(ui_type::text_width(inspector_fonts::Barlow15, hub_ui::category_name(i)) <= 64);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, hub_ui::category_name(i)) <=
+              hub_ui::CATEGORY_TITLE_WIDTH);
     }
+    CHECK(hub_ui::CATEGORY_TILE_X + 3 * hub_ui::CATEGORY_TILE_WIDTH +
+              2 * hub_ui::CATEGORY_TILE_X_GAP <= contextual_ui::SCREEN_WIDTH);
+    CHECK(hub_ui::CATEGORY_TILE_Y + 2 * hub_ui::CATEGORY_TILE_HEIGHT +
+              hub_ui::CATEGORY_TILE_Y_GAP <= contextual_ui::ACTION_Y);
+    CHECK(hub_ui::BROWSER_LIST_Y + hub_ui::BROWSER_VISIBLE_ROWS * hub_ui::BROWSER_ROW_HEIGHT +
+              (hub_ui::BROWSER_VISIBLE_ROWS - 1) * hub_ui::BROWSER_ROW_GAP <= contextual_ui::ACTION_Y);
     return true;
 }
 
@@ -56,6 +64,15 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, 'i') == hub_ui::INPUT_HELP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '\n') == hub_ui::INPUT_SELECT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, 27) == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '5') == hub_ui::INPUT_HELP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '6') == hub_ui::INPUT_SELECT);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '5') == hub_ui::INPUT_SEARCH);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '6') == hub_ui::INPUT_SELECT);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '5') == hub_ui::INPUT_HELP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '6') == hub_ui::INPUT_SELECT);
     return true;
 }
 
@@ -179,10 +196,37 @@ bool shared_help_regressions() {
     return true;
 }
 
-bool footer_fit() {
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, hub_ui::category_footer_text()) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, hub_ui::browser_footer_text()) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, hub_ui::detail_footer_text()) <= 228);
+bool contextual_actions_fit() {
+    static const char *const EXPECTED[3][3] = {
+        {"BACK", "HELP", "OPEN"},
+        {"BACK", "SEARCH", "VIEW"},
+        {"BACK", "HELP", "OPEN"},
+    };
+    for (uint8_t context = 0; context < 3; context++) {
+        const contextual_ui::Actions &actions = hub_ui::actions(static_cast<hub_ui::Context>(context));
+        for (uint8_t action = 0; action < 3; action++) {
+            const char *label = contextual_ui::action_label(actions, action);
+            CHECK(label != nullptr);
+            CHECK(strcmp(label, EXPECTED[context][action]) == 0);
+            CHECK(strlen(label) <= 7);
+            CHECK(ui_type::text_width(inspector_fonts::Barlow15, label) <=
+                  contextual_ui::ACTION_LABEL_MAX_WIDTH);
+        }
+    }
+    return true;
+}
+
+bool numeric_search_input_is_not_a_soft_key() {
+    char text[16] = "FM";
+    search_ui::State state = search_ui::initial_state(text, sizeof text);
+    CHECK(search_ui::apply_key(&state, '4', false, false, false) == search_ui::EFFECT_REDRAW);
+    CHECK(search_ui::apply_key(&state, '5', false, false, false) == search_ui::EFFECT_REDRAW);
+    CHECK(search_ui::apply_key(&state, '6', false, false, false) == search_ui::EFFECT_REDRAW);
+    CHECK(strcmp(text, "FM456") == 0);
+    CHECK(search_ui::apply_key(&state, 8, false, true, false) == search_ui::EFFECT_REDRAW);
+    CHECK(strcmp(text, "FM45") == 0);
+    CHECK(search_ui::apply_key(&state, '\n', true, false, false) == search_ui::EFFECT_ACCEPT);
+    CHECK(search_ui::apply_key(&state, 27, false, false, true) == search_ui::EFFECT_CANCEL);
     return true;
 }
 
@@ -207,7 +251,8 @@ int main() {
     run_test("long description has no UI line cap", long_description_has_no_ui_line_cap);
     run_test("help topics and action isolation", help_topics_and_action_isolation);
     run_test("shared help regressions", shared_help_regressions);
-    run_test("footer fit", footer_fit);
+    run_test("contextual actions fit", contextual_actions_fit);
+    run_test("numeric search input is not a soft key", numeric_search_input_is_not_a_soft_key);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

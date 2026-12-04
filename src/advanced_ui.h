@@ -7,8 +7,10 @@
 namespace advanced_ui {
 
 static constexpr uint8_t ITEM_COUNT = 10;
-static constexpr uint8_t VISIBLE_ROWS = 4;
-static constexpr int ROW_HEIGHT = 22;
+static constexpr uint8_t VISIBLE_ROWS = 3;
+static constexpr int LIST_Y = 27;
+static constexpr int ROW_HEIGHT = 25;
+static constexpr int ROW_GAP = 2;
 static constexpr int LABEL_WIDTH = 216;
 
 enum Input : uint8_t {
@@ -49,6 +51,5 @@ bool has_above(const State &state);
 bool has_below(const State &state);
 const char *label(uint8_t item);
 const help_ui::HelpTopic &help_topic(uint8_t item);
-const char *footer_text();
 
 }  // namespace advanced_ui

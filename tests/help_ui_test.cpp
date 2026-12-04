@@ -39,22 +39,21 @@ static_assert(sizeof(help_ui::WrappedText) <= help_ui::MAX_LINES * help_ui::MAX_
               "Wrapped help storage remains fixed and bounded");
 
 bool topics_are_correct_and_bounded() {
-    static const char *const TITLES[] = {"Wi-Fi Hub", "SD Flash", "Rescue", "Advanced"};
+    static const char *const TITLES[] = {"Install Firmware", "Rescue", "Advanced", "Settings"};
     for (uint8_t i = 0; i < help_ui::TOPIC_COUNT; i++) {
         const help_ui::HelpTopic &topic = help_ui::topic_for_home(i);
         CHECK(strcmp(topic.title, TITLES[i]) == 0);
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
     }
-    CHECK(strstr(help_ui::topic_for_home(0).body, "does not prove device compatibility") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(0).body, "does not authorise flashing") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(1).body, "checks the file and connected device") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(1).body, "Unknown firmware or devices") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "may erase") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "not risk-free") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(3).body, "read-only Firmware Inspector") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(3).body, "not production inspection") != nullptr);
-    CHECK(strcmp(help_ui::topic_for_home(99).title, "Wi-Fi Hub") == 0);
+    CHECK(strstr(help_ui::topic_for_home(0).body, "same validated request-driven") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(0).body, "final verification") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(1).body, "may erase") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(1).body, "not risk-free") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "read-only Firmware Inspector") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "not production inspection") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(3).body, "does not change firmware") != nullptr);
+    CHECK(strcmp(help_ui::topic_for_home(99).title, "Install Firmware") == 0);
     return true;
 }
 
@@ -74,6 +73,7 @@ bool close_inputs() {
     CHECK(help_ui::transition(&state, help_ui::map_key('i'), 10) == help_ui::EFFECT_CLOSE);
     CHECK(help_ui::map_key(27) == help_ui::INPUT_CLOSE);
     CHECK(help_ui::transition(&state, help_ui::map_key(27), 10) == help_ui::EFFECT_CLOSE);
+    CHECK(help_ui::map_key('4') == help_ui::INPUT_CLOSE);
     return true;
 }
 
@@ -100,13 +100,13 @@ bool scroll_bounds_and_indicators() {
     CHECK(!help_ui::has_above(state));
     CHECK(help_ui::has_below(state, 9));
     for (int i = 0; i < 8; i++) help_ui::transition(&state, help_ui::INPUT_DOWN, 9);
-    CHECK(state.scroll == 4);
+    CHECK(state.scroll == 6);
     CHECK(help_ui::transition(&state, help_ui::INPUT_DOWN, 9) == help_ui::EFFECT_NONE);
     CHECK(help_ui::has_above(state));
     CHECK(!help_ui::has_below(state, 9));
     state.scroll = 20;
     CHECK(help_ui::transition(&state, help_ui::INPUT_NONE, 6) == help_ui::EFFECT_NONE);
-    CHECK(state.scroll == 1);
+    CHECK(state.scroll == 3);
     return true;
 }
 
@@ -154,7 +154,7 @@ bool repeated_open_close_preserves_home() {
 }
 
 bool help_isolates_home_actions() {
-    static const int KEYS[] = {'1', '2', '3', '4', '\n', '/', ',', 'w', 's', 'x'};
+    static const int KEYS[] = {'1', '2', '3', '5', '6', '\n', '/', ',', 'w', 's', 'x'};
     help_ui::State state;
     for (int key : KEYS) {
         const help_ui::Input input = help_ui::map_key(key);
@@ -173,13 +173,11 @@ bool help_mapping_is_context_local() {
     return true;
 }
 
-bool footer_and_topics_fit() {
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, help_ui::footer_text(), 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, home_ui::footer_text(), 0) <= 228);
+bool topics_fit() {
     for (uint8_t i = 0; i < help_ui::TOPIC_COUNT; i++) {
         CHECK(ui_type::text_width(inspector_fonts::Barlow18, help_ui::topic_for_home(i).title, 0) <= 170);
         help_ui::WrappedText wrapped;
-        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, help_ui::topic_for_home(i).body, help_ui::BODY_WIDTH,
+        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, help_ui::topic_for_home(i).body, help_ui::BODY_WIDTH,
                                  &wrapped));
         CHECK(wrapped.count > help_ui::VISIBLE_LINES);
         CHECK(wrapped.count <= help_ui::MAX_LINES);
@@ -210,7 +208,7 @@ int main() {
     run_test("repeated open close preserves Home", repeated_open_close_preserves_home);
     run_test("help isolates Home actions", help_isolates_home_actions);
     run_test("help mapping is context local", help_mapping_is_context_local);
-    run_test("footer and topics fit", footer_and_topics_fit);
+    run_test("topics fit", topics_fit);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

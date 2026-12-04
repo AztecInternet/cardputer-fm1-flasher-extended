@@ -1,4 +1,5 @@
 #include "advanced_ui.h"
+#include "contextual_ui.h"
 #include "help_ui.h"
 #include "home_ui.h"
 #include "inspector_fonts.h"
@@ -33,8 +34,8 @@ static_assert(sizeof(advanced_ui::State) == 2, "Advanced menu state remains fixe
 
 bool entries_and_order() {
     static const char *const LABELS[] = {
-        "USB Key", "USB-MIDI", "SD Flash", "Wi-Fi Hub", "PC Handoff",
-        "Pin Test", "Pulse Test", "Inspector", "Install Firmware", "Home",
+        "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash", "Firmware Hub", "PC Handoff",
+        "USB Pin Test", "USB Pulse Test", "Firmware Inspector", "Install Firmware", "Home",
     };
     for (uint8_t i = 0; i < advanced_ui::ITEM_COUNT; i++) CHECK(strcmp(advanced_ui::label(i), LABELS[i]) == 0);
     return true;
@@ -44,7 +45,7 @@ bool initial_selection_and_bounds() {
     CHECK(advanced_ui::initial_state().selection == 0);
     CHECK(advanced_ui::initial_state().first_visible == 0);
     CHECK(advanced_ui::initial_state(9).selection == 9);
-    CHECK(advanced_ui::initial_state(9).first_visible == 6);
+    CHECK(advanced_ui::initial_state(9).first_visible == 7);
     CHECK(advanced_ui::initial_state(10).selection == 0);
     advanced_ui::State state = advanced_ui::initial_state();
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_UP) == advanced_ui::EFFECT_NONE);
@@ -82,11 +83,14 @@ bool input_mapping_and_left_right_noop() {
     CHECK(advanced_ui::map_key('/') == advanced_ui::INPUT_RIGHT);
     CHECK(advanced_ui::map_key(ui_key::LEFT) == advanced_ui::INPUT_LEFT);
     CHECK(advanced_ui::map_key(ui_key::RIGHT) == advanced_ui::INPUT_RIGHT);
+    CHECK(advanced_ui::map_key('4') == advanced_ui::INPUT_EXIT);
+    CHECK(advanced_ui::map_key('5') == advanced_ui::INPUT_HELP);
+    CHECK(advanced_ui::map_key('6') == advanced_ui::INPUT_SELECT);
     advanced_ui::State state = advanced_ui::initial_state(4);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_LEFT) == advanced_ui::EFFECT_NONE);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_RIGHT) == advanced_ui::EFFECT_NONE);
     CHECK(state.selection == 4);
-    CHECK(state.first_visible == 1);
+    CHECK(state.first_visible == 2);
     return true;
 }
 
@@ -182,9 +186,11 @@ bool exit_and_no_accidental_dispatch() {
 bool measured_text_fit() {
     CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Advanced", 0) <= 170);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, "10/10", 0) <= 40);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, advanced_ui::footer_text(), 0) <= 228);
+    CHECK(advanced_ui::LIST_Y + advanced_ui::VISIBLE_ROWS * advanced_ui::ROW_HEIGHT +
+              (advanced_ui::VISIBLE_ROWS - 1) * advanced_ui::ROW_GAP <= contextual_ui::ACTION_Y);
     for (uint8_t i = 0; i < advanced_ui::ITEM_COUNT; i++) {
-        CHECK(ui_type::text_width(inspector_fonts::Barlow15, advanced_ui::label(i), 0) <= advanced_ui::LABEL_WIDTH);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, advanced_ui::label(i), 0) <=
+              advanced_ui::LABEL_WIDTH);
     }
     char shortened[16];
     const int width = ui_type::text_width(inspector_fonts::Barlow15, "Long...", 0);
