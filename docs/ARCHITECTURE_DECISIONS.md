@@ -268,6 +268,70 @@ catalog metadata, artifact hashes and recipe authority must not be conflated.
 - Allowing sensitive live workflows to depend on unresolved Hub transport or
   distribution trust.
 
+## AD-011 — Reference-defined request-driven FM-1 OTA
+
+**Status:** Accepted
+
+**Decision:** For established M-VAVE FM-1 USB-MIDI OTA protocols, a validated
+FWSC package plus an independently verified supported target protocol may grant
+narrow authority to serve bounded logical package ranges requested by the
+FM-1's established updater or package-selected loader. The host does not infer
+physical flash destinations and does not convert package offsets into flash
+addresses.
+
+Ordinary reference-defined OTA does not require a compiled release profile,
+firmware-specific host write recipe, host destination map, multipart image
+reconstruction, Inspector semantic interpretation, or same-device backup unless
+the applicable reference protocol itself requires one. Package validation,
+target/protocol compatibility, deliberate confirmation, transport execution and
+final verification remain distinct decisions. Unsupported package identities,
+protocol classes, devices and contradictory evidence fail closed.
+
+Direct flash, ROM recovery, restore and every other host-directed write remain
+governed by AD-002, AD-004, AD-005 and AD-006 without this exception.
+
+**Rationale:** In the established OTA design, the FM-1 updater and loader request
+logical ranges from the complete validated package and retain authority over
+their device-side interpretation. Requiring the host to invent physical
+destinations or release-specific recipes would both duplicate and contradict
+that protocol.
+
+**Implications:** A generic FWSC package source may preserve structurally valid
+opaque components and serve their bytes without understanding their internal
+purpose. Catalogue metadata and hashes may add compatibility or provenance
+evidence, but are not substitutes for package integrity, target protocol checks
+or final verification. Physical execution remains separately gated and must not
+be inferred from successful package preparation.
+
+The Cardputer ADV implementation now performs this request-driven path with
+bounded automatic USB rediscovery across expected loader and application
+restarts. Every enumeration is treated as a new connection: stale handles and
+endpoint state are discarded, the target identity/protocol is checked again,
+and final verification remains a separate decision. A mandatory updater-state
+command `0x31` is not part of the universal reconnect contract because supported
+community firmware may not implement it. Implementations may use a valid `0x31`
+response as additional capability evidence, but clean timeout-based selection
+and post-reconnect identity validation remain permitted by the accepted
+reference-compatible modes.
+
+Physical milestone testing recorded successful generic FWSC installation and
+final verification for Shrub, JIANT and ChoralRoot packages, including working
+JIANT factory patches. This is evidence for the generic AD-011 mechanism, not a
+JIANT-specific architecture, a production recognition rule, or authority for a
+host-directed JIANT repair procedure. A JamesOS package also installed after a
+manual device restart, but automatic restart/reconnection and final automatic
+verification for that case remain unresolved. These results establish a
+hardware-tested development milestone; they do not by themselves establish
+production-release readiness, every firmware release, every FM-1 hardware
+variant, power-loss recovery, or unrelated direct-write paths.
+
+**Prohibited shortcuts:**
+
+- Treating logical package offsets as physical flash destinations.
+- Treating structural validity or a catalogue label as target compatibility.
+- Serving bytes outside the validated logical package or from a changed source.
+- Applying this exception to direct writes, recovery or unrelated protocols.
+
 ## Relationship to subsystem documentation
 
 These decisions govern the more detailed implemented behavior documented in:
@@ -279,6 +343,11 @@ These decisions govern the more detailed implemented behavior documented in:
 If a future task discovers a conflict, report it and seek explicit approval to
 revise the relevant decision or subsystem documentation. Do not silently weaken
 an authority or safety boundary.
+
+AD-011 is the approved narrow exception to the profile/recipe/planner and
+restore-first requirements in AD-002, AD-004 and AD-006 for established
+request-driven FM-1 OTA only. It does not revise those requirements for any
+host-directed write path.
 
 <!-- FM1-GOVERNANCE-2026-11 -->
 

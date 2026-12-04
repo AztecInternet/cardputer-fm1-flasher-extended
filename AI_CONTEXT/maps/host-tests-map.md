@@ -1,0 +1,521 @@
+# Host Tests Map
+
+Navigation index only; source files are authoritative.
+
+### `tests/advanced_ui_test.cpp` (232 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L27: `struct has_execute : std::false_type {};`
+- L29: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L34: `bool entries_and_order() {`
+- L43: `bool initial_selection_and_bounds() {`
+- L58: `bool navigation_and_scrolling() {`
+- L76: `bool input_mapping_and_left_right_noop() {`
+- L93: `bool selection_and_action_mapping() {`
+- L103: `bool retained_shortcuts() {`
+- L104: `struct Shortcut { int key; uint8_t action; };`
+- L121: `bool help_and_inspector_shortcut_change() {`
+- L135: `bool help_topics() {`
+- L161: `bool help_close_and_state_restoration() {`
+- L172: `bool exit_and_no_accidental_dispatch() {`
+- L182: `bool measured_text_fit() {`
+- L196: `bool home_help_regression() {`
+- L205: `void run_test(const char *name, bool (*test)()) {`
+- L217: `int main() {`
+
+### `tests/artifact_test.cpp` (385 lines)
+Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
+- L13: `struct MemoryStream : fw::Stream {`
+- L18: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L25: `struct TestComponent {`
+- L43: `void put16(std::vector<uint8_t> &b, size_t at, uint16_t value) {`
+- L48: `void put32(std::vector<uint8_t> &b, size_t at, uint32_t value) {`
+- L102: `std::vector<uint8_t> flash_data() {`
+- L108: `bool inspect_ok(MemoryStream &stream, artifact::Report *report) {`
+- L115: `void mutate_logical_header(std::vector<uint8_t> &physical, void (*change)(std::vector<uint8_t> &)) {`
+- L134: `bool valid_single_component_fwsc() {`
+- L154: `bool valid_multipart_fwsc() {`
+- L169: `bool unknown_valid_fwsc() {`
+- L180: `bool corrupted_fwsc() {`
+- L185: `MemoryStream stream(std::move(bytes));`
+- L196: `bool truncated_fwsc() {`
+- L199: `MemoryStream stream(std::move(bytes));`
+- L208: `bool incorrect_declared_size() {`
+- L211: `MemoryStream stream(std::move(bytes));`
+- L220: `bool invalid_component_range() {`
+- L240: `MemoryStream stream(std::move(bytes));`
+- L249: `bool raw_full_image() {`
+- L260: `bool smaller_raw_binary() {`
+- L269: `bool unknown_binary_content() {`
+- L278: `bool subrange_reads() {`
+- L281: `MemoryStream stream(std::move(bytes));`
+- L291: `bool out_of_bounds_reads() {`
+- L303: `bool integer_overflow_boundaries() {`
+- L314: `bool nesting_limit() {`
+- L317: `MemoryStream stream(std::move(nested));`
+- L329: `bool component_and_node_limits() {`
+- L332: `MemoryStream bad_stream(std::move(too_many));`
+
+### `tests/fm1_installation_evidence_test.cpp` (166 lines)
+Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
+- L22: `struct has_execute : std::false_type {};`
+- L24: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L27: `struct has_install : std::false_type {};`
+- L29: `struct has_install<T, std::void_t<decltype(&T::install)>> : std::true_type {};`
+- L32: `struct has_write : std::false_type {};`
+- L34: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L46: `bool is_unready(const Assessment &assessment) {`
+- L51: `bool registered_profiles_remain_unready() {`
+- L66: `bool unknown_profile_fails_closed() {`
+- L80: `bool descriptive_evidence_is_not_authority() {`
+- L101: `bool installation_critical_gaps_block() {`
+- L119: `bool repeated_queries_are_deterministic() {`
+- L131: `bool status_text_is_bounded_and_explicit() {`
+- L145: `void run(const char *name, bool (*test)()) {`
+- L157: `int main() {`
+
+### `tests/fm1_ota_preflight_test.cpp` (510 lines)
+Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
+- L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
+- L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`
+- L23: `template <typename T, typename = void> struct has_install : std::false_type {};`
+- L24: `template <typename T> struct has_install<T, std::void_t<decltype(&T::install)>> : std::true_type {};`
+- L29: `struct Component {`
+- L36: `void put16(std::vector<uint8_t> &bytes, size_t at, uint16_t value) {`
+- L39: `void put32(std::vector<uint8_t> &bytes, size_t at, uint32_t value) {`
+- L81: `struct MemoryStream : fw::Stream {`
+- L83: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
+- L96: `struct FileStream : fw::Stream {`
+- L97: `bool open(const char *path) {`
+- L105: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
+- L130: `MemoryStream package_with_identity(const char *identity) {`
+- L137: `bool prepare(MemoryStream &stream, fm1_ota_preflight::PackageReport *report) {`
+- L142: `bool cancelled(void *context) {`
+- L147: `struct StageTrace {`
+- L151: `void record_stage(void *context, fm1_fwsc_package::Stage stage, uint32_t, uint32_t) {`
+- L155: `bool valid_selection_and_preflight() {`
+- L170: `bool prepared_package_retains_source_and_revision() {`
+- L187: `bool community_selection_and_capability_handoff() {`
+- L213: `bool unavailable_metadata_and_stock_restore_are_specific() {`
+- L235: `bool invalid_fwsc_rejected() {`
+- L243: `bool unsupported_package_identity_rejected() {`
+- L252: `bool type_101_is_preserved_optional_data() {`
+- L262: `bool other_opaque_component_is_preserved() {`
+- L272: `bool supported_identity_classes_and_unregistered_release() {`
+- L286: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
+- L301: `bool community_trimmed_padding_only() {`
+- L319: `bool reference_logical_mapping_and_bounds() {`
+- L342: `bool cancellation_read_failure_and_repeat_cleanup() {`
+
+### `tests/fm1pkg_test.cpp` (1515 lines)
+Includes: `fm1pkg.h`, `fm1pkg_cardputer_linkage.h`, `fm1pkg_import.h`, `stdio.h`, `string.h`, `string`, `vector`, `filesystem`, `limits`
+- L26: `struct TestComponent {`
+- L34: `void put16(std::vector<uint8_t> &data, size_t at, uint16_t value) {`
+- L39: `void put32(std::vector<uint8_t> &data, size_t at, uint32_t value) {`
+- L81: `struct Fixture {`
+- L100: `fm1pkg::MemoryStream stream(fwsc);`
+- L121: `class TrackingStream : public fw::Stream {`
+- L127: `bool read_at(uint32_t offset, uint8_t *buf, size_t length) override {`
+- L144: `class ShortByteWriter : public fm1pkg::ByteWriter {`
+- L146: `bool write(const uint8_t *, size_t length) override {`
+- L157: `class FailingPackageWriter : public fm1pkg::ByteWriter {`
+- L161: `bool write(const uint8_t *data, size_t length) override {`
+- L176: `fm1pkg::PackagingProfile fixture_registry_profile(Fixture &fixture);`
+- L178: `bool build_fixture(Fixture &fixture, std::vector<uint8_t> *encoded, fm1pkg::Package *package = nullptr) {`
+- L179: `fm1pkg::MemoryStream stream(fixture.fwsc);`
+- L193: `bool sha256_known_vector() {`
+- L200: `bool portable_streaming_range_extraction() {`
+- L202: `TrackingStream source(fixture.fwsc);`
+- L213: `fm1pkg::VectorByteWriter writer(&output);`
+- L234: `bool portable_streaming_zero_length_range() {`
+- L236: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L242: `fm1pkg::VectorByteWriter writer(&output);`
+- L256: `bool portable_streaming_range_validation() {`
+- L258: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L287: `bool portable_streaming_short_read_failure() {`
+- L289: `TrackingStream source(fixture.fwsc);`
+- L308: `bool portable_streaming_short_write_failure() {`
+- L310: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L328: `bool portable_streaming_is_deterministic() {`
+- L330: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L353: `bool exact_package_recognition() {`
+
+### `tests/fm1pkg_writer_source_test.cpp` (211 lines)
+Includes: `fm1pkg_writer_source.h`, `stdio.h`, `string.h`, `type_traits`
+- L22: `struct has_apply : std::false_type {};`
+- L24: `struct has_apply<T, std::void_t<decltype(&T::apply)>> : std::true_type {};`
+- L27: `struct has_install_authority : std::false_type {};`
+- L29: `struct has_install_authority<T, std::void_t<decltype(&T::installation_authority)>> : std::true_type {};`
+- L36: `class FileStream : public fw::Stream {`
+- L42: `bool open(const char *path) {`
+- L52: `bool read_at(uint32_t offset, uint8_t *buffer, size_t length) override {`
+- L62: `struct RecognisedFixture {`
+- L67: `bool open() {`
+- L82: `bool maps_application_sectors() {`
+- L113: `bool rejects_non_exact_and_unknown_profiles() {`
+- L135: `bool rejects_malformed_recognition_metadata() {`
+- L148: `bool rejects_invalid_bounds_and_unsupported_operations() {`
+- L171: `bool rejects_out_of_range_sector_reads() {`
+- L191: `void run(const char *name, bool (*test)()) {`
+- L203: `int main() {`
+
+### `tests/fw_file_test.cpp` (535 lines)
+Includes: `fw_file.h`, `stdint.h`, `stdio.h`, `string.h`, `string`, `vector`, `limits`
+- L13: `struct MemoryStream : fw::Stream {`
+- L18: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L25: `struct RevisionStream : MemoryStream {`
+- L31: `struct TestComponent {`
+- L49: `void put16(std::vector<uint8_t> &b, size_t at, uint16_t value) {`
+- L54: `void put32(std::vector<uint8_t> &b, size_t at, uint32_t value) {`
+- L108: `std::vector<uint8_t> flash_data() {`
+- L114: `std::vector<uint8_t> deweave(const std::vector<uint8_t> &physical) {`
+- L121: `void reweave(const std::vector<uint8_t> &logical, std::vector<uint8_t> *physical) {`
+- L126: `void repair_table_and_header(std::vector<uint8_t> *logical, uint16_t count) {`
+- L161: `void set_uninterpreted_header_byte(std::vector<uint8_t> *physical, size_t offset, uint8_t value) {`
+- L172: `bool has_observation(const fw::PackageContents &contents, fw::StructuralObservationCode code) {`
+- L189: `bool components_equal(const fw::ComponentInfo &left, const fw::ComponentInfo &right) {`
+- L202: `bool contents_equal(const fw::PackageContents &left, const fw::PackageContents &right) {`
+- L219: `bool inspect_ok(MemoryStream &stream, fw::PackageContents *contents) {`
+- L226: `bool valid_single_component() {`
+- L244: `bool valid_multipart_package() {`
+- L257: `bool unknown_component() {`
+- L270: `bool unknown_component_types_101_and_102() {`
+- L281: `bool truncated_header() {`
+- L289: `bool truncated_component_data() {`
+- L292: `MemoryStream stream(std::move(bytes));`
+- L299: `bool invalid_offset() {`
+- L301: `MemoryStream stream(std::move(bytes));`
+- L327: `bool malformed_count_overflow() {`
+- L329: `MemoryStream stream(std::move(bytes));`
+- L349: `bool invalid_declared_size() {`
+- L351: `MemoryStream stream(std::move(bytes));`
+- L371: `bool component_crc_mismatch() {`
+- L374: `MemoryStream stream(std::move(bytes));`
+
+### `tests/help_ui_test.cpp` (216 lines)
+Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L26: `struct has_callback : std::false_type {};`
+- L28: `struct has_callback<T, std::void_t<decltype(&T::callback)>> : std::true_type {};`
+- L31: `struct has_execute : std::false_type {};`
+- L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L41: `bool topics_are_correct_and_bounded() {`
+- L61: `bool home_i_opens_without_dispatch() {`
+- L71: `bool close_inputs() {`
+- L80: `bool direct_and_fn_scrolling() {`
+- L97: `bool scroll_bounds_and_indicators() {`
+- L113: `bool measured_word_wrapping() {`
+- L126: `bool long_text_is_bounded() {`
+- L143: `bool repeated_open_close_preserves_home() {`
+- L156: `bool help_isolates_home_actions() {`
+- L168: `bool help_mapping_is_context_local() {`
+- L176: `bool footer_and_topics_fit() {`
+- L190: `void run_test(const char *name, bool (*test)()) {`
+- L202: `int main() {`
+
+### `tests/home_ui_test.cpp` (198 lines)
+Includes: `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L22: `bool initial_selection() {`
+- L30: `bool every_directional_movement() {`
+- L31: `struct Case { uint8_t from; home_ui::Input input; uint8_t to; };`
+- L46: `bool bounded_without_wrapping() {`
+- L47: `struct Case { uint8_t from; home_ui::Input input; };`
+- L60: `bool direct_and_normalized_navigation() {`
+- L94: `bool enter_and_g0_selection() {`
+- L107: `bool number_shortcuts_and_action_mapping() {`
+- L122: `bool legacy_aliases_are_directional() {`
+- L135: `bool navigation_never_dispatches() {`
+- L155: `bool typography_and_layout_fit() {`
+- L174: `void run_test(const char *name, bool (*test)()) {`
+- L186: `int main() {`
+
+### `tests/hub_ui_test.cpp` (213 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L28: `struct has_execute : std::false_type {};`
+- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L35: `bool category_order_and_labels() {`
+- L45: `bool context_local_key_mapping() {`
+- L62: `bool firmware_list_navigation_and_preservation() {`
+- L88: `bool metadata_and_file_sizes() {`
+- L112: `bool measured_description_wrapping() {`
+- L126: `bool long_description_has_no_ui_line_cap() {`
+- L144: `bool help_topics_and_action_isolation() {`
+- L162: `bool shared_help_regressions() {`
+- L182: `bool footer_fit() {`
+- L189: `void run_test(const char *name, bool (*test)()) {`
+- L201: `int main() {`
+
+### `tests/inspection_presenter_test.cpp` (787 lines)
+Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
+- L23: `struct has_execute : std::false_type {};`
+- L25: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L31: `inspection::Result base_result() {`
+- L70: `bool exact_registered_release() {`
+- L95: `bool non_exact_identity_safety() {`
+- L127: `bool raw_and_unknown_formats() {`
+- L128: `struct Case { inspection::DetectionCategory detection; uint32_t size; const char *format; };`
+- L149: `bool fm1pkg_candidate() {`
+- L170: `bool failure_outcomes_and_stale_identity() {`
+- L171: `struct Case { inspection::Outcome outcome; inspection::ErrorCategory error; const char *label; };`
+- L199: `bool parts_are_count_only() {`
+- L227: `bool component_list_single_and_multipart() {`
+- L266: `bool component_details_are_parser_derived() {`
+- L278: `struct Expected {`
+- L319: `bool unsupported_component_types_remain_verified() {`
+- L350: `bool component_unavailable_zero_and_bounds() {`
+- L387: `bool unverified_component_counts_fail_closed() {`
+- L410: `bool component_metadata_extremes_and_stale_row_clearing() {`
+- L431: `struct Expected {`
+- L469: `bool component_maximum_capacity_and_repeatability() {`
+- L507: `bool error_explanations() {`
+- L533: `bool service_detail_is_preserved() {`
+- L546: `bool precise_component_semantic_wording() {`
+- L586: `bool diagnostic_row_truncation_and_detail_bounds() {`
+- L609: `bool error_offset_and_maximum_values() {`
+- L624: `bool safety_is_unconditional() {`
+- L647: `bool bounded_formatting_and_sources() {`
+- L671: `bool public_contract_helpers() {`
+- L696: `bool filename_size_and_embedded_identity_do_not_create_release() {`
+- L716: `bool deterministic_scrolling_and_bounds() {`
+
+### `tests/inspection_service_test.cpp` (789 lines)
+Includes: `inspection_service.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `type_traits`, `utility`, `vector`
+- L27: `struct has_install_allowed : std::false_type {};`
+- L29: `struct has_install_allowed<T, std::void_t<decltype(&T::install_allowed)>> : std::true_type {};`
+- L44: `struct MemoryStream : fw::Stream {`
+- L48: `bool read_at(uint32_t offset, uint8_t *buffer, size_t length) override {`
+- L62: `struct SparseStream : fw::Stream {`
+- L64: `bool read_at(uint32_t offset, uint8_t *buffer, size_t length) override {`
+- L71: `struct TestComponent {`
+- L78: `void put16(std::vector<uint8_t> &bytes, size_t offset, uint16_t value) {`
+- L83: `void put32(std::vector<uint8_t> &bytes, size_t offset, uint32_t value) {`
+- L87: `std::vector<uint8_t> deweave(const std::vector<uint8_t> &physical) {`
+- L96: `void reweave(const std::vector<uint8_t> &logical, std::vector<uint8_t> *physical) {`
+- L103: `void set_first_component_range(std::vector<uint8_t> *physical, uint32_t offset, uint32_t size) {`
+- L170: `struct ProfileFixture {`
+- L230: `bool content_detection() {`
+- L256: `MemoryStream empty({});`
+- L262: `bool fwsc_detection_ignores_filename() {`
+- L283: `bool verified_component_records_are_owned_and_ordered() {`
+- L322: `bool component_record_capacity_is_exact() {`
+- L329: `MemoryStream stream(make_fwsc(components));`
+- L343: `bool recognition_levels() {`
+- L346: `MemoryStream exact(fixture.bytes);`
+- L360: `MemoryStream same_layout(fixture.bytes);`
+- L368: `MemoryStream shared(fixture.bytes);`
+- L379: `MemoryStream unknown(fixture.bytes);`
+- L388: `MemoryStream same_size_different_content(changed_fixture.bytes);`
+- L405: `MemoryStream conflicting(fixture.bytes);`
+- L413: `bool malformed_corrupted_and_unsupported() {`
+- L416: `MemoryStream bad_crc(std::move(corrupted));`
+- L429: `MemoryStream malformed(std::move(truncated));`
+- L456: `bool precise_component_semantic_diagnostics() {`
+
+### `tests/inspector_ui_test.cpp` (1391 lines)
+Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`, `string`, `utility`, `vector`
+- L28: `struct has_execute : std::false_type {};`
+- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L33: `struct has_flash : std::false_type {};`
+- L35: `struct has_flash<T, std::void_t<decltype(&T::flash)>> : std::true_type {};`
+- L41: `struct CatalogFilesystem {`
+- L42: `struct File {};`
+- L43: `struct ListedEntry {`
+- L49: `struct Directory {`
+- L56: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L70: `sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries) {`
+- L80: `bool initial_section() {`
+- L88: `bool browse_entry_dispatch() {`
+- L96: `bool browser_categories_and_mixed_extensions() {`
+- L118: `bool browser_selection_scrolling_and_bounds() {`
+- L150: `bool browser_empty_and_issue_reports() {`
+- L188: `bool browser_restore_selection_after_rescan() {`
+- L205: `bool metadata_presentation() {`
+- L238: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
+- L259: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
+- L288: `bool live_workflow_lifecycle() {`
+- L311: `bool live_results_navigation_and_detail() {`
+- L353: `bool live_failure_cancel_and_repeat_reset() {`
+- L383: `bool live_component_browser_entry_and_unavailable() {`
+- L421: `bool live_component_list_navigation_and_scrolling() {`
+- L468: `bool live_component_detail_navigation_and_restore() {`
+- L548: `bool live_component_fields_expand_and_restore() {`
+- L622: `bool live_component_field_wrapping_and_scroll_bounds() {`
+- L676: `bool live_component_field_invalid_state_fails_closed() {`
+- L737: `bool live_component_reset_and_invalid_recovery() {`
+- L805: `bool live_component_replacement_lifecycle_matrix() {`
+
+### `tests/official_legacy_ota_hardware_enabled_test.cpp` (41 lines)
+Includes: `stdio.h`, `official_legacy_ota_hardware.h`
+- L11: `namespace official_legacy_ota_hardware {`
+- L24: `int main() {`
+
+### `tests/official_legacy_ota_test.cpp` (566 lines)
+Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
+- L11: `namespace ota = official_legacy_ota;`
+- L12: `namespace transport = official_legacy_ota_transport;`
+- L18: `struct MemoryStream : fw::Stream {`
+- L23: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
+- L30: `struct Component { const char *name; uint16_t type; std::vector<uint8_t> data; };`
+- L32: `void put32(std::vector<uint8_t> &b, size_t at, uint32_t v) {`
+- L35: `std::vector<uint8_t> bytes(size_t n, uint8_t seed) {`
+- L70: `struct Fixture {`
+- L90: `std::vector<uint8_t> frame(uint8_t cmd, const std::vector<uint8_t> &payload = {}) {`
+- L96: `std::vector<uint8_t> request(uint8_t seq, uint32_t address, uint32_t n) {`
+- L99: `std::vector<uint8_t> capability(const ota::SessionConfig &c, bool good = true) {`
+- L106: `const char *capability_name(ota::CapabilityObservation observation) {`
+- L145: `bool framing_vectors_and_maximum_response() {`
+- L172: `bool midi_discovery_and_reenumeration_generation() {`
+- L200: `bool fragmented_multiple_and_unrelated_midi() {`
+- L224: `bool mode_selection_branches() {`
+- L245: `bool migration_restrictions() {`
+- L256: `bool tagged_complete_sequence_and_opaque_read() {`
+- L275: `bool community_completion_wrong_loader_and_source_failures() {`
+- L289: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L309: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L351: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L377: `class FakeLink : public transport::Link {`
+- L384: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L388: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L397: `class ActiveDisconnectLink : public transport::Link {`
+- L408: `transport::IoResult open(uint32_t timeout) override {`
+- L419: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L456: `transport::IoResult delay_ms(uint32_t duration) override {`
+- L462: `bool write_side_disconnect_enters_reconnect_wait() {`
+
+### `tests/ota_capability_test.cpp` (150 lines)
+Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`
+- L21: `std::vector<uint8_t> pack7(const std::vector<uint8_t> &raw) {`
+- L39: `std::vector<uint8_t> frame_for(std::vector<uint8_t> payload) {`
+- L72: `bool valid_response() {`
+- L87: `bool incorrect_length() {`
+- L97: `bool invalid_framing_and_checksum() {`
+- L108: `bool unsupported_values() {`
+- L118: `bool malformed_fields() {`
+- L130: `void run(const char *name, bool (*test)()) {`
+- L142: `int main() {`
+
+### `tests/preflight_test.cpp` (652 lines)
+Includes: `preflight.h`, `stdio.h`, `string.h`, `type_traits`
+- L22: `struct has_execute : std::false_type {};`
+- L24: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L27: `struct has_install_allowed : std::false_type {};`
+- L29: `struct has_install_allowed<T, std::void_t<decltype(&T::install_allowed)>> : std::true_type {};`
+- L32: `struct has_mutable_steps : std::false_type {};`
+- L34: `struct has_mutable_steps<T, std::void_t<decltype(&T::steps)>> : std::true_type {};`
+- L43: `preflight::ContentIdentity identity(uint8_t seed) {`
+- L51: `struct Fixture {`
+- L297: `preflight::Inputs inputs() const {`
+- L304: `bool run_plan(const Fixture &fixture, preflight::Plan *plan) {`
+- L311: `bool has_diagnostic(const preflight::Plan &plan, preflight::DiagnosticCode code) {`
+- L319: `bool valid_synthetic_planning() {`
+- L332: `bool missing_artifact_binding() {`
+- L342: `bool mismatched_artifact_binding() {`
+- L351: `bool missing_recipe_trust_verification() {`
+- L361: `bool claimed_only_recipe_trust() {`
+- L372: `bool mismatched_recipe_revision() {`
+- L381: `bool mismatched_recipe_content_identity() {`
+- L390: `bool unknown_firmware_identity() {`
+- L400: `bool ambiguous_recognition_result() {`
+- L410: `bool corrupted_artifact() {`
+- L421: `bool incompatible_hardware() {`
+- L430: `bool missing_hardware_protection_map() {`
+- L439: `bool destination_outside_flash() {`
+- L448: `bool protected_region_overlap() {`
+- L457: `bool overlapping_write_destinations() {`
+- L486: `bool source_range_outside_component() {`
+- L495: `bool source_destination_length_mismatch() {`
+- L504: `bool missing_backend() {`
+- L514: `bool missing_verified_backup() {`
+
+### `tests/recipe_test.cpp` (387 lines)
+Includes: `recipe.h`, `stdio.h`, `string.h`, `type_traits`
+- L22: `struct has_executable : std::false_type {};`
+- L24: `struct has_executable<T, std::void_t<decltype(&T::executable)>> : std::true_type {};`
+- L27: `struct has_execute : std::false_type {};`
+- L29: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L32: `struct has_install_allowed : std::false_type {};`
+- L34: `struct has_install_allowed<T, std::void_t<decltype(&T::install_allowed)>> : std::true_type {};`
+- L37: `struct has_bound_device : std::false_type {};`
+- L39: `struct has_bound_device<T, std::void_t<decltype(&T::bound_device)>> : std::true_type {};`
+- L47: `recipe::Definition make_valid_recipe(recognition::Family family = recognition::FAMILY_OTHER_DERIVATIVE) {`
+- L138: `bool validate_ok(const recipe::Definition &definition, recipe::ValidationReport *report) {`
+- L145: `bool validate_claim_ok(const recipe::TrustClaim &claim, recipe::ValidationReport *report) {`
+- L152: `bool has_issue(const recipe::ValidationReport &report, recipe::ValidationCode code) {`
+- L159: `bool valid_synthetic_recipe() {`
+- L167: `bool unsupported_schema_version() {`
+- L177: `bool missing_recipe_identity() {`
+- L187: `bool missing_provenance() {`
+- L196: `bool untrusted_recipe_representation() {`
+- L213: `bool unknown_operation() {`
+- L222: `bool invalid_operation_ordering() {`
+- L237: `bool destination_overflow() {`
+- L247: `bool protected_region_overlap() {`
+- L256: `bool missing_artifact_requirements() {`
+- L265: `bool ambiguous_hardware_constraints() {`
+- L274: `bool capacity_limits() {`
+- L283: `bool conflicting_requirements() {`
+- L294: `bool firmware_family_neutrality() {`
+- L304: `bool no_execution_authority() {`
+- L314: `bool missing_backup_policy() {`
+- L323: `bool missing_recovery_policy() {`
+- L332: `bool missing_verification_stage() {`
+
+### `tests/recognition_test.cpp` (377 lines)
+Includes: `recognition.h`, `stdio.h`, `string.h`, `type_traits`
+- L22: `struct has_install_allowed : std::false_type {};`
+- L24: `struct has_install_allowed<T, std::void_t<decltype(&T::install_allowed)>> : std::true_type {};`
+- L27: `struct has_install_eligible : std::false_type {};`
+- L29: `struct has_install_eligible<T, std::void_t<decltype(&T::install_eligible)>> : std::true_type {};`
+- L32: `struct has_flash_destination : std::false_type {};`
+- L34: `struct has_flash_destination<T, std::void_t<decltype(&T::flash_destination)>> : std::true_type {};`
+- L88: `bool add_ok(recognition::Registry &registry, const recognition::Rule &rule) {`
+- L103: `bool has_warning(const recognition::Report &report, recognition::WarningCode code) {`
+- L110: `bool has_conflict(const recognition::Report &report, recognition::ConflictKind kind) {`
+- L117: `bool valid_fwsc_no_known_family() {`
+- L130: `bool unknown_fwsc_identity() {`
+- L140: `bool weak_filename_hint_only() {`
+- L159: `bool strong_structure_without_family() {`
+- L172: `bool recognised_family_verified_markers() {`
+- L195: `bool ambiguous_family_markers() {`
+- L209: `bool conflicting_version_claims() {`
+- L222: `bool malformed_artifact() {`
+- L232: `bool crc_corrupted_artifact() {`
+- L242: `bool raw_one_mib_image() {`
+- L256: `bool smaller_raw_binary() {`
+- L268: `bool ota_component_role_ambiguity() {`
+- L282: `bool registry_capacity_limits() {`
+- L303: `bool evidence_capacity_limits() {`
+- L330: `bool no_installation_authority() {`
+- L347: `void run(const char *name, bool (*test)()) {`
+- L359: `int main() {`
+
+### `tests/sd_readonly_test.cpp` (346 lines)
+Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
+- L15: `struct FakeFileRecord {`
+- L24: `struct FakeFilesystem {`
+- L25: `struct File {`
+- L31: `bool seek(uint32_t offset) {`
+- L36: `size_t read(uint8_t *buffer, size_t length) {`
+- L44: `void close() {`
+- L50: `struct ListedEntry {`
+- L56: `struct Directory {`
+- L67: `bool open_read(const char *path, File *out) {`
+- L79: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L93: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L96: `struct has_write : std::false_type {};`
+- L98: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L100: `struct has_append : std::false_type {};`
+- L102: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L104: `struct has_truncate : std::false_type {};`
+- L106: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L108: `struct has_erase : std::false_type {};`
+- L110: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L130: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L138: `bool stream_open_close_and_bounds() {`
+- L142: `TestStream stream(fs);`
+- L167: `bool stream_failures_and_reopen() {`
+- L176: `TestStream stream(fs);`
+- L199: `struct CancelState {`
+- L204: `bool cancel_on_poll(void *opaque) {`
+- L210: `bool stream_cancellation() {`
+- L213: `TestStream stream(fs);`
+- L233: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L237: `bool catalog_empty_missing_and_filters() {`

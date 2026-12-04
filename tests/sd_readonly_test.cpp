@@ -1,0 +1,346 @@
+#include "sd_readonly_core.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace {
+
+struct FakeFileRecord {
+    std::string path;
+    uint64_t declared_size = 0;
+    std::vector<uint8_t> bytes;
+    bool available = true;
+    bool seek_ok = true;
+    size_t maximum_read = SIZE_MAX;
+};
+
+struct FakeFilesystem {
+    struct File {
+        FakeFileRecord *record = nullptr;
+        size_t position = 0;
+
+        bool valid() const { return record != nullptr && record->available; }
+        uint64_t size() const { return record ? record->declared_size : 0; }
+        bool seek(uint32_t offset) {
+            if (!record || !record->seek_ok) return false;
+            position = offset;
+            return true;
+        }
+        size_t read(uint8_t *buffer, size_t length) {
+            if (!record || position > record->bytes.size()) return 0;
+            size_t available = record->bytes.size() - position;
+            size_t count = std::min(length, std::min(available, record->maximum_read));
+            if (count) memcpy(buffer, record->bytes.data() + position, count);
+            position += count;
+            return count;
+        }
+        void close() {
+            record = nullptr;
+            position = 0;
+        }
+    };
+
+    struct ListedEntry {
+        std::string name;
+        uint64_t size = 0;
+        bool directory = false;
+        bool accessible = true;
+    };
+    struct Directory {
+        std::string path;
+        sdreadonly::DirectoryStatus status = sdreadonly::DirectoryStatus::OK;
+        std::vector<ListedEntry> entries;
+    };
+
+    std::vector<FakeFileRecord> files;
+    std::vector<Directory> directories;
+    unsigned open_read_calls = 0;
+    unsigned mutation_calls = 0;
+
+    bool open_read(const char *path, File *out) {
+        ++open_read_calls;
+        out->close();
+        for (auto &file : files) {
+            if (file.path == path && file.available) {
+                out->record = &file;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {
+        for (const auto &directory : directories) {
+            if (directory.path != path) continue;
+            if (directory.status != sdreadonly::DirectoryStatus::OK) return directory.status;
+            for (const auto &item : directory.entries) {
+                sdreadonly::DirectoryEntry entry{item.name.c_str(), item.size, item.directory, item.accessible};
+                if (!visitor(context, entry)) break;
+            }
+            return sdreadonly::DirectoryStatus::OK;
+        }
+        return sdreadonly::DirectoryStatus::NOT_FOUND;
+    }
+};
+
+using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;
+
+template <typename T, typename = void>
+struct has_write : std::false_type {};
+template <typename T>
+struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};
+template <typename T, typename = void>
+struct has_append : std::false_type {};
+template <typename T>
+struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};
+template <typename T, typename = void>
+struct has_truncate : std::false_type {};
+template <typename T>
+struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};
+template <typename T, typename = void>
+struct has_erase : std::false_type {};
+template <typename T>
+struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};
+
+static_assert(!std::is_copy_constructible<TestStream>::value, "stream ownership must not be copied");
+static_assert(!std::is_move_constructible<TestStream>::value, "stream ownership must not be moved unsafely");
+static_assert(!has_write<TestStream>::value && !has_append<TestStream>::value &&
+                  !has_truncate<TestStream>::value && !has_erase<TestStream>::value,
+              "read-only stream must expose no mutation methods");
+static_assert(sdreadonly::MAX_CATALOG_ENTRIES == 48, "catalog capacity is a safety limit");
+
+static int passed;
+static int failed;
+
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                                      \
+            return false;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {
+    FakeFileRecord file;
+    file.path = path;
+    file.declared_size = bytes.size();
+    file.bytes = std::move(bytes);
+    return file;
+}
+
+bool stream_open_close_and_bounds() {
+    FakeFilesystem fs;
+    fs.files.push_back(make_file("/data.bin", {1, 2, 3, 4}));
+    fs.files.push_back(make_file("/empty.bin", {}));
+    TestStream stream(fs);
+    const uint32_t initial_revision = stream.source_revision();
+    CHECK(stream.open("/data.bin"));
+    CHECK(stream.source_revision() != initial_revision);
+    const uint32_t open_revision = stream.source_revision();
+    CHECK(stream.is_open());
+    CHECK(stream.size == 4);
+    uint8_t byte = 0;
+    CHECK(stream.read_at(0, &byte, 1) && byte == 1);
+    CHECK(stream.read_at(3, &byte, 1) && byte == 4);
+    CHECK(stream.read_at(4, nullptr, 0));
+    CHECK(!stream.read_at(4, &byte, 1));
+    CHECK(stream.status() == sdreadonly::StreamStatus::OUT_OF_BOUNDS);
+    CHECK(!stream.read_at(UINT32_MAX, &byte, 2));
+    stream.close();
+    CHECK(stream.source_revision() != open_revision);
+    CHECK(!stream.is_open() && stream.size == 0);
+    CHECK(!stream.read_at(0, &byte, 1));
+    CHECK(stream.status() == sdreadonly::StreamStatus::NOT_OPEN);
+    CHECK(stream.open("/empty.bin"));
+    CHECK(stream.source_revision() != open_revision);
+    CHECK(stream.size == 0 && stream.read_at(0, nullptr, 0));
+    return true;
+}
+
+bool stream_failures_and_reopen() {
+    FakeFilesystem fs;
+    fs.files.push_back(make_file("/seek.bin", {1, 2, 3}));
+    fs.files.back().seek_ok = false;
+    fs.files.push_back(make_file("/short.bin", {1, 2, 3}));
+    fs.files.back().maximum_read = 1;
+    FakeFileRecord huge = make_file("/huge.bin", {});
+    huge.declared_size = static_cast<uint64_t>(UINT32_MAX) + 1;
+    fs.files.push_back(std::move(huge));
+    TestStream stream(fs);
+    uint8_t bytes[3] = {};
+    CHECK(stream.open("/seek.bin"));
+    CHECK(!stream.read_at(0, bytes, sizeof(bytes)));
+    CHECK(stream.status() == sdreadonly::StreamStatus::SEEK_FAILED);
+    CHECK(stream.open("/short.bin"));
+    CHECK(!stream.read_at(0, bytes, sizeof(bytes)));
+    CHECK(stream.status() == sdreadonly::StreamStatus::SHORT_READ);
+    CHECK(!stream.open("/missing.bin"));
+    CHECK(!stream.is_open() && stream.size == 0);
+    CHECK(stream.status() == sdreadonly::StreamStatus::OPEN_FAILED);
+    CHECK(!stream.open("/huge.bin"));
+    CHECK(!stream.is_open() && stream.size == 0);
+    CHECK(stream.status() == sdreadonly::StreamStatus::FILE_TOO_LARGE);
+    fs.files[0].available = false;
+    CHECK(!stream.open("/seek.bin"));
+    CHECK(stream.open("/short.bin"));
+    fs.files[1].available = false;
+    CHECK(!stream.read_at(0, bytes, 1));
+    CHECK(stream.status() == sdreadonly::StreamStatus::NOT_OPEN);
+    return true;
+}
+
+struct CancelState {
+    unsigned polls = 0;
+    unsigned cancel_at = 0;
+};
+
+bool cancel_on_poll(void *opaque) {
+    CancelState &state = *static_cast<CancelState *>(opaque);
+    ++state.polls;
+    return state.cancel_at != 0 && state.polls >= state.cancel_at;
+}
+
+bool stream_cancellation() {
+    FakeFilesystem fs;
+    fs.files.push_back(make_file("/data.bin", {1, 2, 3, 4}));
+    TestStream stream(fs);
+    CancelState cancel{0, 1};
+    stream.set_cancel_callback(cancel_on_poll, &cancel);
+    CHECK(stream.open("/data.bin"));
+    uint8_t byte = 0;
+    CHECK(!stream.read_at(0, &byte, 1));
+    CHECK(stream.cancelled());
+
+    cancel = CancelState{0, 2};
+    CHECK(stream.open("/data.bin"));
+    CHECK(!stream.read_at(0, &byte, 1));
+    CHECK(cancel.polls == 2 && stream.cancelled());
+
+    cancel = CancelState{};
+    CHECK(stream.open("/data.bin"));
+    CHECK(stream.read_at(1, &byte, 1) && byte == 2);
+    stream.clear_cancel_callback();
+    return true;
+}
+
+FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {
+    return FakeFilesystem::Directory{path, sdreadonly::DirectoryStatus::OK, std::move(entries)};
+}
+
+bool catalog_empty_missing_and_filters() {
+    FakeFilesystem fs;
+    fs.directories.push_back(FakeFilesystem::Directory{"/fm1", sdreadonly::DirectoryStatus::INACCESSIBLE, {}});
+    fs.directories.push_back(root("/", {{"Alpha.FWSC", 1}, {"beta.UfW", 2}, {"gamma.BIN", 3},
+                                         {"notes.txt", 4}, {".hidden.bin", 5}, {"folder", 0, true},
+                                         {"bad.bin", 1, false, false}}));
+    sdreadonly::FirmwareCatalog catalog;
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_FWSC | sdreadonly::FILTER_UFW | sdreadonly::FILTER_BIN;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 3);
+    CHECK(strcmp(catalog.entry(0).path, "/Alpha.FWSC") == 0);
+    CHECK(catalog.entry(0).extension == sdreadonly::EXTENSION_FWSC);
+    CHECK(catalog.entry(1).extension == sdreadonly::EXTENSION_UFW);
+    CHECK(catalog.entry(2).extension == sdreadonly::EXTENSION_BIN);
+    CHECK(catalog.report().missing_roots == 1);
+    CHECK(catalog.report().inaccessible_roots == 1);
+    CHECK(catalog.report().hidden_files == 1);
+    CHECK(catalog.report().directories == 1);
+    CHECK(catalog.report().inaccessible_entries == 1);
+
+    options.filters = sdreadonly::FILTER_OTHER;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 1 && strcmp(catalog.entry(0).name, "notes.txt") == 0);
+
+    FakeFilesystem empty;
+    catalog.scan(empty);
+    CHECK(catalog.count() == 0 && catalog.report().missing_roots == 3);
+    return true;
+}
+
+bool catalog_duplicates_sizes_and_long_paths() {
+    FakeFilesystem fs;
+    fs.directories.push_back(root("/fm1/firmware", {{"same.bin", 7}, {"same.bin", 7},
+                                                     {"limit.bin", 16u * 1024u * 1024u},
+                                                     {"too-big.bin", 16u * 1024u * 1024u + 1u},
+                                                     {"huge.bin", static_cast<uint64_t>(UINT32_MAX) + 1}}));
+    fs.directories.push_back(root("/fm1", {}));
+    fs.directories.push_back(root("/", {{std::string(140, 'x') + ".bin", 1}}));
+    sdreadonly::FirmwareCatalog catalog;
+    catalog.scan(fs);
+    CHECK(catalog.count() == 2);
+    CHECK(catalog.report().duplicate_paths == 1);
+    CHECK(catalog.report().over_size_limit == 1);
+    CHECK(catalog.report().over_uint32 == 1);
+    CHECK(catalog.report().overlong_paths == 1);
+    CHECK(catalog.entry(0).size == 16u * 1024u * 1024u || catalog.entry(1).size == 16u * 1024u * 1024u);
+    CHECK(fs.mutation_calls == 0);
+    return true;
+}
+
+bool catalog_capacity_order_and_rescan() {
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (int i = 47; i >= 0; --i) {
+        char name[24];
+        snprintf(name, sizeof(name), "file-%02d.bin", i);
+        entries.push_back({name, static_cast<uint64_t>(i)});
+    }
+    fs.directories.push_back(root("/", std::move(entries)));
+    sdreadonly::FirmwareCatalog catalog;
+    catalog.scan(fs);
+    CHECK(catalog.count() == 48);
+    CHECK(!catalog.report().capacity_exhausted);
+    for (uint16_t i = 1; i < catalog.count(); ++i) {
+        CHECK(strcmp(catalog.entry(i - 1).path, catalog.entry(i).path) < 0);
+    }
+
+    for (int i = 49; i >= 48; --i) {
+        char name[24];
+        snprintf(name, sizeof(name), "file-%02d.bin", i);
+        fs.directories[0].entries.push_back({name, static_cast<uint64_t>(i)});
+    }
+    catalog.scan(fs);
+    CHECK(catalog.count() == 48);
+    CHECK(catalog.report().capacity_exhausted);
+    CHECK(strcmp(catalog.entry(0).path, "/file-00.bin") == 0);
+    CHECK(strcmp(catalog.entry(47).path, "/file-47.bin") == 0);
+    fs.directories[0].entries = {{"only.ufw", 9}};
+    catalog.scan(fs);
+    CHECK(catalog.count() == 1);
+    CHECK(strcmp(catalog.entry(0).path, "/only.ufw") == 0);
+    CHECK(!catalog.report().capacity_exhausted);
+    return true;
+}
+
+void run(const char *name, bool (*test)()) {
+    if (test()) {
+        ++passed;
+        printf("PASS %s\n", name);
+    } else {
+        ++failed;
+        printf("FAIL %s\n", name);
+    }
+}
+
+}  // namespace
+
+int main() {
+    run("stream open close and bounds", stream_open_close_and_bounds);
+    run("stream failures and reopen", stream_failures_and_reopen);
+    run("stream cancellation", stream_cancellation);
+    run("catalog empty missing and filters", catalog_empty_missing_and_filters);
+    run("catalog duplicates sizes and long paths", catalog_duplicates_sizes_and_long_paths);
+    run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
+    printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",
+           sizeof(sdreadonly::CatalogEntry), sizeof(sdreadonly::FirmwareCatalog), sizeof(TestStream));
+    printf("%d passed, %d failed\n", passed, failed);
+    return failed == 0 ? 0 : 1;
+}

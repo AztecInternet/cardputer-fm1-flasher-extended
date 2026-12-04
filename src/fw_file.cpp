@@ -9,6 +9,8 @@ namespace fw {
 static constexpr uint32_t FWSC_BLOCK = 0x30;  // 48 bytes
 static constexpr uint32_t FWSC_KEEP = 0x2F;   // 47 bytes payload + 1 woven byte
 static constexpr uint32_t MAX_WOVEN_BLOCKS = 256;
+static constexpr uint32_t UFW_HEADER_SIZE = 0x40;
+static constexpr uint32_t UFW_ENTRY_SIZE = 0x50;
 
 uint16_t crc16_update(uint16_t crc, const uint8_t *d, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -41,6 +43,77 @@ static void copy_cstr(char *dst, size_t dst_len, const uint8_t *src, size_t src_
         n++;
     }
     dst[n] = 0;
+}
+
+static void set_issue(ParserIssue *issue, ParserIssueClass issue_class,
+                      ParserIssueCode code, int component_ordinal = -1) {
+    if (!issue) return;
+    *issue = ParserIssue{};
+    issue->issue_class = issue_class;
+    issue->code = code;
+    if (component_ordinal >= 0) {
+        issue->has_component_ordinal = true;
+        issue->component_ordinal = (uint16_t)component_ordinal;
+    }
+}
+
+static void add_observation(PackageContents *out, StructuralObservationCode code,
+                            int component_ordinal, int related_component_ordinal,
+                            uint32_t logical_offset, uint32_t length) {
+    if (out->observation_count >= MAX_STRUCTURAL_OBSERVATIONS) {
+        out->observations_truncated = true;
+        return;
+    }
+    StructuralObservation &observation = out->observations[out->observation_count++];
+    observation.code = code;
+    observation.severity = OBSERVATION_INFORMATIONAL;
+    if (component_ordinal >= 0) {
+        observation.has_component_ordinal = true;
+        observation.component_ordinal = (uint16_t)component_ordinal;
+    }
+    if (related_component_ordinal >= 0) {
+        observation.has_related_component_ordinal = true;
+        observation.related_component_ordinal = (uint16_t)related_component_ordinal;
+    }
+    observation.logical_offset = logical_offset;
+    observation.length = length;
+}
+
+static bool ranges_overlap(uint32_t left_offset, uint32_t left_size,
+                           uint32_t right_offset, uint32_t right_size) {
+    if (left_size == 0 || right_size == 0) return false;
+    const uint32_t left_end = left_offset + left_size;
+    const uint32_t right_end = right_offset + right_size;
+    return left_offset < right_end && right_offset < left_end;
+}
+
+static void observe_unreferenced_ranges(PackageContents *out, uint32_t metadata_end) {
+    uint32_t cursor = metadata_end;
+    while (cursor < out->logical_size) {
+        uint32_t covering_end = cursor;
+        uint32_t next_start = out->logical_size;
+        for (uint16_t i = 0; i < out->component_count; ++i) {
+            const ComponentInfo &component = out->components[i];
+            if (component.size == 0) continue;
+            const uint32_t end = component.logical_offset + component.size;
+            if (component.logical_offset <= cursor && end > covering_end) covering_end = end;
+            if (component.logical_offset > cursor && component.logical_offset < next_start)
+                next_start = component.logical_offset;
+        }
+        if (covering_end > cursor) {
+            cursor = covering_end;
+            continue;
+        }
+        if (next_start < out->logical_size) {
+            add_observation(out, OBSERVATION_UNREFERENCED_GAP, -1, -1,
+                            cursor, next_start - cursor);
+            cursor = next_start;
+            continue;
+        }
+        add_observation(out, OBSERVATION_TRAILING_UNREFERENCED_BYTES, -1, -1,
+                        cursor, out->logical_size - cursor);
+        break;
+    }
 }
 
 static bool has_ext_ci(const char *name, const char *ext) {
@@ -107,7 +180,7 @@ bool looks_like_fwsc(Stream &stream) {
 }
 
 static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *identity, size_t identity_len,
-                              char *err, size_t errlen) {
+                              char *err, size_t errlen, ParserIssue *issue = nullptr) {
     uint32_t n = 0;
     uint8_t blk[FWSC_BLOCK];
     bool id_done = false;
@@ -115,10 +188,12 @@ static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *iden
 
     while (n < MAX_WOVEN_BLOCKS) {
         if (stream.size < FWSC_BLOCK || n > stream.size / FWSC_BLOCK - 1) {
+            set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_WOVEN_HEADER);
             snprintf(err, errlen, "Not a valid .fwsc package");
             return false;
         }
         if (!stream.read_at(n * FWSC_BLOCK, blk, FWSC_BLOCK)) {
+            set_issue(issue, PARSER_ISSUE_IO_FAILURE, PARSER_ERROR_WOVEN_HEADER);
             snprintf(err, errlen, "Read error in .fwsc woven header");
             return false;
         }
@@ -134,6 +209,7 @@ static bool find_woven_header(Stream &stream, uint32_t *woven_blocks, char *iden
         n++;
     }
     if (n >= MAX_WOVEN_BLOCKS) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_WOVEN_HEADER);
         snprintf(err, errlen, "Invalid .fwsc woven header");
         return false;
     }
@@ -249,7 +325,7 @@ static bool inspect_fwsc(Stream &stream, PackageInfo *out, char *err, size_t err
         char name[17];
         copy_cstr(name, sizeof(name), entry + 0x40, 16);
         if (strcmp(name, "flash.bin") == 0 && typ == 0) {
-            if (off + sz > ufw_size) {
+            if (off > ufw_size || sz > ufw_size - off) {
                 snprintf(err, errlen, "flash.bin outside package");
                 return false;
             }
@@ -293,18 +369,22 @@ static bool inspect_fwsc(Stream &stream, PackageInfo *out, char *err, size_t err
     return true;
 }
 
-bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen) {
+bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen,
+                        ParserIssue *issue) {
     *out = PackageContents{};
+    if (issue) *issue = ParserIssue{};
     if (stream.size < 0x1000) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_FILE_TOO_SMALL);
         snprintf(err, errlen, "File too small for .fwsc");
         return false;
     }
 
     uint32_t woven_blocks = 0;
-    if (!find_woven_header(stream, &woven_blocks, out->identity, sizeof(out->identity), err, errlen)) return false;
+    if (!find_woven_header(stream, &woven_blocks, out->identity, sizeof(out->identity), err, errlen, issue)) return false;
     extract_model(out->identity, out->model, sizeof(out->model));
     out->ufw_woven_blocks = woven_blocks;
     if (woven_blocks > stream.size) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_LOGICAL_SIZE);
         snprintf(err, errlen, "Invalid .fwsc logical size");
         return false;
     }
@@ -312,11 +392,13 @@ bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t 
 
     uint8_t head[0x40];
     if (!read_ufw(stream, woven_blocks, 0, head, sizeof(head))) {
+        set_issue(issue, PARSER_ISSUE_IO_FAILURE, PARSER_ERROR_HEADER_READ);
         snprintf(err, errlen, "Read error in UFW header");
         return false;
     }
     enc(head, sizeof(head), 0xFFFF);
     if (crc16_update(0, head + 2, 0x3E) != u16le(head, 0)) {
+        set_issue(issue, PARSER_ISSUE_INTEGRITY_FAILURE, PARSER_ERROR_HEADER_CRC);
         snprintf(err, errlen, "Bad .fwsc header CRC");
         return false;
     }
@@ -324,30 +406,61 @@ bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t 
     uint16_t list_crc = u16le(head, 2);
     out->declared_size = u32le(head, 4);
     if (out->declared_size != out->logical_size) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_DECLARED_SIZE);
         snprintf(err, errlen, "UFW size is %lu, package contains %lu", (unsigned long)out->declared_size,
                  (unsigned long)out->logical_size);
         return false;
     }
     uint16_t count = u16le(head, 8);
     if (count == 0 || count > MAX_COMPONENTS) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_COMPONENT_COUNT);
         snprintf(err, errlen, "Bad .fwsc component count (%u)", count);
         return false;
     }
-    uint32_t table_size = (uint32_t)count * 0x50;
-    if (out->logical_size < 0x40 || table_size > out->logical_size - 0x40) {
+    const uint32_t table_size = (uint32_t)count * UFW_ENTRY_SIZE;
+    if (out->logical_size < UFW_HEADER_SIZE || table_size > out->logical_size - UFW_HEADER_SIZE) {
+        set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_COMPONENT_TABLE_TRUNCATED);
         snprintf(err, errlen, "Truncated .fwsc component table");
         return false;
+    }
+    const uint32_t metadata_end = UFW_HEADER_SIZE + table_size;
+
+    uint32_t nonzero_header_bytes = 0;
+    uint32_t first_nonzero_header_byte = 0;
+    for (uint32_t i = 10; i < sizeof(head); ++i) {
+        if (head[i] == 0) continue;
+        if (nonzero_header_bytes == 0) first_nonzero_header_byte = i;
+        ++nonzero_header_bytes;
+    }
+    if (nonzero_header_bytes != 0) {
+        add_observation(out, OBSERVATION_UNINTERPRETED_HEADER_BYTES_NONZERO,
+                        -1, -1, first_nonzero_header_byte, nonzero_header_bytes);
     }
 
     uint16_t calc_list_crc = 0;
     uint8_t entry[0x50];
     for (uint16_t i = 0; i < count; i++) {
-        uint32_t entry_offset = 0x40 + (uint32_t)i * sizeof(entry);
+        const uint32_t entry_offset = UFW_HEADER_SIZE + (uint32_t)i * sizeof(entry);
         if (!read_ufw(stream, woven_blocks, entry_offset, entry, sizeof(entry))) {
+            set_issue(issue, PARSER_ISSUE_IO_FAILURE, PARSER_ERROR_COMPONENT_TABLE_READ, i);
             snprintf(err, errlen, "Read error in .fwsc component table");
             return false;
         }
         calc_list_crc = crc16_update(calc_list_crc, entry, sizeof(entry));
+    }
+    if (calc_list_crc != list_crc) {
+        set_issue(issue, PARSER_ISSUE_INTEGRITY_FAILURE, PARSER_ERROR_COMPONENT_TABLE_CRC);
+        snprintf(err, errlen, "Bad .fwsc file list CRC");
+        return false;
+    }
+
+    for (uint16_t i = 0; i < count; i++) {
+        const uint32_t entry_offset = UFW_HEADER_SIZE + (uint32_t)i * sizeof(entry);
+        if (!read_ufw(stream, woven_blocks, entry_offset, entry, sizeof(entry))) {
+            set_issue(issue, PARSER_ISSUE_IO_FAILURE, PARSER_ERROR_COMPONENT_TABLE_READ, i);
+            snprintf(err, errlen, "Read error in .fwsc component table");
+            return false;
+        }
         enc(entry, sizeof(entry), 0xFFFF);
 
         ComponentInfo &component = out->components[i];
@@ -360,6 +473,7 @@ bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t 
         component.recognized_by_flasher = component.type == 0 && strcmp(component.name, "flash.bin") == 0;
 
         if (component.logical_offset > out->logical_size || component.size > out->logical_size - component.logical_offset) {
+            set_issue(issue, PARSER_ISSUE_MALFORMED_STRUCTURE, PARSER_ERROR_COMPONENT_RANGE, i);
             snprintf(err, errlen, "Component %u (%s) outside package", i, component.name[0] ? component.name : "unnamed");
             return false;
         }
@@ -372,6 +486,7 @@ bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t 
         while (done < component.size) {
             size_t take = component.size - done < sizeof(buf) ? component.size - done : sizeof(buf);
             if (!read_ufw(stream, woven_blocks, component.logical_offset + done, buf, take)) {
+                set_issue(issue, PARSER_ISSUE_IO_FAILURE, PARSER_ERROR_COMPONENT_READ, i);
                 snprintf(err, errlen, "Read error in component %u (%s)", i,
                          component.name[0] ? component.name : "unnamed");
                 return false;
@@ -382,17 +497,78 @@ bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t 
         component.calculated_crc = crc;
         component.crc_valid = crc == component.declared_crc;
         if (!component.crc_valid) {
+            set_issue(issue, PARSER_ISSUE_INTEGRITY_FAILURE, PARSER_ERROR_COMPONENT_CRC, i);
             snprintf(err, errlen, "Component %u (%s) CRC mismatch", i,
                      component.name[0] ? component.name : "unnamed");
             return false;
         }
     }
-    if (calc_list_crc != list_crc) {
-        snprintf(err, errlen, "Bad .fwsc file list CRC");
-        return false;
-    }
     out->component_count = count;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        const ComponentInfo &component = out->components[i];
+        if (component.size == 0) {
+            add_observation(out, OBSERVATION_ZERO_LENGTH_COMPONENT, i, -1,
+                            component.logical_offset, 0);
+        }
+        if (component.logical_offset < metadata_end) {
+            const uint32_t end = component.logical_offset + component.size;
+            const uint32_t intersection_end = end < metadata_end ? end : metadata_end;
+            add_observation(out, OBSERVATION_COMPONENT_INTERSECTS_METADATA, i, -1,
+                            component.logical_offset, intersection_end - component.logical_offset);
+        }
+        for (uint16_t j = 0; j < i; ++j) {
+            const ComponentInfo &other = out->components[j];
+            if (component.index == other.index) {
+                add_observation(out, OBSERVATION_DUPLICATE_COMPONENT_INDEX, i, j,
+                                component.logical_offset, component.size);
+            }
+            if (ranges_overlap(component.logical_offset, component.size,
+                               other.logical_offset, other.size)) {
+                const uint32_t start = component.logical_offset > other.logical_offset
+                                           ? component.logical_offset : other.logical_offset;
+                const uint32_t component_end = component.logical_offset + component.size;
+                const uint32_t other_end = other.logical_offset + other.size;
+                const uint32_t end = component_end < other_end ? component_end : other_end;
+                add_observation(out, OBSERVATION_COMPONENT_RANGES_OVERLAP, i, j,
+                                start, end - start);
+            }
+        }
+    }
+    observe_unreferenced_ranges(out, metadata_end);
     return true;
+}
+
+const char *parser_issue_name(ParserIssueCode code) {
+    switch (code) {
+        case PARSER_ERROR_FILE_TOO_SMALL: return "file too small";
+        case PARSER_ERROR_WOVEN_HEADER: return "invalid woven header";
+        case PARSER_ERROR_LOGICAL_SIZE: return "invalid logical size";
+        case PARSER_ERROR_HEADER_READ: return "header read failed";
+        case PARSER_ERROR_HEADER_CRC: return "header CRC failed";
+        case PARSER_ERROR_DECLARED_SIZE: return "declared size mismatch";
+        case PARSER_ERROR_COMPONENT_COUNT: return "invalid component count";
+        case PARSER_ERROR_COMPONENT_TABLE_TRUNCATED: return "truncated component table";
+        case PARSER_ERROR_COMPONENT_TABLE_READ: return "component table read failed";
+        case PARSER_ERROR_COMPONENT_TABLE_CRC: return "component table CRC failed";
+        case PARSER_ERROR_COMPONENT_RANGE: return "component range outside container";
+        case PARSER_ERROR_COMPONENT_READ: return "component read failed";
+        case PARSER_ERROR_COMPONENT_CRC: return "component CRC failed";
+        default: return "none";
+    }
+}
+
+const char *structural_observation_name(StructuralObservationCode code) {
+    switch (code) {
+        case OBSERVATION_COMPONENT_INTERSECTS_METADATA: return "component range intersects header or table";
+        case OBSERVATION_COMPONENT_RANGES_OVERLAP: return "component payload ranges overlap";
+        case OBSERVATION_DUPLICATE_COMPONENT_INDEX: return "duplicate declared component index";
+        case OBSERVATION_ZERO_LENGTH_COMPONENT: return "zero-length component";
+        case OBSERVATION_UNREFERENCED_GAP: return "unreferenced gap between metadata or components";
+        case OBSERVATION_TRAILING_UNREFERENCED_BYTES: return "trailing bytes are not referenced by a component";
+        case OBSERVATION_UNINTERPRETED_HEADER_BYTES_NONZERO: return "uninterpreted header bytes are nonzero";
+        default: return "none";
+    }
 }
 
 bool inspect(Stream &stream, const char *filename, PackageInfo *out, char *err, size_t errlen) {

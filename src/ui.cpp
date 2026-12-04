@@ -7,9 +7,14 @@
 #include <utility/Keyboard/KeyboardReader/KeyboardReader.h>
 
 #include "art.h"
+#include "fm1pkg_cardputer_linkage.h"
+#include "help_ui.h"
+#include "home_ui.h"
 #include "hub.h"
+#include "inspector_fonts.h"
 #include "sdcard.h"
 #include "ui_fonts.h"
+#include "ui_presentation.h"
 
 HWCDC dbg_serial;
 
@@ -116,6 +121,29 @@ static void draw_console() {
     lcd.setCursor(2, 124);
     lcd.print(con_status);
     lcd.endWrite();
+}
+
+static void report_fm1pkg_linkage() {
+    const fm1pkg::cardputer::LinkageIntegration &integration =
+        fm1pkg::cardputer::CARDPUTER_LINKAGE_INTEGRATION;
+    const fm1pkg::portable::RegistryView registry = integration.registry();
+    volatile fm1pkg::cardputer::RecognitionEntryPoint recognizer = integration.recognise;
+    volatile fm1pkg::cardputer::BuilderEntryPoint builder = integration.build;
+    dbg_serial.printf("FM1PKG profiles=%u recognizer=%s builder=%s\r\n",
+                      static_cast<unsigned>(registry.count),
+                      recognizer ? "linked" : "missing",
+                      builder ? "linked" : "missing");
+    const size_t count = registry.count < fm1pkg::portable::PROFILE_REGISTRY_CAPACITY
+                             ? registry.count
+                             : fm1pkg::portable::PROFILE_REGISTRY_CAPACITY;
+    for (size_t i = 0; i < count; i++) {
+        const fm1pkg::portable::Profile &profile = registry.profiles[i];
+        dbg_serial.printf("FM1PKG[%u] id=%s family=%s size=%lu\r\n",
+                          static_cast<unsigned>(i),
+                          profile.source.profile_id ? profile.source.profile_id : "",
+                          profile.family_id ? profile.family_id : "",
+                          static_cast<unsigned long>(profile.source.expected_size));
+    }
 }
 
 void ulog(const char *fmt, ...) {
@@ -377,94 +405,52 @@ void spinner() {
 
 static void draw_menu_icon(int idx, int cx, int cy, uint16_t col) {
     if (idx == 0) {
-        // Wi-Fi Hub: signal arcs + dot + down arrow
-        lcd.fillCircle(cx, cy + 10, 3, col);
-        lcd.drawArc(cx, cy + 10, 9, 7, 225, 315, col);
-        lcd.drawArc(cx, cy + 10, 15, 13, 225, 315, col);
-        lcd.drawArc(cx, cy + 10, 21, 19, 225, 315, col);
+        lcd.fillCircle(cx, cy + 6, 2, col);
+        lcd.drawArc(cx, cy + 6, 6, 5, 225, 315, col);
+        lcd.drawArc(cx, cy + 6, 10, 9, 225, 315, col);
     } else if (idx == 1) {
-        // SD Flash: MicroSD card outline + pins + bolt
-        lcd.drawRoundRect(cx - 12, cy - 14, 24, 28, 3, col);
-        lcd.fillRect(cx - 8, cy - 10, 3, 6, col);
-        lcd.fillRect(cx - 3, cy - 10, 3, 6, col);
-        lcd.fillRect(cx + 2, cy - 10, 3, 6, col);
-        lcd.fillRect(cx + 7, cy - 10, 3, 6, col);
-        lcd.fillTriangle(cx + 2, cy - 1, cx - 5, cy + 6, cx + 1, cy + 6, col);
-        lcd.fillTriangle(cx - 2, cy + 12, cx + 5, cy + 5, cx - 1, cy + 5, col);
+        lcd.drawRoundRect(cx - 8, cy - 10, 16, 20, 2, col);
+        lcd.fillRect(cx - 5, cy - 7, 2, 4, col);
+        lcd.fillRect(cx - 1, cy - 7, 2, 4, col);
+        lcd.fillRect(cx + 3, cy - 7, 2, 4, col);
+        lcd.fillTriangle(cx + 1, cy, cx - 4, cy + 5, cx, cy + 5, col);
+        lcd.fillTriangle(cx - 1, cy + 9, cx + 4, cy + 4, cx, cy + 4, col);
     } else if (idx == 2) {
-        // Rescue: First-aid cross inside rounded box
-        lcd.drawRoundRect(cx - 14, cy - 14, 28, 28, 5, col);
-        lcd.fillRect(cx - 3, cy - 9, 6, 18, col);
-        lcd.fillRect(cx - 9, cy - 3, 18, 6, col);
+        lcd.drawRoundRect(cx - 9, cy - 9, 18, 18, 3, col);
+        lcd.fillRect(cx - 2, cy - 6, 4, 12, col);
+        lcd.fillRect(cx - 6, cy - 2, 12, 4, col);
     } else {
-        // Advanced: Terminal ">_" inside frame
-        lcd.drawRoundRect(cx - 15, cy - 13, 30, 26, 4, col);
-        lcd.drawWideLine(cx - 9, cy - 5, cx - 3, cy, 2, col);
-        lcd.drawWideLine(cx - 3, cy, cx - 9, cy + 5, 2, col);
-        lcd.fillRect(cx + 1, cy + 4, 8, 2, col);
+        lcd.drawRoundRect(cx - 10, cy - 8, 20, 16, 3, col);
+        lcd.drawWideLine(cx - 6, cy - 4, cx - 2, cy, 1, col);
+        lcd.drawWideLine(cx - 2, cy, cx - 6, cy + 4, 1, col);
+        lcd.fillRect(cx, cy + 3, 6, 1, col);
     }
 }
 
 int home_menu(int initial_sel) {
-    static const char *const LABELS[4] = {"Wi-Fi Hub", "SD Flash", "Rescue", "Advanced"};
-    static const char *const DESCS[4] = {
-        "Download firmwares from thefirmwarehub.com",
-        "Flash .fwsc / .bin from SD card to FM-1",
-        "Unbrick dead FM-1 / install m-bootloader",
-        "Console, backup, MIDI soft-key & self-tests",
-    };
-    static const uint16_t COLORS[4] = {CYAN, GREEN, ORANGE, YELLOW};
-
-    int sel = (initial_sel >= 0 && initial_sel < 4) ? initial_sel : 0;
+    home_ui::State state = home_ui::initial_state(initial_sel);
     bool has_sd = sd_ready();
     uint32_t last_sd = millis();
 
     auto draw = [&]() {
         con_visible = false;
         lcd.startWrite();
-        lcd.fillScreen(TFT_BLACK);
+        lcd.fillScreen(ui_present::COLOR_BG);
+        ui_present::header("FM-1 Flasher", has_sd ? "SD OK" : "NO SD",
+                           has_sd ? ui_present::COLOR_SUCCESS : ui_present::COLOR_MUTED);
 
-        // Top bar
-        lcd.setFont(&fonts::Font0);
-        lcd.setTextSize(1);
-        lcd.setTextDatum(top_left);
-        lcd.setTextColor(CYAN, TFT_BLACK);
-        lcd.drawString("FM-1 Flasher & Hub", 6, 5);
-        lcd.setTextDatum(top_right);
-        lcd.setTextColor(has_sd ? GREEN : GREY, TFT_BLACK);
-        lcd.drawString(has_sd ? "[SD OK]" : "[NO SD]", 234, 5);
-        lcd.drawFastHLine(0, 17, 240, 0x2104);
-
-        // 4 Icon Cards
-        for (int i = 0; i < 4; i++) {
-            int x = 4 + i * 58;
-            int y = 21, w = 54, h = 72;
-            bool active = (i == sel);
-            uint16_t ac = COLORS[i];
-            if (active) {
-                lcd.fillRoundRect(x, y, w, h, 6, 0x1082);
-                lcd.drawRoundRect(x, y, w, h, 6, ac);
-                lcd.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 5, ac);
-            } else {
-                lcd.drawRoundRect(x, y, w, h, 6, 0x3186);
-            }
-            draw_menu_icon(i, x + w / 2, y + 26, active ? ac : GREY);
-            lcd.setFont(&fonts::Font0);
-            lcd.setTextSize(1);
-            lcd.setTextDatum(top_center);
-            lcd.setTextColor(active ? TFT_WHITE : GREY, active ? 0x1082 : TFT_BLACK);
-            lcd.drawString(LABELS[i], x + w / 2, y + 57);
+        for (uint8_t i = 0; i < home_ui::ITEM_COUNT; i++) {
+            const int x = 5 + (i & 1U) * 117;
+            const int y = 27 + (i / 2) * 45;
+            const bool active = i == state.selection;
+            ui_present::card(x, y, home_ui::CARD_WIDTH, home_ui::CARD_HEIGHT, active);
+            const uint16_t background = active ? ui_present::COLOR_SELECTED : ui_present::COLOR_PANEL;
+            const uint16_t foreground = active ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED;
+            draw_menu_icon(i, x + 19, y + home_ui::CARD_HEIGHT / 2, active ? ui_present::COLOR_ACCENT : foreground);
+            ui_present::fitted_text(inspector_fonts::Barlow15, x + 36, y + 11, home_ui::CARD_LABEL_WIDTH,
+                                    home_ui::label(i), foreground, background);
         }
-
-        // Description & Footer
-        lcd.setTextDatum(top_center);
-        lcd.setTextColor( COLORS[sel], TFT_BLACK);
-        lcd.drawString(DESCS[sel], 120, 99);
-
-        lcd.drawFastHLine(0, 114, 240, 0x2104);
-        lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-        lcd.drawString("< , / ; . > Select    [ENTER] Open", 120, 121);
-        lcd.setTextDatum(top_left);
+        ui_present::footer(home_ui::footer_text());
         lcd.endWrite();
     };
 
@@ -476,6 +462,8 @@ int home_menu(int initial_sel) {
             if (ch == 'T') {
                 hub::debug_test();
                 draw();
+            } else if (ch == 'P') {
+                report_fm1pkg_linkage();
             }
         }
         if (!has_sd && millis() - last_sd > 2500) {
@@ -490,18 +478,16 @@ int home_menu(int initial_sel) {
             delay(15);
             continue;
         }
-        if (k == ',' || k == ';' || k == 'a' || k == 'w' || k == 'h' || k == 'k') {
-            sel = (sel + 3) % 4;
+        uint8_t action = 0;
+        const home_ui::Effect effect = home_ui::transition(&state, home_ui::map_key(k), &action);
+        if (effect == home_ui::EFFECT_REDRAW) {
             draw();
-        } else if (k == '/' || k == '.' || k == 'd' || k == 's' || k == 'l' || k == 'j' || k == ' ') {
-            sel = (sel + 1) % 4;
+        } else if (effect == home_ui::EFFECT_HELP) {
+            help_ui::run(state.selection);
             draw();
-        } else if (k == '\n') {
+        } else if (effect == home_ui::EFFECT_SELECT) {
             wait_released();
-            return sel;
-        } else if (k >= '1' && k <= '4') {
-            wait_released();
-            return k - '1';
+            return action;
         }
     }
 }

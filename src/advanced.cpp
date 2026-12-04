@@ -2,14 +2,19 @@
 // the self-tests and the hand-off to a PC.
 #include "advanced.h"
 
+#include "advanced_ui.h"
 #include "engine.h"
 #include "flasher.h"
+#include "fm1_installation_ui.h"
+#include "help_ui.h"
 #include "hub.h"
+#include "inspector_fonts.h"
 #include "inspector_ui.h"
 #include "modes.h"
 #include "sdcard.h"
 #include "uboot_host.h"
 #include "ui.h"
+#include "ui_presentation.h"
 #include "writer.h"
 
 using engine::unit;
@@ -18,42 +23,35 @@ namespace advanced {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 
-static constexpr int ADV_ITEMS = 9;
-static const char *const ADV_LABELS[ADV_ITEMS] = {
-    "Connect (unit OFF -> USB key)",
-    "Connect via USB-MIDI (unit ON)",
-    "Flash .fwsc / .bin from SD",
-    "Wi-Fi Firmware Hub",
-    "Key only -> move cable to PC",
-    "Pin check (unplugged)",
-    "Pulse test (unplugged)",
-    "Firmware Inspector",
-    "Back to Home menu",
-};
-
-static void draw_adv_menu(int sel) {
+static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.startWrite();
-    lcd.fillScreen(TFT_BLACK);
-    lcd.setFont(&fonts::Font0);
-    lcd.setTextSize(2);
-    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
-    lcd.setCursor(4, 2);
-    lcd.printf("Advanced %s", APP_VERSION);
-    lcd.setTextSize(1);
-    for (int i = 0; i < ADV_ITEMS; i++) {
-        int y = 22 + i * 11;
-        if (i == sel) {
-            lcd.fillRect(0, y - 1, 240, 11, 0x0210);
-            lcd.setTextColor(TFT_WHITE, 0x0210);
-        } else {
-            lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    lcd.fillScreen(ui_present::COLOR_BG);
+    char position[8];
+    snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
+             static_cast<unsigned>(advanced_ui::ITEM_COUNT));
+    ui_present::header("Advanced", position, ui_present::COLOR_MUTED);
+    for (uint8_t row = 0; row < advanced_ui::VISIBLE_ROWS; row++) {
+        const uint8_t item = state.first_visible + row;
+        if (item >= advanced_ui::ITEM_COUNT) break;
+        const int y = 27 + row * advanced_ui::ROW_HEIGHT;
+        const bool selected = item == state.selection;
+        const uint16_t background = selected ? ui_present::COLOR_SELECTED : ui_present::COLOR_BG;
+        if (selected) {
+            lcd.fillRect(5, y - 1, 230, advanced_ui::ROW_HEIGHT - 1, background);
+            lcd.fillRect(5, y - 1, 2, advanced_ui::ROW_HEIGHT - 1, ui_present::COLOR_ACCENT);
         }
-        lcd.setCursor(4, y);
-        lcd.printf("%c %s", i == sel ? '>' : ' ', ADV_LABELS[i]);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 11, y, advanced_ui::LABEL_WIDTH,
+                                advanced_ui::label(item),
+                                selected ? ui_present::COLOR_PRIMARY : ui_present::COLOR_MUTED, background);
+        if (!selected) lcd.drawFastHLine(11, y + advanced_ui::ROW_HEIGHT - 3, 218, ui_present::COLOR_PANEL);
     }
-    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-    lcd.setCursor(4, 124);
-    lcd.print(";/ . move   ENTER select   ESC back");
+    if (advanced_ui::has_above(state)) {
+        lcd.fillTriangle(232, 27, 228, 32, 236, 32, ui_present::COLOR_ACCENT);
+    }
+    if (advanced_ui::has_below(state)) {
+        lcd.fillTriangle(232, 112, 228, 107, 236, 107, ui_present::COLOR_ACCENT);
+    }
+    ui_present::footer(";UP .DOWN ENTER D:OTA I:HELP ESC");
     lcd.endWrite();
 }
 
@@ -314,6 +312,64 @@ static void run_midi_session() {
     connected_menu(info);
 }
 
+static void run_midi_identity() {
+    ui::clear_log();
+    ui::console("FM-1 Identity", TFT_YELLOW);
+    ulog("Read-only USB-MIDI commands 0x11, 0x31.");
+    ulog("Connect the powered-on FM-1 via USB-C.");
+    ui::status("Waiting for USB-MIDI...");
+    usbkey::bus_float();
+    char identity[28], err[96] = {};
+    host::MidiCapabilityDiagnostic diagnostic;
+    uint16_t vid = 0, pid = 0;
+    if (host::midi_identity(12000, identity, sizeof identity, &diagnostic, &vid, &pid, ulog, err, sizeof err)) {
+        ui::console("FM-1 identified", TFT_GREEN);
+        ulog("USB device: %04X:%04X", vid, pid);
+        ulog("Identity: %s", identity);
+        if (diagnostic.status == host::MIDI_CAPABILITY_OK) {
+            const ota_capability::Capability &cap = diagnostic.capability;
+            char build[65];
+            for (size_t i = 0; i < sizeof cap.build_hash; i++) {
+                snprintf(build + i * 2, sizeof build - i * 2, "%02x", cap.build_hash[i]);
+            }
+            ulog("OTA protocol: %u", cap.protocol_version);
+            ulog("Product family: %u", cap.product_family);
+            ulog("Updater state: %u", cap.updater_state);
+            ulog("Flash geometry: %lu bytes", (unsigned long)cap.flash_size);
+            ulog("Maximum request: %u bytes", cap.maximum_request_length);
+            ulog("Current build:");
+            ulog("%.32s", build);
+            ulog("%s", build + 32);
+            ulog("Error status: %u", cap.error_status);
+        } else if (diagnostic.status == host::MIDI_CAPABILITY_TIMED_OUT) {
+            ulog("OTA capability: no 0x31 response.");
+            ulog("May be unsupported; compatibility is unknown.");
+        } else if (diagnostic.status == host::MIDI_CAPABILITY_MALFORMED) {
+            ulog("OTA capability: malformed 0x31 response.");
+            ulog("Compatibility is unknown.");
+        } else if (diagnostic.status == host::MIDI_CAPABILITY_UNSUPPORTED) {
+            const ota_capability::Capability &cap = diagnostic.capability;
+            ulog("OTA capability: unsupported values.");
+            ulog("Protocol %u family %u updater %u", cap.protocol_version,
+                 cap.product_family, cap.updater_format);
+            ulog("Flash %lu max request %u", (unsigned long)cap.flash_size,
+                 cap.maximum_request_length);
+            ulog("Compatibility is unknown.");
+        } else {
+            ulog("OTA capability query failed: %s", err[0] ? err : "transport error");
+            ulog("Identity remains valid; compatibility is unknown.");
+        }
+    } else {
+        ui::console("Identity failed", TFT_RED);
+        if (vid || pid) ulog("USB device: %04X:%04X", vid, pid);
+        ulog("%s", err[0] ? err : "unknown USB-MIDI error");
+    }
+    ui::status("Any key: restart the Cardputer");
+    ui::wait_released();
+    while (!ui::read_key()) delay(20);
+    modes::restart_into(modes::ADVANCED);
+}
+
 static void end_session() {
     ui::status("Any key: restart the Cardputer");
     ui::wait_released();
@@ -322,43 +378,36 @@ static void end_session() {
 }
 
 void run() {
-    int sel = 0;
-    draw_adv_menu(sel);
+    advanced_ui::State state = advanced_ui::initial_state();
+    draw_adv_menu(state);
     ui::wait_released();
     for (;;) {
-        static uint32_t last_sd_try;
-        if (!sd_ok && millis() - last_sd_try > 3000) {
-            last_sd_try = millis();
-            sd_mount();
-        }
         int k = ui::read_key();
         if (!k) {
             delay(15);
             continue;
         }
-        if (k == ';' || k == ',' || k == 'k') {
-            sel = (sel + ADV_ITEMS - 1) % ADV_ITEMS;
-            draw_adv_menu(sel);
+        if (k == 'd') {
+            ui::wait_released();
+            run_midi_identity();
+            return;
+        }
+        uint8_t act = 0;
+        const advanced_ui::Effect effect = advanced_ui::transition(&state, advanced_ui::map_key(k), &act);
+        if (effect == advanced_ui::EFFECT_REDRAW) {
+            draw_adv_menu(state);
             continue;
         }
-        if (k == '.' || k == '/' || k == 'j') {
-            sel = (sel + 1) % ADV_ITEMS;
-            draw_adv_menu(sel);
+        if (effect == advanced_ui::EFFECT_HELP) {
+            help_ui::run(advanced_ui::help_topic(state.selection));
+            draw_adv_menu(state);
             continue;
         }
-        if (k == 27) {
+        if (effect == advanced_ui::EFFECT_EXIT) {
             ui::wait_released();
             return;
         }
-        int act = -1;
-        if (k == '\n') act = sel;
-        else if (k == 'm') act = 1;
-        else if (k == 'f') act = 2;
-        else if (k == 'w') act = 3;
-        else if (k == 'h') act = 4;
-        else if (k == 'p') act = 5;
-        else if (k == 't') act = 6;
-        else if (k == 'i') act = 7;
+        if (effect != advanced_ui::EFFECT_SELECT) continue;
 
         if (act == 0) {
             ui::wait_released();
@@ -371,11 +420,11 @@ void run() {
         } else if (act == 2) {
             ui::wait_released();
             flasher::run();
-            draw_adv_menu(sel);
+            draw_adv_menu(state);
         } else if (act == 3) {
             ui::wait_released();
             hub::run();
-            draw_adv_menu(sel);
+            draw_adv_menu(state);
         } else if (act == 4) {
             ui::wait_released();
             run_handoff();
@@ -390,7 +439,7 @@ void run() {
             ulog("Run with nothing plugged into USB-C.");
             ui::status("Any key: back");
             while (!ui::read_key()) delay(20);
-            draw_adv_menu(sel);
+            draw_adv_menu(state);
         } else if (act == 6) {
             ui::clear_log();
             ui::console("Pulse test", TFT_YELLOW);
@@ -409,12 +458,16 @@ void run() {
             }
             ui::status("Any key: back");
             while (!ui::read_key()) delay(20);
-            draw_adv_menu(sel);
+            draw_adv_menu(state);
         } else if (act == 7) {
             ui::wait_released();
             inspector_ui::run();
-            draw_adv_menu(sel);
+            draw_adv_menu(state);
         } else if (act == 8) {
+            ui::wait_released();
+            fm1_installation_ui::run();
+            draw_adv_menu(state);
+        } else if (act == 9) {
             ui::wait_released();
             return;
         }

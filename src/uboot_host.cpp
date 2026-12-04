@@ -1,6 +1,8 @@
 // USB host + Bulk-Only Transport, after M-Flasher's src/usb.rs (MIT).
 #include "uboot_host.h"
+#include "uboot_host_legacy_ota.h"
 
+#include <atomic>
 #include <initializer_list>
 #include <string.h>
 #include <stdio.h>
@@ -22,11 +24,15 @@ static constexpr uint32_t CSW_SIGNATURE = 0x53425355;  // "USBS"
 static constexpr uint32_t TIMEOUT_MS = 5000;           // M-Flasher: 10 s; a 64 KiB erase takes well under 1 s
 static constexpr size_t OUT_SIZE = 4096;               // CBW or up to 4 KiB of data
 static constexpr size_t IN_SIZE = 16384;               // the loader's largest read
+static constexpr uint32_t MIDI_REPLY_MS = 750;          // WebUpdate.js open(): two 750 ms attempts
+static constexpr uint32_t MIDI_CAPABILITY_REPLY_MS = 1500;  // WebUpdate.js Link.query() default
+static constexpr size_t MIDI_SYSEX_MAX = 64;            // command 0x31 response is exactly 64 bytes
 
 static usb_host_client_handle_t client;
 static usb_device_handle_t dev;
-static volatile int new_addr = -1;
-static volatile bool gone;
+static std::atomic<int> new_addr{-1};
+static std::atomic<bool> gone{false};
+static std::atomic<uint32_t> enumeration_generation{0};
 static uint8_t ep_in, ep_out, iface;
 static uint16_t mps_in = 64;
 static usb_transfer_t *x_out, *x_in, *x_ctl;
@@ -108,9 +114,29 @@ static void lib_task(void *) {
     }
 }
 
+static uint32_t advance_enumeration_generation() {
+    uint32_t current = enumeration_generation.load(std::memory_order_relaxed);
+    for (;;) {
+        uint32_t next = current + 1;
+        if (!next) next = 1;
+        if (enumeration_generation.compare_exchange_weak(
+                current, next, std::memory_order_release,
+                std::memory_order_relaxed)) return next;
+    }
+}
+
 static void client_cb(const usb_host_client_event_msg_t *m, void *) {
-    if (m->event == USB_HOST_CLIENT_EVENT_NEW_DEV) new_addr = m->new_dev.address;
-    else if (m->event == USB_HOST_CLIENT_EVENT_DEV_GONE) gone = true;
+    if (m->event == USB_HOST_CLIENT_EVENT_NEW_DEV) {
+        advance_enumeration_generation();
+        gone.store(false, std::memory_order_release);
+        // Publish the address last. An acquire load that observes it also sees
+        // the generation assigned to this enumeration.
+        new_addr.store(m->new_dev.address, std::memory_order_release);
+    } else if (m->event == USB_HOST_CLIENT_EVENT_DEV_GONE) {
+        gone.store(true, std::memory_order_release);
+        new_addr.store(-1, std::memory_order_release);
+        advance_enumeration_generation();
+    }
 }
 
 static void client_task(void *) {
@@ -127,9 +153,16 @@ static bool enum_filter(const usb_device_desc_t *, uint8_t *bConfigurationValue)
 }
 
 static bool host_started;
+static bool root_port_powered;
 
 bool start() {
-    if (host_started) return true;
+    if (host_started) {
+        if (!root_port_powered) {
+            if (usb_host_lib_set_root_port_power(true) != ESP_OK) return false;
+            root_port_powered = true;
+        }
+        return true;
+    }
     esp_log_set_vprintf(idf_vprintf);
     // ESP-IDF's errors, plus the USB host's own steps where the build has them
     esp_log_level_set("*", ESP_LOG_ERROR);
@@ -154,11 +187,23 @@ bool start() {
     bool ok = usb_host_transfer_alloc(OUT_SIZE, 0, &x_out) == ESP_OK &&
               usb_host_transfer_alloc(IN_SIZE, 0, &x_in) == ESP_OK &&
               usb_host_transfer_alloc(64, 0, &x_ctl) == ESP_OK;
-    if (ok) host_started = true;
+    if (ok) {
+        host_started = true;
+        root_port_powered = true;
+    }
     return ok;
 }
 
-bool connected() { return dev && !gone; }
+void suspend() {
+    if (!host_started || !root_port_powered || dev) return;
+    if (usb_host_lib_set_root_port_power(false) == ESP_OK) {
+        root_port_powered = false;
+        new_addr.store(-1, std::memory_order_release);
+        gone.store(false, std::memory_order_release);
+    }
+}
+
+bool connected() { return dev && !gone.load(std::memory_order_acquire); }
 
 // Walks the active configuration for the first interface with a bulk IN and
 // a bulk OUT endpoint.
@@ -189,28 +234,26 @@ static bool find_bulk(const usb_config_desc_t *cd) {
     return true;
 }
 
-// Finds the first USB-MIDI Streaming interface (class 0x01, subclass 0x03)
-// with a Bulk OUT endpoint.
-static bool find_midi_out(const usb_config_desc_t *cd, uint8_t *midi_if, uint8_t *midi_ep_out) {
-    const uint8_t *p = (const uint8_t *)cd;
-    int total = cd->wTotalLength;
-    int cur_if = -1;
-    bool is_midi = false;
-    for (int i = 0; i + 1 < total && p[i] >= 2; i += p[i]) {
-        if (p[i + 1] == 0x04 && p[i] >= 9) {  // interface descriptor
-            cur_if = p[i + 2];
-            is_midi = (p[i + 5] == 0x01 && p[i + 6] == 0x03);
-        } else if (p[i + 1] == 0x05 && p[i] >= 7 && is_midi && cur_if >= 0) {
-            uint8_t ep = p[i + 2];
-            uint8_t attr = p[i + 3];
-            if ((attr & 3) == 2 && !(ep & 0x80)) {  // Bulk OUT
-                *midi_if = (uint8_t)cur_if;
-                *midi_ep_out = ep;
-                return true;
-            }
-        }
-    }
-    return false;
+struct MidiEndpoints {
+    uint8_t iface;
+    uint8_t in;
+    uint8_t out;
+    uint16_t mps_in;
+};
+
+// Finds the first USB-MIDI Streaming interface (class 0x01, subclass 0x03).
+// OUT is required by both the existing soft key and identity query; IN is
+// retained for the read-only identity response when the interface provides it.
+static bool find_midi(const usb_config_desc_t *cd, MidiEndpoints *midi) {
+    if (!cd || !midi) return false;
+    official_legacy_ota_transport::MidiInterface found;
+    if (!official_legacy_ota_transport::discover_midi_interface(
+            reinterpret_cast<const uint8_t *>(cd), cd->wTotalLength, &found)) return false;
+    midi->iface = found.interface_number;
+    midi->in = found.in_endpoint;
+    midi->out = found.out_endpoint;
+    midi->mps_in = found.in_max_packet_size;
+    return true;
 }
 
 bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, char *err, size_t errlen) {
@@ -219,7 +262,7 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
     int ch_logged = 0;
     TickType_t last_fn = t0;
     log_phy(log);
-    while (new_addr < 0) {
+    while (new_addr.load(std::memory_order_acquire) < 0) {
         unsigned long ms = (xTaskGetTickCount() - t0) * portTICK_PERIOD_MS;
         port_state(now, sizeof now);
         if (strcmp(now, last) != 0) {
@@ -247,7 +290,8 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
     }
     drain_idf_log(log);
     trace = log;
-    if (usb_host_device_open(client, (uint8_t)new_addr, &dev) != ESP_OK) {
+    const int address = new_addr.load(std::memory_order_acquire);
+    if (address < 0 || usb_host_device_open(client, (uint8_t)address, &dev) != ESP_OK) {
         snprintf(err, errlen, "could not open the USB device");
         return false;
     }
@@ -271,7 +315,7 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
 
 // Runs one transfer and waits for it. A transfer that times out is halted,
 // flushed (its callback then runs as canceled) and cleared.
-static usb_transfer_status_t run(usb_transfer_t *t, uint8_t ep, int n) {
+static usb_transfer_status_t run_for(usb_transfer_t *t, uint8_t ep, int n, uint32_t timeout_ms) {
     t->device_handle = dev;
     t->bEndpointAddress = ep;
     t->num_bytes = n;
@@ -279,7 +323,7 @@ static usb_transfer_status_t run(usb_transfer_t *t, uint8_t ep, int n) {
     t->context = nullptr;
     xSemaphoreTake(done, 0);
     if (usb_host_transfer_submit(t) != ESP_OK) return USB_TRANSFER_STATUS_ERROR;
-    if (xSemaphoreTake(done, pdMS_TO_TICKS(TIMEOUT_MS)) != pdTRUE) {
+    if (xSemaphoreTake(done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
         usb_host_endpoint_halt(dev, ep);
         usb_host_endpoint_flush(dev, ep);
         xSemaphoreTake(done, pdMS_TO_TICKS(1000));
@@ -287,6 +331,10 @@ static usb_transfer_status_t run(usb_transfer_t *t, uint8_t ep, int n) {
         return USB_TRANSFER_STATUS_TIMED_OUT;
     }
     return t->status;
+}
+
+static usb_transfer_status_t run(usb_transfer_t *t, uint8_t ep, int n) {
+    return run_for(t, ep, n, TIMEOUT_MS);
 }
 
 static bool control(uint8_t type, uint8_t req, uint16_t value, uint16_t index) {
@@ -452,7 +500,7 @@ Result execute(const uint8_t *cdb, uint8_t cdb_len, uint8_t *buf, uint32_t len, 
 bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, char *err, size_t errlen) {
     TickType_t t0 = xTaskGetTickCount();
     log_phy(log);
-    while (new_addr < 0) {
+    while (new_addr.load(std::memory_order_acquire) < 0) {
         drain_idf_log(log);
         if (xTaskGetTickCount() - t0 > pdMS_TO_TICKS(timeout_ms)) {
             snprintf(err, errlen, "no USB device in %lu ms", (unsigned long)timeout_ms);
@@ -462,7 +510,8 @@ bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log,
     }
     drain_idf_log(log);
     trace = log;
-    if (usb_host_device_open(client, (uint8_t)new_addr, &dev) != ESP_OK) {
+    const int address = new_addr.load(std::memory_order_acquire);
+    if (address < 0 || usb_host_device_open(client, (uint8_t)address, &dev) != ESP_OK) {
         snprintf(err, errlen, "could not open the USB device");
         return false;
     }
@@ -477,25 +526,25 @@ bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log,
     }
 
     if (*vid != 0x4C4A || *pid != 0x8057) {
-        uint8_t midi_if = 0, midi_ep = 0;
-        if (!find_midi_out(cd, &midi_if, &midi_ep)) {
+        MidiEndpoints midi = {};
+        if (!find_midi(cd, &midi)) {
             snprintf(err, errlen, "%04X:%04X is not UBOOT or USB-MIDI", *vid, *pid);
             return false;
         }
-        if (usb_host_interface_claim(client, dev, midi_if, 0) != ESP_OK) {
-            snprintf(err, errlen, "could not claim MIDI interface %u", midi_if);
+        if (usb_host_interface_claim(client, dev, midi.iface, 0) != ESP_OK) {
+            snprintf(err, errlen, "could not claim MIDI interface %u", midi.iface);
             return false;
         }
         // USB-MIDI SysEx soft key: F0 22 24 35 7D F7
         static const uint8_t softkey[8] = {0x04, 0xF0, 0x22, 0x24, 0x07, 0x35, 0x7D, 0xF7};
         memcpy(x_out->data_buffer, softkey, sizeof(softkey));
         log("Sending USB-MIDI soft key to %04X:%04X...", *vid, *pid);
-        usb_transfer_status_t st = run(x_out, midi_ep, sizeof(softkey));
-        usb_host_interface_release(client, dev, midi_if);
+        usb_transfer_status_t st = run(x_out, midi.out, sizeof(softkey));
+        usb_host_interface_release(client, dev, midi.iface);
         usb_host_device_close(client, dev);
         dev = nullptr;
-        new_addr = -1;
-        gone = false;
+        new_addr.store(-1, std::memory_order_release);
+        gone.store(false, std::memory_order_release);
         if (st != USB_TRANSFER_STATUS_COMPLETED) {
             snprintf(err, errlen, "USB-MIDI soft key send failed (%d)", (int)st);
             return false;
@@ -515,6 +564,513 @@ bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log,
         return false;
     }
     return true;
+}
+
+// WebUpdate.js pack7(): little-endian bit accumulator, emitted seven bits at a
+// time. The command-17 frame is raw [00 59 11 00 00 00 FF] inside F0/F7.
+static size_t pack7(const uint8_t *bytes, size_t n, uint8_t *out, size_t capacity) {
+    uint32_t value = 0;
+    unsigned bits = 0;
+    size_t used = 0;
+    for (size_t i = 0; i < n; i++) {
+        value |= (uint32_t)bytes[i] << bits;
+        bits += 8;
+        while (bits >= 7) {
+            if (used >= capacity) return 0;
+            out[used++] = value & 0x7F;
+            value >>= 7;
+            bits -= 7;
+        }
+    }
+    if (bits) {
+        if (used >= capacity) return 0;
+        out[used++] = value & 0x7F;
+    }
+    return used;
+}
+
+// Builds an empty-payload query for the two read-only commands allowed by this
+// diagnostic. Refusing every other command keeps update arming (0x32) and
+// firmware-transfer traffic (0x30) outside this path.
+static size_t read_only_query(uint8_t command, uint8_t *out, size_t capacity) {
+    if (command != 0x11 && command != 0x31) return 0;
+    uint8_t raw[7] = {0, 89, command, 0, 0, 0, 0xFF};
+    uint8_t sysex[10] = {0xF0};
+    size_t packed = pack7(raw, sizeof raw, sysex + 1, sizeof sysex - 2);
+    if (!packed) return 0;
+    sysex[packed + 1] = 0xF7;
+    size_t packetized = 0;
+    return official_legacy_ota_transport::packetize(
+               sysex, packed + 2, out, capacity, &packetized)
+               ? packetized : 0;
+}
+
+static bool parse_identity_frame(const uint8_t *bytes, size_t n, char *identity, size_t identity_len) {
+    if (!bytes || n < 10 || n > 608 || bytes[0] != 0xF0 || bytes[n - 1] != 0xF7 || identity_len < 2) return false;
+    uint8_t raw[MIDI_SYSEX_MAX];
+    size_t raw_n = 0;
+    uint32_t value = 0;
+    unsigned bits = 0;
+    for (size_t i = 1; i + 1 < n; i++) {
+        if (bytes[i] > 0x7F) return false;
+        value |= (uint32_t)bytes[i] << bits;
+        bits += 7;
+        if (bits >= 8) {
+            if (raw_n >= sizeof raw) return false;
+            raw[raw_n++] = value & 0xFF;
+            value >>= 8;
+            bits -= 8;
+        }
+    }
+    if (bits >= 7 || value != 0 || raw_n < 8 || raw[0] != 0 || raw[1] != 89 || raw[2] != 0x11) return false;
+    uint32_t payload_n = raw[3] | ((uint32_t)raw[4] << 8) | ((uint32_t)raw[5] << 16);
+    if (payload_n != raw_n - 7 || payload_n < 1 || payload_n > 27) return false;
+    uint8_t sum = 0;
+    for (size_t i = 6; i < raw_n; i++) sum = (uint8_t)(sum + raw[i]);
+    if (sum != 0xFF) return false;
+
+    size_t text_n = 0;
+    while (text_n < payload_n && raw[6 + text_n] != 0) text_n++;
+    if (text_n < 1 || text_n > 27 || text_n + 1 > identity_len) return false;
+    for (size_t i = 0; i < text_n; i++) {
+        if (raw[6 + i] < 0x20 || raw[6 + i] > 0x7E) return false;
+    }
+    for (size_t i = text_n; i < payload_n; i++) {
+        if (raw[6 + i] != 0) return false;
+    }
+    memcpy(identity, raw + 6, text_n);
+    identity[text_n] = 0;
+    return true;
+}
+
+static bool receive_identity(const MidiEndpoints &midi, char *identity, size_t identity_len,
+                             bool *malformed, char *err, size_t errlen) {
+    uint8_t sysex[MIDI_SYSEX_MAX];
+    size_t sysex_n = 0;
+    bool collecting = false;
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(MIDI_REPLY_MS);
+    while (!gone.load(std::memory_order_acquire) && xTaskGetTickCount() < deadline) {
+        TickType_t left = deadline - xTaskGetTickCount();
+        uint32_t wait_ms = left * portTICK_PERIOD_MS;
+        if (!wait_ms) wait_ms = 1;
+        usb_transfer_status_t st = run_for(x_in, midi.in, midi.mps_in, wait_ms);
+        if (st == USB_TRANSFER_STATUS_TIMED_OUT) return false;
+        if (st != USB_TRANSFER_STATUS_COMPLETED) {
+            snprintf(err, errlen, "MIDI IN failed (%d)", (int)st);
+            return false;
+        }
+        size_t received = x_in->actual_num_bytes;
+        if (received % 4) *malformed = true;
+        for (size_t at = 0; at + 3 < received; at += 4) {
+            uint8_t cin = x_in->data_buffer[at] & 0x0F;
+            size_t count = cin == 0x04 || cin == 0x07 ? 3 : cin == 0x06 ? 2 : cin == 0x05 ? 1 : 0;
+            if (!count) continue;
+            bool ends = cin >= 0x05 && cin <= 0x07;
+            if ((ends && x_in->data_buffer[at + count] != 0xF7) ||
+                (!ends && (x_in->data_buffer[at + 1] == 0xF7 || x_in->data_buffer[at + 2] == 0xF7 ||
+                           x_in->data_buffer[at + 3] == 0xF7))) {
+                collecting = false;
+                sysex_n = 0;
+                *malformed = true;
+                continue;
+            }
+            for (size_t i = 0; i < count; i++) {
+                uint8_t b = x_in->data_buffer[at + 1 + i];
+                if (!collecting) {
+                    if (b != 0xF0) continue;
+                    collecting = true;
+                    sysex_n = 0;
+                } else if (b == 0xF0) {
+                    sysex_n = 0;
+                    *malformed = true;
+                }
+                if (sysex_n >= sizeof sysex) {
+                    collecting = false;
+                    sysex_n = 0;
+                    *malformed = true;
+                    continue;
+                }
+                sysex[sysex_n++] = b;
+                if (b == 0xF7) {
+                    if (parse_identity_frame(sysex, sysex_n, identity, identity_len)) return true;
+                    collecting = false;
+                    sysex_n = 0;
+                    *malformed = true;
+                }
+            }
+        }
+    }
+    if (gone.load(std::memory_order_acquire)) snprintf(err, errlen, "USB device disconnected");
+    return false;
+}
+
+static bool receive_capability(const MidiEndpoints &midi, MidiCapabilityDiagnostic *diagnostic,
+                               char *err, size_t errlen) {
+    uint8_t sysex[MIDI_SYSEX_MAX];
+    size_t sysex_n = 0;
+    bool collecting = false;
+    bool malformed = false;
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(MIDI_CAPABILITY_REPLY_MS);
+    while (!gone.load(std::memory_order_acquire) && xTaskGetTickCount() < deadline) {
+        TickType_t left = deadline - xTaskGetTickCount();
+        uint32_t wait_ms = left * portTICK_PERIOD_MS;
+        if (!wait_ms) wait_ms = 1;
+        usb_transfer_status_t st = run_for(x_in, midi.in, midi.mps_in, wait_ms);
+        if (st == USB_TRANSFER_STATUS_TIMED_OUT) break;
+        if (st != USB_TRANSFER_STATUS_COMPLETED) {
+            diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
+            snprintf(err, errlen, "MIDI capability IN failed (%d)", (int)st);
+            return false;
+        }
+        const size_t received = x_in->actual_num_bytes;
+        if (received % 4) malformed = true;
+        for (size_t at = 0; at + 3 < received; at += 4) {
+            uint8_t cin = x_in->data_buffer[at] & 0x0F;
+            size_t count = cin == 0x04 || cin == 0x07 ? 3 : cin == 0x06 ? 2 : cin == 0x05 ? 1 : 0;
+            if (!count) continue;
+            bool ends = cin >= 0x05 && cin <= 0x07;
+            if ((ends && x_in->data_buffer[at + count] != 0xF7) ||
+                (!ends && (x_in->data_buffer[at + 1] == 0xF7 || x_in->data_buffer[at + 2] == 0xF7 ||
+                           x_in->data_buffer[at + 3] == 0xF7))) {
+                collecting = false;
+                sysex_n = 0;
+                malformed = true;
+                continue;
+            }
+            for (size_t i = 0; i < count; i++) {
+                uint8_t b = x_in->data_buffer[at + 1 + i];
+                if (!collecting) {
+                    if (b != 0xF0) continue;
+                    collecting = true;
+                    sysex_n = 0;
+                } else if (b == 0xF0) {
+                    sysex_n = 0;
+                    malformed = true;
+                }
+                if (sysex_n >= sizeof sysex) {
+                    collecting = false;
+                    sysex_n = 0;
+                    malformed = true;
+                    continue;
+                }
+                sysex[sysex_n++] = b;
+                if (b == 0xF7) {
+                    ota_capability::Capability parsed;
+                    const ota_capability::ParseResult result =
+                        ota_capability::parse_response(sysex, sysex_n, &parsed);
+                    if (result == ota_capability::PARSE_OK || result == ota_capability::PARSE_UNSUPPORTED) {
+                        diagnostic->capability = parsed;
+                        diagnostic->status = result == ota_capability::PARSE_OK
+                                                 ? MIDI_CAPABILITY_OK
+                                                 : MIDI_CAPABILITY_UNSUPPORTED;
+                        return true;
+                    }
+                    collecting = false;
+                    sysex_n = 0;
+                    malformed = true;
+                }
+            }
+        }
+    }
+    if (gone.load(std::memory_order_acquire)) {
+        diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
+        snprintf(err, errlen, "USB device disconnected during capability query");
+    } else {
+        diagnostic->status = malformed ? MIDI_CAPABILITY_MALFORMED : MIDI_CAPABILITY_TIMED_OUT;
+    }
+    return false;
+}
+
+bool midi_identity(uint32_t device_timeout_ms, char *identity, size_t identity_len,
+                   MidiCapabilityDiagnostic *diagnostic, uint16_t *vid, uint16_t *pid,
+                   Log log, char *err, size_t errlen) {
+    if (!identity || identity_len < 2 || !diagnostic || !vid || !pid || !log || !err || !errlen) return false;
+    identity[0] = 0;
+    err[0] = 0;
+    *diagnostic = MidiCapabilityDiagnostic{};
+    *vid = *pid = 0;
+    if (!start()) {
+        snprintf(err, errlen, "could not start the USB host");
+        return false;
+    }
+    TickType_t started = xTaskGetTickCount();
+    while (new_addr.load(std::memory_order_acquire) < 0) {
+        drain_idf_log(log);
+        if (xTaskGetTickCount() - started > pdMS_TO_TICKS(device_timeout_ms)) {
+            snprintf(err, errlen, "no USB device in %lu ms", (unsigned long)device_timeout_ms);
+            suspend();
+            return false;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    drain_idf_log(log);
+    trace = log;
+    gone.store(false, std::memory_order_release);
+    const int address = new_addr.load(std::memory_order_acquire);
+    if (address < 0 || usb_host_device_open(client, (uint8_t)address, &dev) != ESP_OK) {
+        snprintf(err, errlen, "could not open the USB device");
+        suspend();
+        return false;
+    }
+
+    bool claimed = false;
+    MidiEndpoints midi = {};
+    bool ok = false;
+    const usb_device_desc_t *dd = nullptr;
+    const usb_config_desc_t *cd = nullptr;
+    if (usb_host_get_device_descriptor(dev, &dd) != ESP_OK || !dd) {
+        snprintf(err, errlen, "could not read USB device descriptor");
+    } else {
+        *vid = dd->idVendor;
+        *pid = dd->idProduct;
+        if (usb_host_get_active_config_descriptor(dev, &cd) != ESP_OK || !cd) {
+            snprintf(err, errlen, "no config descriptor for %04X:%04X", *vid, *pid);
+        } else if (!find_midi(cd, &midi)) {
+            snprintf(err, errlen, "%04X:%04X has no MIDI Streaming Bulk OUT", *vid, *pid);
+        } else if (!midi.in) {
+            snprintf(err, errlen, "%04X:%04X has no MIDI Streaming Bulk IN", *vid, *pid);
+        } else if (!midi.mps_in || midi.mps_in > IN_SIZE || midi.mps_in % 4) {
+            snprintf(err, errlen, "invalid MIDI IN packet size %u", midi.mps_in);
+        } else if (usb_host_interface_claim(client, dev, midi.iface, 0) != ESP_OK) {
+            snprintf(err, errlen, "could not claim MIDI interface %u", midi.iface);
+        } else {
+            claimed = true;
+            uint8_t usb_midi[16];
+            size_t usb_n = read_only_query(0x11, usb_midi, sizeof usb_midi);
+            if (!usb_n) {
+                snprintf(err, errlen, "could not frame identity query");
+            } else {
+                bool malformed = false;
+                log("Querying MIDI identity on %04X:%04X...", *vid, *pid);
+                for (int attempt = 0;
+                     attempt < 2 && !ok && !gone.load(std::memory_order_acquire);
+                     attempt++) {
+                    memcpy(x_out->data_buffer, usb_midi, usb_n);
+                    usb_transfer_status_t st = run(x_out, midi.out, usb_n);
+                    if (st != USB_TRANSFER_STATUS_COMPLETED) {
+                        snprintf(err, errlen, "MIDI identity send failed (%d)", (int)st);
+                        break;
+                    }
+                    ok = receive_identity(midi, identity, identity_len, &malformed, err, errlen);
+                    if (!ok && err[0]) break;
+                }
+                if (!ok && !err[0]) {
+                    snprintf(err, errlen, malformed ? "invalid MIDI identity response" : "MIDI identity timed out");
+                }
+                if (ok && !gone.load(std::memory_order_acquire)) {
+                    uint8_t capability_query[16];
+                    size_t capability_n = read_only_query(0x31, capability_query, sizeof capability_query);
+                    if (!capability_n) {
+                        diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
+                    } else {
+                        memcpy(x_out->data_buffer, capability_query, capability_n);
+                        log("Querying read-only OTA capability command 0x31...");
+                        usb_transfer_status_t st = run(x_out, midi.out, capability_n);
+                        if (st != USB_TRANSFER_STATUS_COMPLETED) {
+                            diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
+                            snprintf(err, errlen, "MIDI capability send failed (%d)", (int)st);
+                        } else {
+                            receive_capability(midi, diagnostic, err, errlen);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (claimed) usb_host_interface_release(client, dev, midi.iface);
+    usb_host_device_close(client, dev);
+    dev = nullptr;
+    new_addr.store(-1, std::memory_order_release);
+    suspend();
+    return ok;
+}
+
+namespace {
+
+class LegacyOtaMidiLink final : public official_legacy_ota_transport::Link {
+public:
+    void configure(LegacyOtaCancel cancel, void *cancel_context, LegacyOtaLog log) {
+        cancel_ = cancel;
+        cancel_context_ = cancel_context;
+        log_ = log;
+    }
+
+    official_legacy_ota_transport::IoResult open(uint32_t timeout_ms) override {
+        if (claimed_) close();
+        else if (dev) return official_legacy_ota_transport::IO_FAILED;
+        if (!timeout_ms || !start()) return official_legacy_ota_transport::IO_FAILED;
+        const TickType_t started = xTaskGetTickCount();
+        gone.store(false, std::memory_order_release);
+        while (new_addr.load(std::memory_order_acquire) < 0) {
+            if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+            if (xTaskGetTickCount() - started >= pdMS_TO_TICKS(timeout_ms))
+                return official_legacy_ota_transport::IO_TIMED_OUT;
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+
+        const int address = new_addr.load(std::memory_order_acquire);
+        if (address < 0 || usb_host_device_open(client, (uint8_t)address, &dev) != ESP_OK) {
+            dev = nullptr;
+            return official_legacy_ota_transport::IO_FAILED;
+        }
+        const usb_device_desc_t *descriptor = nullptr;
+        const usb_config_desc_t *configuration = nullptr;
+        if (usb_host_get_device_descriptor(dev, &descriptor) != ESP_OK || !descriptor ||
+            usb_host_get_active_config_descriptor(dev, &configuration) != ESP_OK || !configuration ||
+            !find_midi(configuration, &midi_) || !midi_.in || !midi_.out ||
+            !midi_.mps_in || midi_.mps_in > official_legacy_ota_transport::READ_BUFFER_SIZE ||
+            midi_.mps_in % 4) {
+            close();
+            return official_legacy_ota_transport::IO_FAILED;
+        }
+        if (usb_host_interface_claim(client, dev, midi_.iface, 0) != ESP_OK) {
+            close();
+            return official_legacy_ota_transport::IO_FAILED;
+        }
+        claimed_ = true;
+        opened_generation_ = enumeration_generation.load(std::memory_order_acquire);
+        usb_device_info_t info = {};
+        if (usb_host_device_info(dev, &info) == ESP_OK) dev_addr = info.dev_addr;
+        clear_halt(midi_.out);
+        clear_halt(midi_.in);
+        if (log_) {
+            log_("USB-MIDI opened %04X:%04X generation %lu interface %u IN %02X OUT %02X MPS %u",
+                 descriptor->idVendor, descriptor->idProduct,
+                 static_cast<unsigned long>(opened_generation_), midi_.iface,
+                 midi_.in, midi_.out, midi_.mps_in);
+        }
+        return official_legacy_ota_transport::IO_OK;
+    }
+
+    void close() override {
+        const uint32_t closing_generation = opened_generation_;
+        if (claimed_ && dev) usb_host_interface_release(client, dev, midi_.iface);
+        claimed_ = false;
+        if (dev) usb_host_device_close(client, dev);
+        dev = nullptr;
+        midi_ = MidiEndpoints{};
+        if (closing_generation == enumeration_generation.load(std::memory_order_acquire))
+            new_addr.store(-1, std::memory_order_release);
+        opened_generation_ = 0;
+        if (log_ && closing_generation) {
+            log_("USB-MIDI closed generation %lu%s",
+                 static_cast<unsigned long>(closing_generation),
+                 gone.load(std::memory_order_acquire) ? " after disconnect" : "");
+        }
+    }
+
+    bool connected() const override {
+        return claimed_ && dev && !gone.load(std::memory_order_acquire) &&
+               opened_generation_ &&
+               opened_generation_ == enumeration_generation.load(std::memory_order_acquire);
+    }
+
+    official_legacy_ota_transport::IoResult write(const uint8_t *bytes, size_t length,
+                                                   uint32_t timeout_ms,
+                                                   size_t *moved) override {
+        if (moved) *moved = 0;
+        if (!bytes || !moved || !length || length > OUT_SIZE || length % 4 || !connected())
+            return gone.load(std::memory_order_acquire)
+                       ? official_legacy_ota_transport::IO_DISCONNECTED
+                       : official_legacy_ota_transport::IO_FAILED;
+        if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+        memcpy(x_out->data_buffer, bytes, length);
+        const usb_transfer_status_t status = run_pending(x_out, midi_.out, (int)length, timeout_ms);
+        if (gone.load(std::memory_order_acquire))
+            return official_legacy_ota_transport::IO_DISCONNECTED;
+        if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+        if (status == USB_TRANSFER_STATUS_TIMED_OUT)
+            return official_legacy_ota_transport::IO_TIMED_OUT;
+        if (!connected()) return official_legacy_ota_transport::IO_DISCONNECTED;
+        if (status != USB_TRANSFER_STATUS_COMPLETED)
+            return official_legacy_ota_transport::IO_FAILED;
+        *moved = x_out->actual_num_bytes;
+        return official_legacy_ota_transport::IO_OK;
+    }
+
+    official_legacy_ota_transport::IoResult read(uint8_t *bytes, size_t capacity,
+                                                  uint32_t timeout_ms,
+                                                  size_t *received) override {
+        if (received) *received = 0;
+        if (!bytes || !received || capacity < midi_.mps_in || !connected())
+            return gone.load(std::memory_order_acquire)
+                       ? official_legacy_ota_transport::IO_DISCONNECTED
+                       : official_legacy_ota_transport::IO_FAILED;
+        if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+        const size_t request = capacity - capacity % midi_.mps_in;
+        const usb_transfer_status_t status = run_pending(x_in, midi_.in, (int)request, timeout_ms);
+        if (gone.load(std::memory_order_acquire))
+            return official_legacy_ota_transport::IO_DISCONNECTED;
+        if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+        if (status == USB_TRANSFER_STATUS_TIMED_OUT)
+            return official_legacy_ota_transport::IO_TIMED_OUT;
+        if (!connected()) return official_legacy_ota_transport::IO_DISCONNECTED;
+        if (status != USB_TRANSFER_STATUS_COMPLETED)
+            return official_legacy_ota_transport::IO_FAILED;
+        if (x_in->actual_num_bytes > capacity) return official_legacy_ota_transport::IO_FAILED;
+        memcpy(bytes, x_in->data_buffer, x_in->actual_num_bytes);
+        *received = x_in->actual_num_bytes;
+        return official_legacy_ota_transport::IO_OK;
+    }
+
+    uint32_t now_ms() const override {
+        return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+    }
+
+    bool cancelled() const override {
+        return cancel_ && cancel_(cancel_context_);
+    }
+
+    official_legacy_ota_transport::IoResult delay_ms(uint32_t duration_ms) override {
+        const uint32_t end = now_ms() + duration_ms;
+        while ((int32_t)(now_ms() - end) < 0) {
+            if (cancelled()) return official_legacy_ota_transport::IO_CANCELLED;
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        return official_legacy_ota_transport::IO_OK;
+    }
+
+private:
+    usb_transfer_status_t run_pending(usb_transfer_t *transfer, uint8_t endpoint,
+                                      int length, uint32_t timeout_ms) {
+        transfer->device_handle = dev;
+        transfer->bEndpointAddress = endpoint;
+        transfer->num_bytes = length;
+        transfer->callback = xfer_cb;
+        transfer->context = nullptr;
+        xSemaphoreTake(done, 0);
+        if (usb_host_transfer_submit(transfer) != ESP_OK) return USB_TRANSFER_STATUS_ERROR;
+        const TickType_t started = xTaskGetTickCount();
+        for (;;) {
+            if (xSemaphoreTake(done, pdMS_TO_TICKS(20)) == pdTRUE) return transfer->status;
+            const bool timed_out = xTaskGetTickCount() - started >= pdMS_TO_TICKS(timeout_ms);
+            if (timed_out || cancelled() || !connected()) {
+                usb_host_endpoint_halt(dev, endpoint);
+                usb_host_endpoint_flush(dev, endpoint);
+                xSemaphoreTake(done, pdMS_TO_TICKS(1000));
+                usb_host_endpoint_clear(dev, endpoint);
+                return timed_out ? USB_TRANSFER_STATUS_TIMED_OUT : USB_TRANSFER_STATUS_CANCELED;
+            }
+        }
+    }
+
+    LegacyOtaCancel cancel_ = nullptr;
+    void *cancel_context_ = nullptr;
+    LegacyOtaLog log_ = nullptr;
+    MidiEndpoints midi_ = {};
+    bool claimed_ = false;
+    uint32_t opened_generation_ = 0;
+};
+
+LegacyOtaMidiLink legacy_ota_link;
+
+}  // namespace
+
+official_legacy_ota_transport::Link &legacy_ota_midi_link(
+    LegacyOtaCancel cancel, void *cancel_context, LegacyOtaLog log) {
+    legacy_ota_link.configure(cancel, cancel_context, log ? log : trace);
+    return legacy_ota_link;
 }
 
 }  // namespace host

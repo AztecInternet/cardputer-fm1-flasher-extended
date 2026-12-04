@@ -5,12 +5,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ota_capability.h"
+
 namespace host {
 
 enum Result { OK = 0, REFUSED = 1, FAILED = 2 };
 
+enum MidiCapabilityStatus : uint8_t {
+    MIDI_CAPABILITY_NOT_QUERIED = 0,
+    MIDI_CAPABILITY_OK,
+    MIDI_CAPABILITY_TIMED_OUT,
+    MIDI_CAPABILITY_MALFORMED,
+    MIDI_CAPABILITY_UNSUPPORTED,
+    MIDI_CAPABILITY_TRANSPORT_FAILED,
+};
+
+struct MidiCapabilityDiagnostic {
+    MidiCapabilityStatus status = MIDI_CAPABILITY_NOT_QUERIED;
+    ota_capability::Capability capability;
+};
+
 // Installs the USB host on the internal PHY (takes GPIO19/20 from the app).
 bool start();
+// Powers down the root port after a completed read-only or OTA session. The
+// shared host tasks and fixed transfer pool remain available for direct-flash
+// recovery; start() powers the port again on the next workflow.
+void suspend();
 typedef void (*Log)(const char *fmt, ...);
 
 // Waits for a device to enumerate; fills vid/pid. Claims its bulk interface.
@@ -22,6 +42,17 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
 // claims its bulk interface. If 4C4A:8057 is already connected, claims it directly.
 bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, char *err, size_t errlen);
 bool connected();
+
+// Opens a running USB-MIDI device and sends only the manufacturer's read-only
+// command 17 identity query followed, only after identity succeeds, by the
+// manufacturer's read-only command 0x31 capability query. Identity success is
+// returned even when capability is unsupported, malformed or times out. No
+// command 0x30/0x32, loader soft key, erase or write operation is sent. The
+// caller must start with the USB pins floated and restart the Cardputer before
+// using another USB-host workflow.
+bool midi_identity(uint32_t device_timeout_ms, char *identity, size_t identity_len,
+                   MidiCapabilityDiagnostic *diagnostic, uint16_t *vid, uint16_t *pid,
+                   Log log, char *err, size_t errlen);
 
 // One Bulk-Only Transport command. in: data from the device into buf.
 // moved: data bytes actually transferred. err: text for a non-OK result.

@@ -101,6 +101,11 @@ struct Report {
 // reserved for an invalid API call or failure to create the root report node.
 bool inspect(fw::Stream &source, Report *out, char *err, size_t errlen);
 
+// Conservative classification used for non-container top-level bytes. This is
+// the same size-based policy used by inspect() after structured-format probes
+// fail; it does not infer provenance, purpose or installation authority.
+Format classify_unstructured_size(uint32_t size);
+
 const char *format_name(Format format);
 const char *structure_name(StructureStatus status);
 const char *integrity_name(IntegrityStatus status);

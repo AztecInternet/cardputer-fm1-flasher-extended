@@ -74,25 +74,19 @@ static void add_warning(Report &report, uint16_t node, WarningCode code, const c
     set_text(warning.text, sizeof(warning.text), text);
 }
 
-static bool crc_error(const char *err) {
-    return err && (strstr(err, "CRC") || strstr(err, "crc"));
-}
-
 static void classify_raw(fw::Stream &source, Report &report, uint16_t node_index) {
     Node &node = report.nodes[node_index];
     node.size = source.size;
     node.structure = STRUCTURE_NOT_APPLICABLE;
     node.integrity = INTEGRITY_NOT_AVAILABLE;
-    if (source.size == fw::FLASH_SIZE) {
-        node.format = FORMAT_RAW_FLASH_IMAGE;
+    node.format = classify_unstructured_size(source.size);
+    if (node.format == FORMAT_RAW_FLASH_IMAGE) {
         add_warning(report, node_index, WARNING_UNVERIFIED_FULL_IMAGE,
                     "1 MiB raw image; provenance and backup status are not verified");
-    } else if (source.size > 0 && source.size % fw::SECTOR == 0) {
-        node.format = FORMAT_RAW_BINARY;
+    } else if (node.format == FORMAT_RAW_BINARY) {
         add_warning(report, node_index, WARNING_UNVERIFIED_ALIGNED_BINARY,
                     "sector-aligned raw data; no flash role or destination is inferred");
     } else {
-        node.format = FORMAT_UNKNOWN_BINARY;
         add_warning(report, node_index, WARNING_UNKNOWN_FORMAT,
                     "content does not match a supported structured artifact");
     }
@@ -113,10 +107,12 @@ static void inspect_node(fw::Stream &source, Report &report, uint16_t node_index
     fw::read_fwsc_identity(source, node.identity, sizeof(node.identity), &probed_woven_blocks,
                            identity_error, sizeof(identity_error));
     fw::PackageContents contents;
+    fw::ParserIssue parse_issue;
     char parse_error[128] = {};
-    if (!fw::inspect_components(source, &contents, parse_error, sizeof(parse_error))) {
+    if (!fw::inspect_components(source, &contents, parse_error, sizeof(parse_error), &parse_issue)) {
         node.structure = STRUCTURE_MALFORMED;
-        node.integrity = crc_error(parse_error) ? INTEGRITY_FAILED : INTEGRITY_NOT_AVAILABLE;
+        node.integrity = parse_issue.issue_class == fw::PARSER_ISSUE_INTEGRITY_FAILURE
+                             ? INTEGRITY_FAILED : INTEGRITY_NOT_AVAILABLE;
         set_text(node.error, sizeof(node.error), parse_error);
         return;
     }
@@ -180,6 +176,12 @@ bool inspect(fw::Stream &source, Report *out, char *err, size_t errlen) {
     inspect_node(source, *out, root);
     if (err && errlen) err[0] = 0;
     return true;
+}
+
+Format classify_unstructured_size(uint32_t size) {
+    if (size == fw::FLASH_SIZE) return FORMAT_RAW_FLASH_IMAGE;
+    if (size > 0 && size % fw::SECTOR == 0) return FORMAT_RAW_BINARY;
+    return FORMAT_UNKNOWN_BINARY;
 }
 
 const char *format_name(Format format) {

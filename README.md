@@ -83,6 +83,14 @@ The read-only FWSC component inspector and its host-test command are documented
 in [`docs/FWSC_INSPECTOR.md`](docs/FWSC_INSPECTOR.md). It enumerates package
 components without enabling multipart writes.
 
+The host-only `.fm1pkg` offline package builder, inspector and deterministic
+flash simulator are documented in
+[`docs/FM1PKG_FORMAT.md`](docs/FM1PKG_FORMAT.md). Format version 1 is explicitly
+not authorised for live flashing and is not integrated with Cardputer flashing
+paths. The same host tool can securely import an original firmware from an HTTPS
+URL, report exact/family-candidate/unknown recognition, and automatically create
+a package only when the downloaded bytes match an exact reviewed profile.
+
 ---
 
 ## Credits & Attribution

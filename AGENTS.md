@@ -1,45 +1,97 @@
 # Repository agent instructions
 
-Before planning or implementing any task, read:
+Before planning or implementing work, read:
 
 - [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md)
 - [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md)
-- the relevant subsystem documentation, especially
+- relevant subsystem documentation, especially
   [`docs/FWSC_INSPECTOR.md`](docs/FWSC_INSPECTOR.md),
   [`docs/ARTIFACT_MODEL.md`](docs/ARTIFACT_MODEL.md) and
-  [`docs/RECOGNITION_ENGINE.md`](docs/RECOGNITION_ENGINE.md) when applicable.
+  [`docs/RECOGNITION_ENGINE.md`](docs/RECOGNITION_ENGINE.md).
 
-Operational rules:
+The architecture decisions and roadmap are authoritative. Report conflicts
+instead of silently overriding them, and do not confuse plans, compilation or
+synthetic tests with completed capability or physical validation.
 
-- Check the requested work against the architecture decisions. Report conflicts
-  instead of silently overriding or weakening them.
+## Engineering autonomy and scope
+
+- Tasks normally define outcomes, acceptance criteria and constraints. Choose
+  suitable implementation methods within those boundaries.
+- Reuse existing architecture and components. Prefer direct, straightforward
+  solutions over unnecessary abstractions.
+- Make small, directly related improvements when they provide a concrete
+  benefit. Ask before expanding into unrelated work.
 - Work on one explicitly approved bounded task at a time. Do not start later
-  roadmap items automatically.
-- Preserve safety and authority boundaries: inspection describes structure,
-  recognition describes claims, recipes grant authority, preflight validates,
-  and backends execute only validated plans.
-- Do not confuse planned work, compile success or synthetic tests with completed
-  capability or physical hardware validation.
-- Preserve existing uncommitted and unrelated work. Do not change branches,
-  commit, push or rewrite unrelated files without explicit approval.
-- The user normally runs tests and Cardputer builds locally in Terminal because
-  the integrated command runner has repeatedly stalled. Do not run tests/builds
-  unless explicitly requested, and never claim unobserved results passed.
+  roadmap items or create additional milestones merely because more improvement
+  is possible.
+- Preserve existing uncommitted and unrelated work.
+
+## Code quality
+
+- Keep UI, application logic and hardware operations clearly separated.
+- Keep functions and files reasonably sized, focused and free of avoidable
+  duplication or complexity.
+- Follow the repository's existing language, formatting, naming, dependency and
+  resource-bounding conventions.
+- Introduce dependencies or major architectural patterns only with approval.
+- Do not refactor working code without a concrete benefit to the assigned task.
+
+## Safety and product scope
+
+- FM-1 Flasher Extended primarily manages M-VAVE FM-1 firmware on M5Stack
+  Cardputer ADV. Extensibility is not permission to add unrelated devices,
+  microcontroller families, protocols or speculative backends. JIANT is an
+  unsupported-firmware example, not a dedicated target.
+- Preserve the authority boundary: inspection describes structure, recognition
+  describes claims, recipes grant authority for host-directed writes, preflight
+  validates, and backends execute only validated plans. AD-011 separately governs
+  established request-driven FM-1 OTA, where the device requests bounded logical
+  bytes from a validated package and the host does not invent destinations.
+- Preserve firmware compatibility restrictions and all flashing, erasing,
+  backup, recovery, protected-region and preflight safeguards.
+- Unknown package/protocol classes and devices must fail closed. An unregistered
+  release within a validated AD-011 package/protocol class is not unknown merely
+  because it lacks a compiled profile. Catalog metadata is not by itself proof
+  of compatibility or installation authority.
+- Never weaken a safety check merely to simplify implementation.
+
+## Testing and validation
+
+- Add meaningful tests proportionate to risk and prefer behavioural checks over
+  implementation-detail tests.
+- UI presentation changes need focused regression coverage. Firmware-writing,
+  erasing, recovery and protection changes require stronger validation.
+- Avoid unnecessary testing infrastructure.
+- Under the current workflow, do not run builds, tests or Git commands. The user
+  runs one combined command in Terminal to execute the relevant tests, build the
+  firmware and copy the application-only binary to the Desktop.
+- Never claim unobserved results passed. Cardputer ADV compilation does not prove
+  hardware behaviour; physical acceptance testing remains required.
+
+## Delivery and ownership
+
+- Codex implements only the assigned task, then provides a concise completion
+  report.
+- Do not commit, push, switch branches or rewrite unrelated files without
+  explicit instruction.
+- The user owns product requirements and final approval of appearance, usability
+  and look and feel. Engineering implementation choices belong to Codex within
+  the agreed constraints.
+- Existing functionality and safety take precedence over cosmetic consistency.
 - Stop at the approved task boundary and await review.
 
-The two linked governance documents are authoritative; do not duplicate their
-full specifications here.
+## Cardputer ADV UI rule
+
+Prefer one-handed operation in explicitly defined navigation contexts:
+semicolon=Up, period=Down, comma=Left and slash=Right. Preserve normal
+punctuation in text-entry contexts, retain Fn-arrow compatibility, and do not
+globally remap punctuation.
 
 <!-- FM1-GOVERNANCE-2026-11 -->
 
-## Product scope and hardware UI rules
+## AI context navigation (mandatory for Codex)
 
-FM-1 Flasher Extended is primarily a firmware manager for the M-VAVE FM-1, running on the M5Stack Cardputer ADV.
+Before implementing a task, read `AGENTS.md`, `docs/ARCHITECTURE_DECISIONS.md`, and `AI_CONTEXT/README.md`. Read the **single most relevant** focused map in `AI_CONTEXT/maps/` first. Open only the real source, header, and test files needed to verify and implement the task. Use `AI_CONTEXT/project-map.md` or `AI_CONTEXT/cpp-symbols.md` only if the focused map is insufficient. Do not bulk-read all maps, dump entire directories, or scan the full repository without a specific demonstrated need.
 
-Extensibility does not imply unlimited device support. Do not add unrelated devices, microcontroller families, flashing protocols or speculative backends without explicit approval. JIANT is an example of unsupported firmware, not a dedicated architectural target.
+Maps are generated navigation aids, not authoritative evidence. Verify declarations and behaviour in the real code. If maps are stale, ask for `scripts/update-ai-context.sh` to be run outside Codex; do not run scripts, tests, builds, firmware operations, or Git commands unless explicitly authorised under existing project governance. Preserve the existing no-build/no-test/no-Git rules and installation authority restrictions.
 
-Preserve evidence-based firmware recognition, trusted recipes, preflight checks, backup/restore safeguards and fail-closed handling of unknown firmware.
-
-For Cardputer ADV navigation, prefer one-handed operation. Within explicitly defined navigation contexts, the physical punctuation keys may act as directions: semicolon=Up, period=Down, comma=Left, slash=Right. Preserve normal punctuation in text-entry contexts and retain Fn-arrow compatibility. Do not globally remap punctuation.
-
-Do not declare hardware-related milestones complete solely from host tests or successful builds. Physical device validation is required.

@@ -10,10 +10,14 @@ static constexpr uint32_t SECTOR = 0x1000;
 static constexpr uint32_t BOOT_AREA = 0x4000;
 static constexpr uint32_t FLASH_SIZE = 0x100000;
 static constexpr uint16_t MAX_COMPONENTS = 32;
+static constexpr uint8_t MAX_STRUCTURAL_OBSERVATIONS = 8;
 
 struct Stream {
     uint32_t size = 0;
     virtual bool read_at(uint32_t offset, uint8_t *buf, size_t len) = 0;
+    // Streams that can be closed/reopened should return a monotonic revision so
+    // prepared metadata cannot be reused for a different underlying source.
+    virtual uint32_t source_revision() const { return 0; }
     virtual ~Stream() = default;
 };
 
@@ -54,13 +58,73 @@ struct ComponentInfo {
     uint32_t destination = 0;
 };
 
+enum ParserIssueClass : uint8_t {
+    PARSER_ISSUE_NONE = 0,
+    PARSER_ISSUE_MALFORMED_STRUCTURE,
+    PARSER_ISSUE_INTEGRITY_FAILURE,
+    PARSER_ISSUE_IO_FAILURE,
+};
+
+enum ParserIssueCode : uint8_t {
+    PARSER_ERROR_NONE = 0,
+    PARSER_ERROR_FILE_TOO_SMALL,
+    PARSER_ERROR_WOVEN_HEADER,
+    PARSER_ERROR_LOGICAL_SIZE,
+    PARSER_ERROR_HEADER_READ,
+    PARSER_ERROR_HEADER_CRC,
+    PARSER_ERROR_DECLARED_SIZE,
+    PARSER_ERROR_COMPONENT_COUNT,
+    PARSER_ERROR_COMPONENT_TABLE_TRUNCATED,
+    PARSER_ERROR_COMPONENT_TABLE_READ,
+    PARSER_ERROR_COMPONENT_TABLE_CRC,
+    PARSER_ERROR_COMPONENT_RANGE,
+    PARSER_ERROR_COMPONENT_READ,
+    PARSER_ERROR_COMPONENT_CRC,
+};
+
+struct ParserIssue {
+    ParserIssueClass issue_class = PARSER_ISSUE_NONE;
+    ParserIssueCode code = PARSER_ERROR_NONE;
+    bool has_component_ordinal = false;
+    uint16_t component_ordinal = 0;
+};
+
+enum StructuralObservationCode : uint8_t {
+    OBSERVATION_NONE = 0,
+    OBSERVATION_COMPONENT_INTERSECTS_METADATA,
+    OBSERVATION_COMPONENT_RANGES_OVERLAP,
+    OBSERVATION_DUPLICATE_COMPONENT_INDEX,
+    OBSERVATION_ZERO_LENGTH_COMPONENT,
+    OBSERVATION_UNREFERENCED_GAP,
+    OBSERVATION_TRAILING_UNREFERENCED_BYTES,
+    OBSERVATION_UNINTERPRETED_HEADER_BYTES_NONZERO,
+};
+
+enum StructuralObservationSeverity : uint8_t {
+    OBSERVATION_INFORMATIONAL = 0,
+};
+
+struct StructuralObservation {
+    StructuralObservationCode code = OBSERVATION_NONE;
+    StructuralObservationSeverity severity = OBSERVATION_INFORMATIONAL;
+    bool has_component_ordinal = false;
+    bool has_related_component_ordinal = false;
+    uint16_t component_ordinal = 0;
+    uint16_t related_component_ordinal = 0;
+    uint32_t logical_offset = 0;
+    uint32_t length = 0;
+};
+
 struct PackageContents {
     char identity[64] = {};
     char model[48] = {};
     uint32_t logical_size = 0;       // actual de-woven UFW stream size
-    uint32_t declared_size = 0;      // UFW header field; reported, not treated as a flash address
+    uint32_t declared_size = 0;      // validated UFW header field; never treated as a flash address
     uint32_t ufw_woven_blocks = 0;
     uint16_t component_count = 0;
+    uint8_t observation_count = 0;
+    bool observations_truncated = false;
+    StructuralObservation observations[MAX_STRUCTURAL_OBSERVATIONS] = {};
     ComponentInfo components[MAX_COMPONENTS] = {};
 };
 
@@ -75,7 +139,11 @@ bool inspect(Stream &stream, const char *filename, PackageInfo *out, char *err, 
 // This is read-only and does not require an FM-1. It does not infer destination
 // flash addresses from component names. Unlike inspect(), flash.bin is not
 // required, so package-analysis tools can describe otherwise valid containers.
-bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen);
+bool inspect_components(Stream &stream, PackageContents *out, char *err, size_t errlen,
+                        ParserIssue *issue = nullptr);
+
+const char *parser_issue_name(ParserIssueCode code);
+const char *structural_observation_name(StructuralObservationCode code);
 
 // Content-only probe for the woven FWSC prefix. This deliberately does not
 // validate the package: malformed and CRC-damaged FWSC files still need to be

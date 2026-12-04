@@ -1,9 +1,51 @@
 .pio/
 .vscode/
+.idea/
 dist/
+
+# OS and editor metadata
+.DS_Store
+**/.DS_Store
+*.swp
+*.swo
+*~
+
+# Local caches and temporary files
+__pycache__/
+*.py[cod]
+.cache/
+*.tmp
+*.temp
+
+# Local credentials and signing material
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.private-key
 
 # Local verification logs
 task-004b-verification.log
+*.log
 
 # Documentation backups
 docs/backups/
+
+# Locally imported or downloaded third-party firmware. These files are test
+# inputs, not redistributable repository assets. Required synthetic regression
+# fixtures under tests/ are intentionally not ignored.
+.fm1pkg-imports/
+.fm1pkg-test-download-failure/
+
+# Local device captures and backups
+backup-*.bin
+*.flash-dump.bin
+*.device-dump.bin
+
+# Generated Cardputer firmware images. Licensed rescue boot areas under rescue/
+# are legitimate project assets and are intentionally not covered by these rules.
+/firmware.bin
+/firmware.factory.bin
+/scripts/fm1-menubar

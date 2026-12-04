@@ -1,0 +1,224 @@
+#include "help_ui.h"
+
+#include <string.h>
+
+#include "ui_keys.h"
+
+namespace help_ui {
+
+namespace {
+
+static const HelpTopic TOPICS[TOPIC_COUNT] = {
+    {
+        "Wi-Fi Hub",
+        "Browse available firmware, read descriptions and download files to an SD card. Selecting a catalog item does "
+        "not prove device compatibility, and catalog metadata does not authorise flashing.",
+    },
+    {
+        "SD Flash",
+        "Select a firmware file stored on the SD card and enter the existing validation and flashing workflow. The "
+        "workflow checks the file and connected device before writing. Unknown firmware or devices are not promised "
+        "support.",
+    },
+    {
+        "Rescue",
+        "Recover a supported FM-1 with the existing guided recovery procedure. Recovery may erase current firmware, "
+        "settings and presets. Review backups and every warning before proceeding; Rescue is not risk-free.",
+    },
+    {
+        "Advanced",
+        "Open technical connection options, firmware utilities, diagnostic tests and the read-only Firmware Inspector. "
+        "Some operations can modify connected hardware. Inspector demonstration screens are not production inspection.",
+    },
+};
+
+static constexpr char FOOTER[] = ";UP .DOWN   I/ESC CLOSE";
+
+static bool append_line(WrappedText *output, const char *text, size_t length) {
+    if (output->count >= MAX_LINES) return false;
+    if (length >= MAX_LINE_CHARS) length = MAX_LINE_CHARS - 1;
+    memcpy(output->lines[output->count], text, length);
+    output->lines[output->count][length] = 0;
+    output->count++;
+    return true;
+}
+
+static bool append_word(const ui_type::Font &font, const char *word, size_t length, int maximum_width,
+                        WrappedText *output, char *line, size_t *line_length) {
+    size_t offset = 0;
+    while (offset < length) {
+        char trial[MAX_LINE_CHARS];
+        const bool add_space = *line_length > 0;
+        size_t trial_length = *line_length;
+        memcpy(trial, line, trial_length);
+        if (add_space && trial_length + 1 < sizeof trial) trial[trial_length++] = ' ';
+
+        size_t consumed = 0;
+        while (offset + consumed < length && trial_length + 1 < sizeof trial) {
+            trial[trial_length] = word[offset + consumed];
+            trial[trial_length + 1] = 0;
+            if (ui_type::text_width(font, trial) > maximum_width) break;
+            trial_length++;
+            consumed++;
+        }
+
+        if (consumed == length - offset) {
+            memcpy(line, trial, trial_length + 1);
+            *line_length = trial_length;
+            return true;
+        }
+
+        if (*line_length > 0) {
+            if (!append_line(output, line, *line_length)) return false;
+            *line_length = 0;
+            line[0] = 0;
+            continue;
+        }
+
+        // A single overlong word is split only after measured fitting. If even
+        // one glyph cannot fit, report bounded failure rather than overflow.
+        if (consumed == 0) return false;
+        if (!append_line(output, word + offset, consumed)) return false;
+        offset += consumed;
+    }
+    return true;
+}
+
+}  // namespace
+
+const HelpTopic &topic_for_home(uint8_t home_item) { return TOPICS[home_item < TOPIC_COUNT ? home_item : 0]; }
+
+Input map_key(int key) {
+    if (key == ui_key::UP || key == ';') return INPUT_UP;
+    if (key == ui_key::DOWN || key == '.') return INPUT_DOWN;
+    if (key == 'i' || key == 27) return INPUT_CLOSE;
+    return INPUT_NONE;
+}
+
+Effect transition(State *state, Input input, uint8_t line_count) {
+    if (!state) return EFFECT_NONE;
+    const uint8_t maximum_scroll = line_count > VISIBLE_LINES ? line_count - VISIBLE_LINES : 0;
+    if (state->scroll > maximum_scroll) state->scroll = maximum_scroll;
+    if (input == INPUT_CLOSE) return EFFECT_CLOSE;
+    if (input == INPUT_UP && state->scroll > 0) {
+        state->scroll--;
+        return EFFECT_REDRAW;
+    }
+    if (input == INPUT_DOWN && state->scroll < maximum_scroll) {
+        state->scroll++;
+        return EFFECT_REDRAW;
+    }
+    return EFFECT_NONE;
+}
+
+bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {
+    if (!output) return false;
+    output->count = 0;
+    memset(output->lines, 0, sizeof output->lines);
+    if (!text || maximum_width <= 0) return true;
+
+    char line[MAX_LINE_CHARS] = {};
+    size_t line_length = 0;
+    const char *cursor = text;
+    bool complete = true;
+    while (*cursor) {
+        while (*cursor == ' ') cursor++;
+        if (*cursor == '\n') {
+            if (line_length > 0) {
+                if (!append_line(output, line, line_length)) return false;
+                line_length = 0;
+                line[0] = 0;
+            } else if (!append_line(output, "", 0)) {
+                return false;
+            }
+            cursor++;
+            continue;
+        }
+        if (!*cursor) break;
+
+        const char *word = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\n') cursor++;
+        const size_t word_length = static_cast<size_t>(cursor - word);
+        if (!append_word(font, word, word_length, maximum_width, output, line, &line_length)) {
+            complete = false;
+            break;
+        }
+    }
+    if (line_length > 0 && !append_line(output, line, line_length)) complete = false;
+    return complete;
+}
+
+bool has_above(const State &state) { return state.scroll > 0; }
+
+bool has_below(const State &state, uint8_t line_count) {
+    return static_cast<uint16_t>(state.scroll) + VISIBLE_LINES < line_count;
+}
+
+const char *footer_text() { return FOOTER; }
+
+}  // namespace help_ui
+
+#ifdef ARDUINO
+
+#include "inspector_fonts.h"
+#include "ui.h"
+#include "ui_presentation.h"
+
+namespace help_ui {
+
+namespace {
+
+static constexpr int BODY_X = 8;
+static constexpr int BODY_Y = 26;
+static constexpr int INDICATOR_X = 232;
+static constexpr ui_type::Rect BODY_CLIP = {BODY_X, BODY_Y, BODY_WIDTH, 89};
+
+static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_BG);
+    ui_present::header(topic.title, "HELP", ui_present::COLOR_ACCENT);
+    for (uint8_t row = 0; row < VISIBLE_LINES; row++) {
+        const uint8_t line = state.scroll + row;
+        if (line >= wrapped.count) break;
+        ui_present::text(inspector_fonts::Barlow15, BODY_X, BODY_Y + row * inspector_fonts::Barlow15.line_height,
+                         wrapped.lines[line], ui_present::COLOR_PRIMARY, ui_present::COLOR_BG, 0, &BODY_CLIP);
+    }
+    if (has_above(state)) {
+        lcd.fillTriangle(INDICATOR_X, BODY_Y + 2, INDICATOR_X - 4, BODY_Y + 7, INDICATOR_X + 4, BODY_Y + 7,
+                         ui_present::COLOR_ACCENT);
+    }
+    if (has_below(state, wrapped.count)) {
+        lcd.fillTriangle(INDICATOR_X, 111, INDICATOR_X - 4, 106, INDICATOR_X + 4, 106, ui_present::COLOR_ACCENT);
+    }
+    ui_present::footer(footer_text());
+    lcd.endWrite();
+}
+
+}  // namespace
+
+void run(const HelpTopic &topic) {
+    WrappedText wrapped;
+    wrap_text(inspector_fonts::Barlow15, topic.body, BODY_WIDTH, &wrapped);
+    State state;
+    draw(topic, wrapped, state);
+    ui::wait_released();
+    for (;;) {
+        const int key = ui::read_key();
+        if (!key) {
+            delay(15);
+            continue;
+        }
+        const Effect effect = transition(&state, map_key(key), wrapped.count);
+        if (effect == EFFECT_CLOSE) {
+            ui::wait_released();
+            return;
+        }
+        if (effect == EFFECT_REDRAW) draw(topic, wrapped, state);
+    }
+}
+
+void run(uint8_t home_item) { run(topic_for_home(home_item)); }
+
+}  // namespace help_ui
+
+#endif
