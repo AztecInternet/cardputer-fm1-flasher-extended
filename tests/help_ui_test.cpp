@@ -51,7 +51,8 @@ bool topics_are_correct_and_bounded() {
     CHECK(strstr(help_ui::topic_for_home(1).body, "may erase") != nullptr);
     CHECK(strstr(help_ui::topic_for_home(1).body, "not risk-free") != nullptr);
     CHECK(strstr(help_ui::topic_for_home(2).body, "read-only Firmware Inspector") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "not production inspection") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "without connecting to a device") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "does not grant installation authority") != nullptr);
     CHECK(strstr(help_ui::topic_for_home(3).body, "does not change firmware") != nullptr);
     CHECK(strcmp(help_ui::topic_for_home(99).title, "Install Firmware") == 0);
     return true;

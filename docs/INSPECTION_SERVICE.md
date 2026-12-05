@@ -134,11 +134,11 @@ callback polls Esc.
 
 ## Inspector integration boundary
 
-The accepted Phase 4.3 browser, categories, rescan behavior, selection
-preservation and separate Demo Inspection remain. Phase 4.6 opens metadata first,
-runs this service only after Enter, and builds the Phase 4.5 presenter from the
-completed stable result and copied selected-file source strings. Failure and
-cancellation remain distinct lifecycle states.
+The accepted Phase 4.3 browser, categories, rescan behavior and selection
+preservation remain. Inspector now enters that live browser directly. Phase 4.6
+opens metadata first, runs this service only after Enter, and builds the Phase 4.5
+presenter from the completed stable result and copied selected-file source
+strings. Failure and cancellation remain distinct lifecycle states.
 
 ## Generic structural hardening
 

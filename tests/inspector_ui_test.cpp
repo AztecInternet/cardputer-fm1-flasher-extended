@@ -34,8 +34,8 @@ struct has_flash : std::false_type {};
 template <typename T>
 struct has_flash<T, std::void_t<decltype(&T::flash)>> : std::true_type {};
 
-static_assert(!has_execute<inspector_ui::State>::value, "Inspector state cannot execute actions");
-static_assert(!has_flash<inspector_ui::State>::value, "Inspector state cannot flash firmware");
+static_assert(!has_execute<inspector_ui::LiveState>::value, "Inspector state cannot execute actions");
+static_assert(!has_flash<inspector_ui::LiveState>::value, "Inspector state cannot flash firmware");
 static_assert(inspector_ui::executable_action_count() == 0, "Inspector exposes no executable actions");
 
 struct CatalogFilesystem {
@@ -75,22 +75,6 @@ sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::Li
     sdreadonly::FirmwareCatalog catalog;
     catalog.scan(filesystem);
     return catalog;
-}
-
-bool initial_section() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    CHECK(state.view == inspector_ui::VIEW_ENTRY);
-    CHECK(state.section == inspector_ui::SECTION_FILE);
-    CHECK(state.entry_selection == 0);
-    return true;
-}
-
-bool browse_entry_dispatch() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_ENTER) == inspector_ui::EFFECT_BROWSE_SD);
-    CHECK(state.view == inspector_ui::VIEW_ENTRY);
-    CHECK(state.entry_selection == 0);
-    return true;
 }
 
 bool browser_categories_and_mixed_extensions() {
@@ -996,42 +980,6 @@ bool live_component_long_and_duplicate_names_fit() {
     return true;
 }
 
-bool left_right_navigation() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    state.view = inspector_ui::VIEW_DEMO;
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_RIGHT) == inspector_ui::EFFECT_REDRAW);
-    CHECK(state.section == inspector_ui::SECTION_IDENTITY);
-    inspector_ui::transition(&state, inspector_ui::INPUT_LEFT);
-    CHECK(state.section == inspector_ui::SECTION_FILE);
-    inspector_ui::transition(&state, inspector_ui::INPUT_LEFT);
-    CHECK(state.section == inspector_ui::SECTION_SAFETY);
-    return true;
-}
-
-bool up_down_navigation_and_bounds() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_UP) == inspector_ui::EFFECT_NONE);
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    CHECK(state.entry_selection == 2);
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_DOWN) == inspector_ui::EFFECT_NONE);
-
-    state.view = inspector_ui::VIEW_DEMO;
-    state.section = inspector_ui::SECTION_PARTS;
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    CHECK(state.section_selection[inspector_ui::SECTION_PARTS] == 1);
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_DOWN) == inspector_ui::EFFECT_NONE);
-
-    state.section = static_cast<inspector_ui::Section>(99);
-    state.entry_selection = 99;
-    state.section_selection[inspector_ui::SECTION_FILE] = 99;
-    inspector_ui::transition(&state, inspector_ui::INPUT_NONE);
-    CHECK(state.section == inspector_ui::SECTION_FILE);
-    CHECK(state.entry_selection == inspector_ui::ENTRY_ITEM_COUNT - 1);
-    CHECK(state.section_selection[inspector_ui::SECTION_FILE] == 3);
-    return true;
-}
-
 bool physical_arrow_mapping() {
     CHECK(ui_key::normalize_cardputer_arrow(true, ';') == ui_key::UP);
     CHECK(ui_key::normalize_cardputer_arrow(true, ',') == ui_key::LEFT);
@@ -1052,26 +1000,6 @@ bool physical_arrow_mapping() {
     CHECK(inspector_ui::map_key('j') == inspector_ui::INPUT_DOWN);
     CHECK(inspector_ui::map_key('k') == inspector_ui::INPUT_UP);
     CHECK(inspector_ui::map_key('x') == inspector_ui::INPUT_NONE);
-    return true;
-}
-
-bool direct_punctuation_navigation_bounds() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key(';')) == inspector_ui::EFFECT_NONE);
-    CHECK(state.entry_selection == 0);
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key('.')) == inspector_ui::EFFECT_REDRAW);
-    CHECK(state.entry_selection == 1);
-
-    state.view = inspector_ui::VIEW_DEMO;
-    state.section = inspector_ui::SECTION_FILE;
-    state.section_selection[inspector_ui::SECTION_FILE] = 0;
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key(',')) == inspector_ui::EFFECT_REDRAW);
-    CHECK(state.section == inspector_ui::SECTION_SAFETY);
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key('/')) == inspector_ui::EFFECT_REDRAW);
-    CHECK(state.section == inspector_ui::SECTION_FILE);
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key(';')) == inspector_ui::EFFECT_NONE);
-    CHECK(inspector_ui::transition(&state, inspector_ui::map_key('.')) == inspector_ui::EFFECT_REDRAW);
-    CHECK(state.section_selection[inspector_ui::SECTION_FILE] == 1);
     return true;
 }
 
@@ -1242,10 +1170,6 @@ bool measured_ellipsis() {
 
 bool inspector_text_fits_screen() {
     CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Firmware Inspector", 0) <= 150);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN ENTER ESC", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN ,LEFT /RIGHT ENTER ESC", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN SCROLL ESC", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "UNVERIFIED COMPONENTS", 1) <= 220);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, "ENTER INSPECT   ESC BROWSER", 0) <= 228);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, "ESC CANCEL INSPECTION", 0) <= 228);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";/. ROW  ,/ SECTION  ENTER ESC", 0) <= 228);
@@ -1254,79 +1178,6 @@ bool inspector_text_fits_screen() {
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN ENTER   ESC LIST", 0) <= 228);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN SCROLL   ESC BACK", 0) <= 228);
     CHECK(27 + inspector_ui::BROWSER_VISIBLE_ROWS * 20 <= 116);
-    return true;
-}
-
-bool enter_detail_and_esc_return() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    state.entry_selection = 1;
-    inspector_ui::transition(&state, inspector_ui::INPUT_ENTER);
-    CHECK(state.view == inspector_ui::VIEW_DEMO);
-    inspector_ui::transition(&state, inspector_ui::INPUT_ENTER);
-    CHECK(state.view == inspector_ui::VIEW_DETAIL);
-    CHECK(state.detail == inspector_ui::DETAIL_FILE);
-    inspector_ui::transition(&state, inspector_ui::INPUT_ESCAPE);
-    CHECK(state.view == inspector_ui::VIEW_DEMO);
-    inspector_ui::transition(&state, inspector_ui::INPUT_ESCAPE);
-    CHECK(state.view == inspector_ui::VIEW_ENTRY);
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_ESCAPE) == inspector_ui::EFFECT_EXIT);
-    return true;
-}
-
-bool section_selection_is_preserved() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    state.view = inspector_ui::VIEW_DEMO;
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    inspector_ui::transition(&state, inspector_ui::INPUT_RIGHT);
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    inspector_ui::transition(&state, inspector_ui::INPUT_RIGHT);
-    inspector_ui::transition(&state, inspector_ui::INPUT_LEFT);
-    CHECK(state.section_selection[inspector_ui::SECTION_FILE] == 1);
-    CHECK(state.section_selection[inspector_ui::SECTION_IDENTITY] == 1);
-    return true;
-}
-
-bool component_detail_selection() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    state.view = inspector_ui::VIEW_DEMO;
-    state.section = inspector_ui::SECTION_PARTS;
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    inspector_ui::transition(&state, inspector_ui::INPUT_ENTER);
-    CHECK(state.detail == inspector_ui::DETAIL_PART);
-    CHECK(state.detail_part == 1);
-    return true;
-}
-
-bool detail_scroll_bounds() {
-    inspector_ui::State state = inspector_ui::initial_state();
-    state.view = inspector_ui::VIEW_DETAIL;
-    state.detail = inspector_ui::DETAIL_SAFETY;
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_UP) == inspector_ui::EFFECT_NONE);
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    inspector_ui::transition(&state, inspector_ui::INPUT_DOWN);
-    CHECK(state.detail_scroll == 2);
-    CHECK(inspector_ui::transition(&state, inspector_ui::INPUT_DOWN) == inspector_ui::EFFECT_NONE);
-    return true;
-}
-
-bool long_label_handling() {
-    char output[12];
-    CHECK(inspector_ui::truncate_label("TEST_PACKAGE_WITH_A_LONG_NAME.fwsc", output, sizeof output, 11));
-    CHECK(strlen(output) == 11);
-    CHECK(strcmp(output + 8, "...") == 0);
-    char short_output[16];
-    CHECK(!inspector_ui::truncate_label("Part 1", short_output, sizeof short_output, 15));
-    CHECK(strcmp(short_output, "Part 1") == 0);
-    return true;
-}
-
-bool demo_only_status() {
-    const inspector_ui::DemoFixture &demo = inspector_ui::demo_fixture();
-    CHECK(demo.demo_only);
-    CHECK(strcmp(demo.file_name, "TEST_PACKAGE.fwsc") == 0);
-    CHECK(strcmp(demo.device, "TEST_DEVICE_A") == 0);
-    CHECK(strcmp(demo.safety_status, "NOT EVALUATED") == 0);
-    CHECK(strstr(demo.safety_summary, "No real preflight") != nullptr);
     return true;
 }
 
@@ -1348,8 +1199,6 @@ void run_test(const char *name, bool (*test)()) {
 }  // namespace
 
 int main() {
-    run_test("initial section", initial_section);
-    run_test("Browse SD entry dispatch", browse_entry_dispatch);
     run_test("browser categories and mixed extensions", browser_categories_and_mixed_extensions);
     run_test("browser selection scrolling and bounds", browser_selection_scrolling_and_bounds);
     run_test("browser empty and issue reports", browser_empty_and_issue_reports);
@@ -1368,22 +1217,13 @@ int main() {
     run_test("live component replacement lifecycle matrix", live_component_replacement_lifecycle_matrix);
     run_test("live malformed state recovers safely", live_malformed_state_recovers_safely);
     run_test("live component long and duplicate names fit", live_component_long_and_duplicate_names_fit);
-    run_test("left right navigation", left_right_navigation);
-    run_test("up down navigation and bounds", up_down_navigation_and_bounds);
     run_test("physical arrow mapping", physical_arrow_mapping);
-    run_test("direct punctuation navigation bounds", direct_punctuation_navigation_bounds);
     run_test("font lookup and measurement", font_lookup_and_measurement);
     run_test("font bitmap orientation", font_bitmap_orientation);
     run_test("rgb565 alpha blending", rgb565_alpha_blending);
     run_test("renderer clipping", renderer_clipping);
     run_test("measured ellipsis", measured_ellipsis);
     run_test("inspector text fits screen", inspector_text_fits_screen);
-    run_test("enter detail and esc return", enter_detail_and_esc_return);
-    run_test("section selection preserved", section_selection_is_preserved);
-    run_test("component detail selection", component_detail_selection);
-    run_test("detail scroll bounds", detail_scroll_bounds);
-    run_test("long label handling", long_label_handling);
-    run_test("demo only status", demo_only_status);
     run_test("no executable actions", no_executable_actions);
     printf("sizeof(LiveState)=%zu\n", sizeof(inspector_ui::LiveState));
     printf("%d passed, %d failed\n", passed, failed);

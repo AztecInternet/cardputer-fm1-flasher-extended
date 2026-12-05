@@ -1103,38 +1103,6 @@ static void browse_category(CatId cat) {
     }
 }
 
-void debug_test() {
-    ulog("=== HUB DEBUG TEST ===");
-    ulog("Free heap: %lu, MaxAlloc: %lu", (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMaxAllocHeap());
-    char ssid[64] = "", pass[64] = "";
-    if (!load_wifi_creds(ssid, sizeof(ssid), pass, sizeof(pass))) {
-        ulog("No saved Wi-Fi creds in NVS/SD.");
-        return;
-    }
-    ulog("Loaded SSID: %s", ssid);
-    if (!ensure_wifi()) {
-        ulog("ensure_wifi() failed");
-        return;
-    }
-    ulog("After WiFi heap: %lu, MaxAlloc: %lu", (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMaxAllocHeap());
-    if (!fetch_catalog()) {
-        ulog("fetch_catalog() failed");
-    } else {
-        rebuild_view(CAT_ALL);
-        ulog("fetch_catalog() OK: total=%d", total_entries);
-    }
-    HubEntry test_e{};
-    snprintf(test_e.name, sizeof(test_e.name), "Hortator");
-    snprintf(test_e.version, sizeof(test_e.version), "1.0.1");
-    snprintf(test_e.author, sizeof(test_e.author), "DEADACTIVE");
-    snprintf(test_e.pkg, sizeof(test_e.pkg), "fw/hortator-1.0.1.fwsc");
-    test_e.size = 609649;
-    char dst[128];
-    bool ok = download_firmware(test_e, dst, sizeof(dst));
-    ulog("download_firmware() => %s", ok ? "OK" : "FAIL");
-    wifi_off();
-}
-
 void run() {
     rebuild_view(CAT_ALL);
 

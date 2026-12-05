@@ -22,7 +22,8 @@ static const HelpTopic TOPICS[TOPIC_COUNT] = {
     {
         "Advanced",
         "Open technical connection options, firmware utilities, diagnostic tests and the read-only Firmware Inspector. "
-        "Some operations can modify connected hardware. Inspector demonstration screens are not production inspection.",
+        "Some operations can modify connected hardware. Inspector reads SD content without connecting to a device and "
+        "does not grant installation authority.",
     },
     {
         "Settings",

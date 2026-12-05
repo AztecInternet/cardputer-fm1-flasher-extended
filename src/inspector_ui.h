@@ -1,8 +1,8 @@
 // Read-only Firmware Inspector shell for Cardputer ADV.
 //
 // The production adapter browses SD metadata and dispatches selected files to
-// the bounded read-only inspection service. The existing fixed DEMO remains
-// separate. Neither path runs preflight or exposes executable actions.
+// the bounded read-only inspection service. It does not run preflight or expose
+// executable actions.
 #pragma once
 
 #include <stddef.h>
@@ -14,25 +14,8 @@
 
 namespace inspector_ui {
 
-static constexpr uint8_t SECTION_COUNT = 4;
-static constexpr uint8_t ENTRY_ITEM_COUNT = 3;
-static constexpr uint8_t MAX_PARTS = 2;
 static constexpr uint8_t DETAIL_VISIBLE_LINES = 4;
 static constexpr uint8_t BROWSER_VISIBLE_ROWS = 4;
-
-enum View : uint8_t {
-    VIEW_ENTRY = 0,
-    VIEW_DEMO,
-    VIEW_DETAIL,
-    VIEW_ABOUT,
-};
-
-enum Section : uint8_t {
-    SECTION_FILE = 0,
-    SECTION_IDENTITY,
-    SECTION_PARTS,
-    SECTION_SAFETY,
-};
 
 enum Input : uint8_t {
     INPUT_NONE = 0,
@@ -43,13 +26,6 @@ enum Input : uint8_t {
     INPUT_ENTER,
     INPUT_ESCAPE,
     INPUT_RESCAN,
-};
-
-enum Effect : uint8_t {
-    EFFECT_NONE = 0,
-    EFFECT_REDRAW,
-    EFFECT_EXIT,
-    EFFECT_BROWSE_SD,
 };
 
 enum BrowserCategory : uint8_t {
@@ -125,53 +101,6 @@ struct LiveState {
     uint8_t component_detail_scroll = 0;
 };
 
-enum DetailKind : uint8_t {
-    DETAIL_NONE = 0,
-    DETAIL_FILE,
-    DETAIL_IDENTITY,
-    DETAIL_PART,
-    DETAIL_SAFETY,
-};
-
-struct State {
-    View view = VIEW_ENTRY;
-    Section section = SECTION_FILE;
-    uint8_t entry_selection = 0;
-    uint8_t section_selection[SECTION_COUNT] = {};
-    uint8_t detail_scroll = 0;
-    DetailKind detail = DETAIL_NONE;
-    uint8_t detail_part = 0;
-};
-
-struct DemoPart {
-    const char *label;
-    const char *identifier;
-    const char *type;
-    const char *size;
-    const char *role;
-};
-
-struct DemoFixture {
-    bool demo_only;
-    const char *file_name;
-    const char *format;
-    const char *size;
-    const char *integrity;
-    const char *device;
-    const char *identity;
-    const char *evidence;
-    const char *identity_status;
-    DemoPart parts[MAX_PARTS];
-    const char *safety_status;
-    const char *safety_summary;
-};
-
-const DemoFixture &demo_fixture();
-State initial_state();
-Effect transition(State *state, Input input);
-uint8_t selection_count(Section section);
-uint8_t detail_line_count(const State &state);
-const char *section_name(Section section);
 Input map_key(int key);
 uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog);
 bool browser_selected_catalog_index(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog,
@@ -201,15 +130,11 @@ uint16_t wrapped_text_line_count(const ui_type::Font &font, const char *text,
 bool wrapped_text_line_at(const ui_type::Font &font, const char *text, int maximum_width,
                           uint16_t index, char *output, size_t output_size);
 
-// Character-bounded shortening used before rendering labels. The output is
-// always NUL-terminated when output_size is non-zero. Returns true if shortened.
-bool truncate_label(const char *input, char *output, size_t output_size, size_t max_chars);
-
 // The shell deliberately has no executable action model.
 constexpr uint8_t executable_action_count() { return 0; }
 
 #ifdef ARDUINO
-// Runs until ESC is pressed on the Inspector entry screen.
+// Runs the read-only SD browser until ESC is pressed.
 void run();
 #endif
 

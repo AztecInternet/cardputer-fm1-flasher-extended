@@ -114,71 +114,65 @@ Includes: `inspector_fonts.h`
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 
-### `src/inspector_ui.cpp` (1497 lines)
+### `src/inspector_ui.cpp` (1183 lines)
 Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`, `ui_typography.h`
 - L9: `namespace inspector_ui {`
-- L33: `static bool is_firmware_hint(sdreadonly::ExtensionHint extension) {`
-- L51: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
-- L77: `static void normalize(State *state) {`
-- L87: `static bool live_is_findings(LiveView view) {`
-- L91: `static void normalize_live(LiveState *state, const inspection_presenter::Model *model) {`
-- L181: `static uint8_t detail_lines(DetailKind detail) {`
-- L202: `uint8_t selection_count(Section section) {`
-- L207: `uint8_t detail_line_count(const State &state) {`
-- L212: `const char *section_name(Section section) {`
-- L218: `Input map_key(int key) {`
-- L231: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {`
-- L299: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path) {`
-- L318: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report) {`
-- L331: `const char *browser_category_name(BrowserCategory category) {`
-- L337: `const char *extension_hint_name(sdreadonly::ExtensionHint extension) {`
-- L346: `const char *source_directory_name(uint8_t root_index) {`
-- L351: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L383: `const char *file_metadata_status_name(FileMetadataStatus status) {`
-- L393: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
-- L597: `uint8_t live_selected_row(const LiveState &state) {`
-- L602: `uint8_t live_first_visible_row(const LiveState &state) {`
-- L629: `Effect transition(State *state, Input input) {`
-- L718: `bool truncate_label(const char *input, char *output, size_t output_size, size_t max_chars) {`
-- L750: `namespace inspector_ui {`
-- L784: `enum BrowseLoadStatus : uint8_t {`
-- L817: `static void begin_screen(const char *title, const char *indicator, bool demo) {`
-- L833: `static void end_screen(const char *footer) {`
-- L839: `static void draw_row(int row, bool selected, const char *label, const char *value, uint16_t value_color = COLOR_PRIMARY) {`
-- L853: `static void draw_entry(const State &state) {`
+- L13: `static bool is_firmware_hint(sdreadonly::ExtensionHint extension) {`
+- L31: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
+- L57: `static bool live_is_findings(LiveView view) {`
+- L61: `static void normalize_live(LiveState *state, const inspection_presenter::Model *model) {`
+- L153: `Input map_key(int key) {`
+- L166: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {`
+- L234: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path) {`
+- L253: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report) {`
+- L266: `const char *browser_category_name(BrowserCategory category) {`
+- L272: `const char *extension_hint_name(sdreadonly::ExtensionHint extension) {`
+- L281: `const char *source_directory_name(uint8_t root_index) {`
+- L286: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L318: `const char *file_metadata_status_name(FileMetadataStatus status) {`
+- L328: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
+- L532: `uint8_t live_selected_row(const LiveState &state) {`
+- L537: `uint8_t live_first_visible_row(const LiveState &state) {`
+- L574: `namespace inspector_ui {`
+- L608: `enum BrowseLoadStatus : uint8_t {`
+- L641: `static void begin_screen(const char *title, const char *indicator) {`
+- L651: `static void end_screen(const char *footer) {`
+- L657: `static void draw_row(int row, bool selected, const char *label, const char *value, uint16_t value_color = COLOR_PRIMARY) {`
+- L671: `static const char *issue_line(const sdreadonly::CatalogReport &report, uint8_t wanted) {`
+- L699: `static void draw_browser_status(BrowseLoadStatus status) {`
+- L710: `static void draw_browser(const BrowserState &state) {`
+- L773: `static uint16_t presenter_color(inspection_presenter::Emphasis emphasis) {`
+- L783: `static bool component_access_ok(inspection_presenter::ComponentAccessStatus status) {`
+- L808: `static void draw_file_metadata(const FileMetadata &metadata) {`
+- L820: `static void draw_inspection_running() {`
+- L831: `static void draw_live_results(const LiveState &state) {`
 
-### `src/inspector_ui.h` (216 lines)
+### `src/inspector_ui.h` (141 lines)
 Includes: `stddef.h`, `stdint.h`, `inspection_presenter.h`, `sd_readonly_core.h`, `ui_typography.h`
 - L15: `namespace inspector_ui {`
-- L23: `enum View : uint8_t {`
-- L30: `enum Section : uint8_t {`
-- L37: `enum Input : uint8_t {`
-- L48: `enum Effect : uint8_t {`
-- L55: `enum BrowserCategory : uint8_t {`
-- L62: `enum BrowserEffect : uint8_t {`
-- L70: `struct BrowserState {`
-- L77: `enum FileMetadataStatus : uint8_t {`
-- L83: `struct FileMetadata {`
-- L94: `enum LiveView : uint8_t {`
-- L107: `enum LiveEffect : uint8_t {`
-- L115: `struct LiveState {`
-- L128: `enum DetailKind : uint8_t {`
-- L136: `struct State {`
-- L146: `struct DemoPart {`
-- L154: `struct DemoFixture {`
-- L169: `const DemoFixture &demo_fixture();`
-- L170: `State initial_state();`
-- L171: `Effect transition(State *state, Input input);`
-- L172: `uint8_t selection_count(Section section);`
-- L173: `uint8_t detail_line_count(const State &state);`
-- L174: `const char *section_name(Section section);`
-- L175: `Input map_key(int key);`
-- L176: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog);`
-- L181: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path);`
-- L182: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report);`
-- L183: `const char *browser_category_name(BrowserCategory category);`
-- L184: `const char *extension_hint_name(sdreadonly::ExtensionHint extension);`
-- L185: `const char *source_directory_name(uint8_t root_index);`
+- L20: `enum Input : uint8_t {`
+- L31: `enum BrowserCategory : uint8_t {`
+- L38: `enum BrowserEffect : uint8_t {`
+- L46: `struct BrowserState {`
+- L53: `enum FileMetadataStatus : uint8_t {`
+- L59: `struct FileMetadata {`
+- L70: `enum LiveView : uint8_t {`
+- L83: `enum LiveEffect : uint8_t {`
+- L91: `struct LiveState {`
+- L104: `Input map_key(int key);`
+- L105: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog);`
+- L110: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path);`
+- L111: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report);`
+- L112: `const char *browser_category_name(BrowserCategory category);`
+- L113: `const char *extension_hint_name(sdreadonly::ExtensionHint extension);`
+- L114: `const char *source_directory_name(uint8_t root_index);`
+- L115: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+- L118: `const char *file_metadata_status_name(FileMetadataStatus status);`
+- L119: `LiveState initial_live_state();`
+- L120: `void live_inspection_finished(LiveState *state, const inspection::Result &result);`
+- L123: `uint8_t live_selected_row(const LiveState &state);`
+- L124: `uint8_t live_first_visible_row(const LiveState &state);`
+- L138: `void run();`
 
 ### `tests/inspection_presenter_test.cpp` (787 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -246,7 +240,7 @@ Includes: `inspection_service.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `
 - L429: `MemoryStream malformed(std::move(truncated));`
 - L456: `bool precise_component_semantic_diagnostics() {`
 
-### `tests/inspector_ui_test.cpp` (1391 lines)
+### `tests/inspector_ui_test.cpp` (1231 lines)
 Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`, `string`, `utility`, `vector`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -258,23 +252,23 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L49: `struct Directory {`
 - L56: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
 - L70: `sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries) {`
-- L80: `bool initial_section() {`
-- L88: `bool browse_entry_dispatch() {`
-- L96: `bool browser_categories_and_mixed_extensions() {`
-- L118: `bool browser_selection_scrolling_and_bounds() {`
-- L150: `bool browser_empty_and_issue_reports() {`
-- L188: `bool browser_restore_selection_after_rescan() {`
-- L205: `bool metadata_presentation() {`
-- L238: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
-- L259: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
-- L288: `bool live_workflow_lifecycle() {`
-- L311: `bool live_results_navigation_and_detail() {`
-- L353: `bool live_failure_cancel_and_repeat_reset() {`
-- L383: `bool live_component_browser_entry_and_unavailable() {`
-- L421: `bool live_component_list_navigation_and_scrolling() {`
-- L468: `bool live_component_detail_navigation_and_restore() {`
-- L548: `bool live_component_fields_expand_and_restore() {`
-- L622: `bool live_component_field_wrapping_and_scroll_bounds() {`
-- L676: `bool live_component_field_invalid_state_fails_closed() {`
-- L737: `bool live_component_reset_and_invalid_recovery() {`
-- L805: `bool live_component_replacement_lifecycle_matrix() {`
+- L80: `bool browser_categories_and_mixed_extensions() {`
+- L102: `bool browser_selection_scrolling_and_bounds() {`
+- L134: `bool browser_empty_and_issue_reports() {`
+- L172: `bool browser_restore_selection_after_rescan() {`
+- L189: `bool metadata_presentation() {`
+- L222: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
+- L243: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
+- L272: `bool live_workflow_lifecycle() {`
+- L295: `bool live_results_navigation_and_detail() {`
+- L337: `bool live_failure_cancel_and_repeat_reset() {`
+- L367: `bool live_component_browser_entry_and_unavailable() {`
+- L405: `bool live_component_list_navigation_and_scrolling() {`
+- L452: `bool live_component_detail_navigation_and_restore() {`
+- L532: `bool live_component_fields_expand_and_restore() {`
+- L606: `bool live_component_field_wrapping_and_scroll_bounds() {`
+- L660: `bool live_component_field_invalid_state_fails_closed() {`
+- L721: `bool live_component_reset_and_invalid_recovery() {`
+- L789: `bool live_component_replacement_lifecycle_matrix() {`
+- L798: `struct Replacement {`
+- L902: `bool live_malformed_state_recovers_safely() {`

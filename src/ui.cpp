@@ -10,7 +10,6 @@
 #include "help_ui.h"
 #include "home_ui.h"
 #include "firmware_source_ui.h"
-#include "hub.h"
 #include "inspector_fonts.h"
 #include "rescue_ui.h"
 #include "sdcard.h"
@@ -375,10 +374,7 @@ int home_menu(int initial_sel) {
     for (;;) {
         if (dbg_serial.available()) {
             int ch = dbg_serial.read();
-            if (ch == 'T') {
-                hub::debug_test();
-                draw();
-            } else if (ch == 'P') {
+            if (ch == 'P') {
                 report_fm1pkg_linkage();
             }
         }

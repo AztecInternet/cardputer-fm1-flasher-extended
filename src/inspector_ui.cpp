@@ -10,26 +10,6 @@ namespace inspector_ui {
 
 namespace {
 
-static const DemoFixture DEMO = {
-    true,
-    "TEST_PACKAGE.fwsc",
-    "FWSC",
-    "DEMO VALUE",
-    "DEMO VALUE",
-    "TEST_DEVICE_A",
-    "Unknown",
-    "Insufficient",
-    "Not verified",
-    {
-        {"Part 1", "TEST_COMPONENT_1", "Generic component", "DEMO VALUE", "Unverified role"},
-        {"Part 2", "TEST_COMPONENT_2", "Generic component", "DEMO VALUE", "Unverified role"},
-    },
-    "NOT EVALUATED",
-    "No real preflight performed",
-};
-
-static constexpr uint8_t SELECTION_COUNTS[SECTION_COUNT] = {4, 3, 2, 1};
-
 static bool is_firmware_hint(sdreadonly::ExtensionHint extension) {
     return extension == sdreadonly::EXTENSION_FWSC || extension == sdreadonly::EXTENSION_UFW ||
            extension == sdreadonly::EXTENSION_BIN;
@@ -72,16 +52,6 @@ static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCat
     const uint8_t issue_lines = catalog_issue_line_count(catalog.report());
     const uint8_t maximum_issue_scroll = issue_lines > DETAIL_VISIBLE_LINES ? issue_lines - DETAIL_VISIBLE_LINES : 0;
     if (state->issue_scroll > maximum_issue_scroll) state->issue_scroll = maximum_issue_scroll;
-}
-
-static void normalize(State *state) {
-    if (state->entry_selection >= ENTRY_ITEM_COUNT) state->entry_selection = ENTRY_ITEM_COUNT - 1;
-    if (static_cast<uint8_t>(state->section) >= SECTION_COUNT) state->section = SECTION_FILE;
-    for (uint8_t section = 0; section < SECTION_COUNT; section++) {
-        const uint8_t count = SELECTION_COUNTS[section];
-        if (state->section_selection[section] >= count) state->section_selection[section] = count - 1;
-    }
-    if (state->detail_part >= MAX_PARTS) state->detail_part = MAX_PARTS - 1;
 }
 
 static bool live_is_findings(LiveView view) {
@@ -178,42 +148,7 @@ static void normalize_live(LiveState *state, const inspection_presenter::Model *
     }
 }
 
-static uint8_t detail_lines(DetailKind detail) {
-    switch (detail) {
-        case DETAIL_FILE:
-            return 6;
-        case DETAIL_IDENTITY:
-            return 6;
-        case DETAIL_PART:
-            return 6;
-        case DETAIL_SAFETY:
-            return 6;
-        default:
-            return 0;
-    }
-}
-
 }  // namespace
-
-const DemoFixture &demo_fixture() { return DEMO; }
-
-State initial_state() { return State{}; }
-
-uint8_t selection_count(Section section) {
-    const uint8_t index = static_cast<uint8_t>(section);
-    return index < SECTION_COUNT ? SELECTION_COUNTS[index] : 0;
-}
-
-uint8_t detail_line_count(const State &state) {
-    if (state.view == VIEW_ABOUT) return 6;
-    return detail_lines(state.detail);
-}
-
-const char *section_name(Section section) {
-    static const char *const NAMES[SECTION_COUNT] = {"FILE", "IDENTITY", "PARTS", "SAFETY"};
-    const uint8_t index = static_cast<uint8_t>(section);
-    return index < SECTION_COUNT ? NAMES[index] : "FILE";
-}
 
 Input map_key(int key) {
     // Direct punctuation navigation is intentionally scoped to Inspector. The
@@ -626,117 +561,6 @@ bool wrapped_text_line_at(const ui_type::Font &font, const char *text, int maxim
     return hub_ui::wrapped_line_at(font, text, maximum_width, index, output, output_size);
 }
 
-Effect transition(State *state, Input input) {
-    if (!state) return EFFECT_NONE;
-    normalize(state);
-    if (input == INPUT_NONE) return EFFECT_NONE;
-
-    if (state->view == VIEW_ENTRY) {
-        if (input == INPUT_UP && state->entry_selection > 0) {
-            state->entry_selection--;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_DOWN && state->entry_selection + 1 < ENTRY_ITEM_COUNT) {
-            state->entry_selection++;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_ENTER) {
-            if (state->entry_selection == 0) return EFFECT_BROWSE_SD;
-            if (state->entry_selection == 1) state->view = VIEW_DEMO;
-            else state->view = VIEW_ABOUT;
-            state->detail_scroll = 0;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_ESCAPE) return EFFECT_EXIT;
-        return EFFECT_NONE;
-    }
-
-    if (state->view == VIEW_DEMO) {
-        if (input == INPUT_ESCAPE) {
-            state->view = VIEW_ENTRY;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_LEFT || input == INPUT_RIGHT) {
-            const uint8_t current = static_cast<uint8_t>(state->section);
-            state->section = static_cast<Section>(input == INPUT_LEFT ? (current + SECTION_COUNT - 1) % SECTION_COUNT
-                                                                      : (current + 1) % SECTION_COUNT);
-            return EFFECT_REDRAW;
-        }
-        const uint8_t section = static_cast<uint8_t>(state->section);
-        uint8_t &selection = state->section_selection[section];
-        const uint8_t count = selection_count(state->section);
-        if (input == INPUT_UP && selection > 0) {
-            selection--;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_DOWN && selection + 1 < count) {
-            selection++;
-            return EFFECT_REDRAW;
-        }
-        if (input == INPUT_ENTER) {
-            state->detail_scroll = 0;
-            state->detail_part = 0;
-            if (state->section == SECTION_FILE) state->detail = DETAIL_FILE;
-            else if (state->section == SECTION_IDENTITY) state->detail = DETAIL_IDENTITY;
-            else if (state->section == SECTION_PARTS) {
-                state->detail = DETAIL_PART;
-                state->detail_part = selection;
-            } else state->detail = DETAIL_SAFETY;
-            state->view = VIEW_DETAIL;
-            return EFFECT_REDRAW;
-        }
-        return EFFECT_NONE;
-    }
-
-    if (state->view == VIEW_DETAIL) {
-        if (input == INPUT_ESCAPE) {
-            state->view = VIEW_DEMO;
-            state->detail_scroll = 0;
-            return EFFECT_REDRAW;
-        }
-    } else if (state->view == VIEW_ABOUT) {
-        if (input == INPUT_ESCAPE) {
-            state->view = VIEW_ENTRY;
-            state->detail_scroll = 0;
-            return EFFECT_REDRAW;
-        }
-    }
-
-    const uint8_t lines = detail_line_count(*state);
-    const uint8_t maximum_scroll = lines > DETAIL_VISIBLE_LINES ? lines - DETAIL_VISIBLE_LINES : 0;
-    if (input == INPUT_UP && state->detail_scroll > 0) {
-        state->detail_scroll--;
-        return EFFECT_REDRAW;
-    }
-    if (input == INPUT_DOWN && state->detail_scroll < maximum_scroll) {
-        state->detail_scroll++;
-        return EFFECT_REDRAW;
-    }
-    return EFFECT_NONE;
-}
-
-bool truncate_label(const char *input, char *output, size_t output_size, size_t max_chars) {
-    if (!output || output_size == 0) return false;
-    output[0] = 0;
-    if (!input) return false;
-
-    const size_t input_length = strlen(input);
-    size_t limit = max_chars;
-    if (limit >= output_size) limit = output_size - 1;
-    if (input_length <= limit) {
-        memcpy(output, input, input_length + 1);
-        return false;
-    }
-    if (limit <= 3) {
-        for (size_t i = 0; i < limit; i++) output[i] = '.';
-        output[limit] = 0;
-        return true;
-    }
-    memcpy(output, input, limit - 3);
-    memcpy(output + limit - 3, "...", 4);
-    return true;
-}
-
 }  // namespace inspector_ui
 
 #ifdef ARDUINO
@@ -814,16 +638,10 @@ static void fitted_text(const ui_type::Font &font, int x, int y, int maximum_wid
     text(font, x, y, shortened, color, background, spacing, clip);
 }
 
-static void begin_screen(const char *title, const char *indicator, bool demo) {
+static void begin_screen(const char *title, const char *indicator) {
     lcd.startWrite();
     lcd.fillScreen(COLOR_BG);
     text(inspector_fonts::Barlow18, 6, 0, title, COLOR_PRIMARY);
-    if (demo) {
-        const int badge_w = ui_type::text_width(inspector_fonts::Barlow15, "DEMO", 1) + 10;
-        const int badge_x = indicator ? 164 : SCREEN_W - badge_w - 6;
-        lcd.drawRoundRect(badge_x, 4, badge_w, 16, 3, COLOR_WARNING);
-        text_center(inspector_fonts::Barlow15, badge_x + badge_w / 2, 2, "DEMO", COLOR_WARNING, COLOR_BG, 1);
-    }
     if (indicator) {
         text_right(inspector_fonts::Barlow15, 234, 2, indicator, COLOR_MUTED);
     }
@@ -848,115 +666,6 @@ static void draw_row(int row, bool selected, const char *label, const char *valu
     fitted_text(inspector_fonts::Barlow15, VALUE_X, y, SCREEN_W - VALUE_X - 8, value,
                 selected ? COLOR_PRIMARY : value_color, bg);
     if (!selected) lcd.drawFastHLine(TEXT_X, y + ROW_H - 2, SCREEN_W - TEXT_X - 8, COLOR_PANEL);
-}
-
-static void draw_entry(const State &state) {
-    static const char *const ITEMS[ENTRY_ITEM_COUNT] = {"Browse SD", "Demo Inspection", "About Inspector"};
-    begin_screen("Firmware Inspector", nullptr, false);
-    for (uint8_t i = 0; i < ENTRY_ITEM_COUNT; i++) draw_row(i, state.entry_selection == i, "", ITEMS[i]);
-    text(inspector_fonts::Barlow15, 10, 91, "SD METADATA", COLOR_PRIMARY, COLOR_BG, 1);
-    text_right(inspector_fonts::Barlow15, 232, 91, "READ ONLY", COLOR_MUTED, 1);
-    end_screen(";UP .DOWN ENTER ESC");
-}
-
-static void draw_demo(const State &state) {
-    char page[4];
-    snprintf(page, sizeof page, "%u/4", static_cast<unsigned>(state.section) + 1);
-    begin_screen(section_name(state.section), page, true);
-    const uint8_t selected = state.section_selection[static_cast<uint8_t>(state.section)];
-
-    if (state.section == SECTION_FILE) {
-        draw_row(0, selected == 0, "File", DEMO.file_name);
-        draw_row(1, selected == 1, "Format", DEMO.format);
-        draw_row(2, selected == 2, "Size", DEMO.size, COLOR_WARNING);
-        draw_row(3, selected == 3, "Integrity", DEMO.integrity, COLOR_WARNING);
-    } else if (state.section == SECTION_IDENTITY) {
-        draw_row(0, selected == 0, "Identity", DEMO.identity, COLOR_WARNING);
-        draw_row(1, selected == 1, "Evidence", DEMO.evidence, COLOR_WARNING);
-        draw_row(2, selected == 2, "Status", DEMO.identity_status, COLOR_ERROR);
-    } else if (state.section == SECTION_PARTS) {
-        draw_row(0, selected == 0, DEMO.parts[0].label, DEMO.parts[0].identifier);
-        draw_row(1, selected == 1, DEMO.parts[1].label, DEMO.parts[1].identifier);
-        text(inspector_fonts::Barlow15, 10, 72, "UNVERIFIED COMPONENTS", COLOR_WARNING, COLOR_BG, 1);
-    } else {
-        lcd.fillRect(6, 29, 228, 30, COLOR_PANEL);
-        lcd.fillRect(6, 29, 2, 30, COLOR_ERROR);
-        text(inspector_fonts::Barlow18, 13, 31, DEMO.safety_status, COLOR_ERROR, COLOR_PANEL, 1);
-        fitted_text(inspector_fonts::Barlow15, 10, 65, 222, DEMO.safety_summary, COLOR_PRIMARY);
-        draw_row(3, selected == 0, "", "Safety details", COLOR_WARNING);
-    }
-    end_screen(";UP .DOWN ,LEFT /RIGHT ENTER ESC");
-}
-
-static const char *detail_line(const State &state, uint8_t line) {
-    static char part_line[48];
-    if (state.view == VIEW_ABOUT) {
-        static const char *const LINES[] = {"Read-only SD inspection", "Demo remains separate", "Content-first detection",
-                                             "No device connection", "Authority always NONE", "Inspection: Phase 4.4"};
-        return LINES[line];
-    }
-    if (state.detail == DETAIL_FILE) {
-        static const char *const LINES[] = {"Full filename:", "TEST_PACKAGE.fwsc", "Format: FWSC", "Size: DEMO VALUE",
-                                             "Integrity: DEMO VALUE", "Source: fixed DEMO fixture"};
-        return LINES[line];
-    }
-    if (state.detail == DETAIL_IDENTITY) {
-        static const char *const LINES[] = {"Identity: Unknown", "Evidence: Insufficient", "Structure is not identity",
-                                             "Filenames do not prove it", "Recognition does not", "authorise flashing"};
-        return LINES[line];
-    }
-    if (state.detail == DETAIL_PART) {
-        const DemoPart &part = DEMO.parts[state.detail_part < MAX_PARTS ? state.detail_part : 0];
-        switch (line) {
-            case 0:
-                snprintf(part_line, sizeof part_line, "Component: %u", static_cast<unsigned>(state.detail_part) + 1);
-                return part_line;
-            case 1:
-                return part.identifier;
-            case 2:
-                return part.type;
-            case 3:
-                return "Size: DEMO VALUE";
-            case 4:
-                return part.role;
-            default:
-                return "No address claimed";
-        }
-    }
-    static const char *const SAFETY_LINES[] = {"NOT EVALUATED", "Recipe trust not verified", "Backup not verified",
-                                                "Recovery not verified", "Flashing: BLOCKED", "This demo cannot flash"};
-    return SAFETY_LINES[line];
-}
-
-static void draw_detail(const State &state) {
-    const bool about = state.view == VIEW_ABOUT;
-    const char *title = about ? "About Inspector" : "Details";
-    const bool demo = state.view == VIEW_DETAIL;
-    begin_screen(title, nullptr, demo);
-    const uint8_t count = detail_line_count(state);
-    for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; row++) {
-        const uint8_t line = state.detail_scroll + row;
-        if (line >= count) break;
-        uint16_t color = COLOR_PRIMARY;
-        if (state.detail == DETAIL_SAFETY && line == 0) color = COLOR_ERROR;
-        else if (strstr(detail_line(state, line), "Unknown") || strstr(detail_line(state, line), "Insufficient") ||
-                 strstr(detail_line(state, line), "Unverified") || strstr(detail_line(state, line), "not verified")) {
-            color = COLOR_WARNING;
-        } else if (strstr(detail_line(state, line), "verified success")) {
-            color = COLOR_SUCCESS;
-        }
-        fitted_text(inspector_fonts::Barlow15, 9, ROW_FIRST_Y + row * ROW_H, 222, detail_line(state, line), color);
-        if (row + 1 < DETAIL_VISIBLE_LINES) {
-            lcd.drawFastHLine(9, ROW_FIRST_Y + row * ROW_H + 18, 222, COLOR_PANEL);
-        }
-    }
-    end_screen(count > DETAIL_VISIBLE_LINES ? ";UP .DOWN SCROLL ESC" : "ESC BACK");
-}
-
-static void draw(const State &state) {
-    if (state.view == VIEW_ENTRY) draw_entry(state);
-    else if (state.view == VIEW_DEMO) draw_demo(state);
-    else draw_detail(state);
 }
 
 static const char *issue_line(const sdreadonly::CatalogReport &report, uint8_t wanted) {
@@ -988,7 +697,7 @@ static const char *issue_line(const sdreadonly::CatalogReport &report, uint8_t w
 }
 
 static void draw_browser_status(BrowseLoadStatus status) {
-    begin_screen("Browse SD", nullptr, false);
+    begin_screen("Browse SD", nullptr);
     const char *headline = status == BROWSE_LOAD_NO_CARD ? "NO SD CARD" : "SD MOUNT FAILED";
     text_center(inspector_fonts::Barlow18, SCREEN_W / 2, 35, headline, COLOR_ERROR, COLOR_BG, 1);
     fitted_text(inspector_fonts::Barlow15, 10, 66, 220,
@@ -1009,7 +718,7 @@ static void draw_browser(const BrowserState &state) {
         snprintf(indicator, sizeof indicator, "%u/%u",
                  static_cast<unsigned>(count ? state.selection[category] + 1 : 0), static_cast<unsigned>(count));
     }
-    begin_screen(browser_category_name(state.category), indicator, false);
+    begin_screen(browser_category_name(state.category), indicator);
     if (state.category == BROWSER_SCAN_ISSUES) {
         const uint8_t count = catalog_issue_line_count(catalog.report());
         for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
@@ -1097,7 +806,7 @@ static bool presenter_row_named(inspection_presenter::Section section, const cha
 }
 
 static void draw_file_metadata(const FileMetadata &metadata) {
-    begin_screen("File Metadata", nullptr, false);
+    begin_screen("File Metadata", nullptr);
     char size[24];
     format_file_size(metadata.catalog_size, size, sizeof size);
     draw_row(0, false, "File", metadata.name);
@@ -1109,7 +818,7 @@ static void draw_file_metadata(const FileMetadata &metadata) {
 }
 
 static void draw_inspection_running() {
-    begin_screen("Inspecting File", nullptr, false);
+    begin_screen("Inspecting File", nullptr);
     fitted_text(inspector_fonts::Barlow18, 10, 31, 220, selected_metadata.name, COLOR_PRIMARY);
     fitted_text(inspector_fonts::Barlow15, 10, 61, 220, inspection::stage_name(inspection_stage), COLOR_WARNING);
     static const char *const PULSE[] = {"READING .", "READING ..", "READING ..."};
@@ -1126,7 +835,7 @@ static void draw_live_results(const LiveState &state) {
     char indicator[12];
     snprintf(indicator, sizeof indicator, "%u/%u %u/4", static_cast<unsigned>(count ? selected + 1 : 0),
              static_cast<unsigned>(count), static_cast<unsigned>(state.section) + 1);
-    begin_screen(inspection_presenter::section_name(state.section), indicator, false);
+    begin_screen(inspection_presenter::section_name(state.section), indicator);
     for (uint8_t visible = 0; visible < BROWSER_VISIBLE_ROWS; ++visible) {
         const uint8_t index = first + visible;
         if (index >= count) break;
@@ -1189,8 +898,7 @@ static void draw_live_detail(const LiveState &state) {
     snprintf(indicator, sizeof indicator, "%u/%u%s", static_cast<unsigned>(state.detail_scroll + 1),
              static_cast<unsigned>(count > DETAIL_VISIBLE_LINES ? count - DETAIL_VISIBLE_LINES + 1 : 1),
              selected.truncated ? " TRUNC" : "");
-    begin_screen(state.view == LIVE_COMPONENT_FIELD_DETAIL ? "Component Field" : "Row Detail",
-                 indicator, false);
+    begin_screen(state.view == LIVE_COMPONENT_FIELD_DETAIL ? "Component Field" : "Row Detail", indicator);
     for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
         const uint16_t line_index = state.detail_scroll + row;
         if (line_index >= count) break;
@@ -1209,7 +917,7 @@ static void draw_live_detail(const LiveState &state) {
 }
 
 static void draw_component_unavailable() {
-    begin_screen("FWSC Components", nullptr, false);
+    begin_screen("FWSC Components", nullptr);
     fitted_text(inspector_fonts::Barlow18, 10, 34, 220, "COMPONENTS UNAVAILABLE", COLOR_WARNING);
     fitted_text(inspector_fonts::Barlow15, 10, 65, 220, "Verified component records are not available", COLOR_PRIMARY);
     fitted_text(inspector_fonts::Barlow15, 10, 87, 220, "Return to PARTS", COLOR_MUTED);
@@ -1225,7 +933,7 @@ static void draw_component_list(const LiveState &state) {
     char indicator[12];
     snprintf(indicator, sizeof indicator, "%u/%u",
              static_cast<unsigned>(state.component_selection) + 1u, static_cast<unsigned>(count));
-    begin_screen("FWSC Components", indicator, false);
+    begin_screen("FWSC Components", indicator);
     for (uint8_t visible = 0; visible < BROWSER_VISIBLE_ROWS; ++visible) {
         const uint8_t index = state.component_first_visible + visible;
         if (index >= count) break;
@@ -1263,7 +971,7 @@ static void draw_component_detail(const LiveState &state) {
              static_cast<unsigned>(component_count),
              static_cast<unsigned>(state.component_detail_selection) + 1u,
              static_cast<unsigned>(count));
-    begin_screen("Component Detail", indicator, false);
+    begin_screen("Component Detail", indicator);
     for (uint8_t visible = 0; visible < DETAIL_VISIBLE_LINES; ++visible) {
         const uint8_t index = state.component_detail_scroll + visible;
         if (index >= count) break;
@@ -1290,7 +998,7 @@ static void draw_component_detail(const LiveState &state) {
 
 static void draw_live_terminal(const LiveState &state) {
     const bool cancelled = state.view == LIVE_CANCELLED;
-    begin_screen(cancelled ? "Inspection Cancelled" : "Inspection Failed", nullptr, false);
+    begin_screen(cancelled ? "Inspection Cancelled" : "Inspection Failed", nullptr);
     inspection_presenter::Row error;
     inspection_presenter::Row explanation;
     presenter_row_named(inspection_presenter::SECTION_FILE, "Error", &error);
@@ -1467,29 +1175,7 @@ static void run_browser() {
 }  // namespace
 
 void run() {
-    State state = initial_state();
-    draw(state);
-    ui::wait_released();
-    for (;;) {
-        const int key = ui::read_key();
-        if (!key) {
-            delay(15);
-            continue;
-        }
-        const Effect effect = transition(&state, map_key(key));
-        if (effect == EFFECT_EXIT) {
-            ui::wait_released();
-            return;
-        }
-        if (effect == EFFECT_BROWSE_SD) {
-            ui::wait_released();
-            run_browser();
-            draw(state);
-            ui::wait_released();
-            continue;
-        }
-        if (effect == EFFECT_REDRAW) draw(state);
-    }
+    run_browser();
 }
 
 }  // namespace inspector_ui

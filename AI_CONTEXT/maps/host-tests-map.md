@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `tests/advanced_ui_test.cpp` (238 lines)
+### `tests/advanced_ui_test.cpp` (239 lines)
 Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -15,12 +15,12 @@ Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspect
 - L108: `struct Shortcut { int key; uint8_t action; };`
 - L125: `bool help_and_inspector_shortcut_change() {`
 - L139: `bool help_topics() {`
-- L165: `bool help_close_and_state_restoration() {`
-- L176: `bool exit_and_no_accidental_dispatch() {`
-- L186: `bool measured_text_fit() {`
-- L202: `bool home_help_regression() {`
-- L211: `void run_test(const char *name, bool (*test)()) {`
-- L223: `int main() {`
+- L166: `bool help_close_and_state_restoration() {`
+- L177: `bool exit_and_no_accidental_dispatch() {`
+- L187: `bool measured_text_fit() {`
+- L203: `bool home_help_regression() {`
+- L212: `void run_test(const char *name, bool (*test)()) {`
+- L224: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
@@ -199,25 +199,25 @@ Includes: `fw_file.h`, `stdint.h`, `stdio.h`, `string.h`, `string`, `vector`, `l
 - L371: `bool component_crc_mismatch() {`
 - L374: `MemoryStream stream(std::move(bytes));`
 
-### `tests/help_ui_test.cpp` (214 lines)
+### `tests/help_ui_test.cpp` (215 lines)
 Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L26: `struct has_callback : std::false_type {};`
 - L28: `struct has_callback<T, std::void_t<decltype(&T::callback)>> : std::true_type {};`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L41: `bool topics_are_correct_and_bounded() {`
-- L60: `bool home_i_opens_without_dispatch() {`
-- L70: `bool close_inputs() {`
-- L80: `bool direct_and_fn_scrolling() {`
-- L97: `bool scroll_bounds_and_indicators() {`
-- L113: `bool measured_word_wrapping() {`
-- L126: `bool long_text_is_bounded() {`
-- L143: `bool repeated_open_close_preserves_home() {`
-- L156: `bool help_isolates_home_actions() {`
-- L168: `bool help_mapping_is_context_local() {`
-- L176: `bool topics_fit() {`
-- L188: `void run_test(const char *name, bool (*test)()) {`
-- L200: `int main() {`
+- L61: `bool home_i_opens_without_dispatch() {`
+- L71: `bool close_inputs() {`
+- L81: `bool direct_and_fn_scrolling() {`
+- L98: `bool scroll_bounds_and_indicators() {`
+- L114: `bool measured_word_wrapping() {`
+- L127: `bool long_text_is_bounded() {`
+- L144: `bool repeated_open_close_preserves_home() {`
+- L157: `bool help_isolates_home_actions() {`
+- L169: `bool help_mapping_is_context_local() {`
+- L177: `bool topics_fit() {`
+- L189: `void run_test(const char *name, bool (*test)()) {`
+- L201: `int main() {`
 
 ### `tests/home_ui_test.cpp` (244 lines)
 Includes: `contextual_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `stdio.h`, `string.h`
@@ -316,7 +316,7 @@ Includes: `inspection_service.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `
 - L429: `MemoryStream malformed(std::move(truncated));`
 - L456: `bool precise_component_semantic_diagnostics() {`
 
-### `tests/inspector_ui_test.cpp` (1391 lines)
+### `tests/inspector_ui_test.cpp` (1231 lines)
 Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`, `string`, `utility`, `vector`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -328,26 +328,26 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L49: `struct Directory {`
 - L56: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
 - L70: `sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries) {`
-- L80: `bool initial_section() {`
-- L88: `bool browse_entry_dispatch() {`
-- L96: `bool browser_categories_and_mixed_extensions() {`
-- L118: `bool browser_selection_scrolling_and_bounds() {`
-- L150: `bool browser_empty_and_issue_reports() {`
-- L188: `bool browser_restore_selection_after_rescan() {`
-- L205: `bool metadata_presentation() {`
-- L238: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
-- L259: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
-- L288: `bool live_workflow_lifecycle() {`
-- L311: `bool live_results_navigation_and_detail() {`
-- L353: `bool live_failure_cancel_and_repeat_reset() {`
-- L383: `bool live_component_browser_entry_and_unavailable() {`
-- L421: `bool live_component_list_navigation_and_scrolling() {`
-- L468: `bool live_component_detail_navigation_and_restore() {`
-- L548: `bool live_component_fields_expand_and_restore() {`
-- L622: `bool live_component_field_wrapping_and_scroll_bounds() {`
-- L676: `bool live_component_field_invalid_state_fails_closed() {`
-- L737: `bool live_component_reset_and_invalid_recovery() {`
-- L805: `bool live_component_replacement_lifecycle_matrix() {`
+- L80: `bool browser_categories_and_mixed_extensions() {`
+- L102: `bool browser_selection_scrolling_and_bounds() {`
+- L134: `bool browser_empty_and_issue_reports() {`
+- L172: `bool browser_restore_selection_after_rescan() {`
+- L189: `bool metadata_presentation() {`
+- L222: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
+- L243: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
+- L272: `bool live_workflow_lifecycle() {`
+- L295: `bool live_results_navigation_and_detail() {`
+- L337: `bool live_failure_cancel_and_repeat_reset() {`
+- L367: `bool live_component_browser_entry_and_unavailable() {`
+- L405: `bool live_component_list_navigation_and_scrolling() {`
+- L452: `bool live_component_detail_navigation_and_restore() {`
+- L532: `bool live_component_fields_expand_and_restore() {`
+- L606: `bool live_component_field_wrapping_and_scroll_bounds() {`
+- L660: `bool live_component_field_invalid_state_fails_closed() {`
+- L721: `bool live_component_reset_and_invalid_recovery() {`
+- L789: `bool live_component_replacement_lifecycle_matrix() {`
+- L798: `struct Replacement {`
+- L902: `bool live_malformed_state_recovers_safely() {`
 
 ### `tests/installation_ui_test.cpp` (216 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`

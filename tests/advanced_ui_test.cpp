@@ -155,8 +155,9 @@ bool help_topics() {
     CHECK(strstr(advanced_ui::help_topic(3).body, "do not authorise flashing") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(5).body, "nothing plugged") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(6).body, "nothing plugged") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(7).body, "detects content") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(7).body, "neither path authorises flashing") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(7).body, "detects SD content first") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(7).body, "does not connect to a device") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(7).body, "grant installation authority") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(8).body, "final explicit confirmation") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(8).body, "powered and connected throughout") != nullptr);
     return true;

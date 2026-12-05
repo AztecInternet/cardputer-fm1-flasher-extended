@@ -8,6 +8,5 @@
 namespace hub {
 
 void run();
-void debug_test();
 
 }  // namespace hub

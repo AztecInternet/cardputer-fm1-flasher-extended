@@ -1,6 +1,6 @@
 # Third-party parts and their licences
 
-This project's own code and pictures are MIT ([LICENSE](LICENSE)). These parts
+This project's own code and assets are MIT ([LICENSE](LICENSE)). These parts
 come from elsewhere and keep their own licences.
 
 ## In this repository
@@ -11,7 +11,6 @@ come from elsewhere and keep their own licences.
 | The ROM and loader protocol, ported from [M-Flasher](https://github.com/jvitkauskas/m-flasher)'s `jl.rs`, which follows [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool) | `src/jl.cpp`, `src/uboot_host.cpp` | MIT, (c) 2026 Julius Vitkauskas; jl-uboot-tool MIT, (c) 2023 Andrey Grigoryev |
 | The restart program (34 bytes), from pi32v2-isa's `tools/hwtest/app/reset.S` as in M-Flasher | `src/jl.cpp` | MIT-0 |
 | The rescue images: m-bootloader's boot areas, on a flash header, file table and chip-key record from M-VAVE's packages | `rescue/` | MIT ([rescue/README.md](rescue/README.md), `rescue/LICENSES/`) |
-| The guided mode's fonts, rendered from DejaVu Sans and DejaVu Sans Bold | `src/ui_fonts.h` (made by `tools/make_fonts.py`) | Bitstream Vera licence, DejaVu changes public domain ([LICENSES/DejaVu-fonts.txt](LICENSES/DejaVu-fonts.txt)) |
 
 Timings and findings, not code, come from
 [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter) and

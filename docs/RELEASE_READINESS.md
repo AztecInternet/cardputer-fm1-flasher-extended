@@ -132,10 +132,9 @@ application-only image must be copied without stripping its first 64 KiB.
 - Hub chip tags and catalog descriptions are metadata, not compatibility proof.
 - Hub operation without SD can cache only a bounded subset in RAM; flashing a
   downloaded package still requires SD storage.
-- Inspector Browse SD presents the live Phase 4.6 results workflow with
-  installation authority `NONE`; Demo Inspection still uses fictional fixed data
-  only. Phase 4.6 external tests/build/resource measurements and physical
-  acceptance remain pending.
+- Inspector opens the live Phase 4.6 Browse SD results workflow directly with
+  installation authority `NONE`. Phase 4.6 external tests/build/resource
+  measurements and physical acceptance remain pending.
 - Physical generic-OTA evidence is limited to the tested Shrub, JIANT and
   ChoralRoot cases plus the partial JamesOS case. It does not establish both
   FM-1 flash-chip variants, every initial USB connection mode, SMK-37 rescue,

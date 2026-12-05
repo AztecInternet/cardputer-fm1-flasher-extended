@@ -49,8 +49,8 @@ static const help_ui::HelpTopic TOPICS[ITEM_COUNT] = {
     },
     {
         "Inspector",
-        "Open the read-only Firmware Inspector. Browse SD detects content and reports bounded inspection and recognition "
-        "results. The separate demo remains fictional and neither path authorises flashing.",
+        "Open the read-only Firmware Inspector. It detects SD content first and reports bounded structure, integrity and "
+        "recognition evidence. It does not connect to a device, run preflight or grant installation authority.",
     },
     {
         "Install Firmware",

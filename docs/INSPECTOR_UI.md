@@ -5,7 +5,7 @@ shell, Phase 4.3 SD browser, Phase 4.6 live results workflow and Phase 4.7-E
 verified FWSC component browser. Selected files
 are inspected by the bounded Phase 4.4 service and rendered only through the
 inspection presenter. No recipe, preflight, FM-1 connection, installation or
-firmware-writing operation is exposed. The fictional demo remains separate.
+firmware-writing operation is exposed.
 
 ## Integration and navigation
 
@@ -16,20 +16,17 @@ on the second. The four action indices and dispatch paths are unchanged.
 **Back to Home menu**. The prior eight items retain their relative order and
 existing action paths.
 
-The Inspector entry menu contains:
-
-1. **Browse SD** — mounts through the application-level read-only path, lists
-   bounded catalog entries, opens stable file metadata and presents live
-   FILE/IDENTITY/PARTS/SAFETY inspection findings.
-2. **Demo Inspection** — opens the four-section demonstration.
-3. **About Inspector** — explains the read-only, demonstration-only boundary.
+Opening Inspector enters **Browse SD** directly. It mounts through the
+application-level read-only path, lists bounded catalog entries, opens stable
+file metadata and presents live FILE/IDENTITY/PARTS/SAFETY inspection findings.
+The read-only and authority boundaries are described in contextual help.
 
 Inside Inspector, the physical punctuation keys work directly without Fn:
 `;` moves Up, `.` moves Down, `,` moves Left and `/` moves Right. Enter selects
-and Esc returns. The demonstration uses Left/Right to cycle through FILE,
-IDENTITY, PARTS and SAFETY; Up/Down changes the current section's bounded
-selection. Detail views use Up/Down for bounded line scrolling. Each section
-retains its selection while another section is viewed.
+and Esc returns. Live results use Left/Right to cycle through FILE, IDENTITY,
+PARTS and SAFETY; Up/Down changes the current section's bounded selection.
+Detail views use Up/Down for bounded line scrolling. Each section retains its
+selection while another section is viewed.
 
 The firmware adapter uses the existing `ui::read_key()` edge-driven input and
 `ui::wait_released()` synchronization. The installed M5Cardputer 1.1.x key
@@ -90,8 +87,8 @@ There are at most four primary body rows. Selected rows use a restrained dark
 highlight with a two-pixel cyan leading marker rather than the previous full
 white/cyan bar. One-pixel row dividers keep the data presentation compact.
 Ordinary text is never horizontally scrolled. Values are shortened by measured
-pixel width with a bounded ASCII ellipsis. Complete demonstration filenames and
-component identifiers remain available through detail views.
+pixel width with a bounded ASCII ellipsis. Complete presenter values remain
+available through detail views.
 
 Live results use the same four-row geometry. Headers identify the active
 FILE/IDENTITY/PARTS/SAFETY section and show selected-row/count plus section
@@ -212,33 +209,16 @@ The RGB565 colour constants are:
 | Cyan selection marker | `ui::CYAN` = `0x065F` |
 | Primary text | `0xEF7D` |
 | Muted text | `0x8C51` |
-| Warning/DEMO | `ui::YELLOW` = `0xFEA1` |
+| Warning | `ui::YELLOW` = `0xFEA1` |
 | Error/blocked | `ui::RED` = `0xF9C6` |
-| Verified success (reserved; not used for demo readiness) | `ui::GREEN` = `0x2F2D` |
+| Verified success | `ui::GREEN` = `0x2F2D` |
 
 Headers start at `(6,0)`. The optional page indicator is right-aligned at
-`(234,2)`. The outlined DEMO badge is measured from the 15 px font. Footer
-hints are centered in y 117–134. The SAFETY status panel occupies `(6,29)` with
-size 228 × 30 and displays **NOT EVALUATED** in red plus **No real preflight
-performed** below it. Safety detail also states **Flashing: BLOCKED** and retains
-**This demo cannot flash**.
-
-## Demonstration fixture
-
-All example evidence is centralized in the file-local immutable `DEMO` fixture
-in `src/inspector_ui.cpp`. It is exposed read-only through `demo_fixture()` for
-rendering and tests. It uses only conspicuous fictional identifiers:
-
-- `TEST_PACKAGE.fwsc`;
-- `TEST_COMPONENT_1` and `TEST_COMPONENT_2`;
-- `TEST_DEVICE_A`.
-
-The fixture has `demo_only == true`. It contains no real signatures, offsets,
-flash destinations, compatibility statements or genuine firmware-family names.
+`(234,2)`. Footer hints are centered in y 117–134.
 
 ## State model and safety boundary
 
-The hardware-independent `State` and `transition()` functions use fixed-size
+The hardware-independent browser and live state transitions use fixed-size
 values only. No heap allocation, PSRAM, framebuffer or input-sized collection is
 introduced. `executable_action_count()` is compile-time zero. The public state
 has no execute or flash member, callback, file handle, stream, target connection,
@@ -248,8 +228,7 @@ The SD selection path calls only `sd_mount_read_only_status()`, the catalog,
 `sdreadonly::SdFileStream`, `sdreadonly::inspect_file()` and the portable
 inspection/FWSC/profile-recognition dependencies. It does not call recipe
 validation, preflight, flash write/erase, package building, network, USB host,
-MIDI soft-key, backup, restore, reset or bootloader code. The demo state model
-still has no executable action.
+MIDI soft-key, backup, restore, reset or bootloader code.
 
 Mutable UI state remains bounded: one static catalog, one static inspection
 workspace, one static result, one copied selected metadata record, one three-pointer
@@ -262,15 +241,15 @@ field text. It adds no static
 component copy, heap allocation, SD read, parser pass, CRC pass, framebuffer or
 background task. Exact `sizeof(LiveState)` and linked resource changes remain
 external host/build measurements.
-The Barlow bitmap, glyph and kerning tables, fixture, labels and detail strings
+The Barlow bitmap, glyph and kerning tables, labels and detail strings
 are immutable and consume flash. The generated bitmap payload is 3,273 bytes at
 15 px plus 4,501 bytes at 18 px before glyph/kerning metadata and compiler
 alignment. Exact linked flash/RAM deltas require the external Cardputer build.
 
 ## Host tests
 
-`tests/inspector_ui_test.cpp` covers initial state, section navigation,
-selection bounds, selection preservation, Enter detail, Esc return, verified
+`tests/inspector_ui_test.cpp` covers browser navigation and bounds, live section
+navigation, selection preservation, Enter detail, Esc return, verified
 component-browser entry/unavailability, single and exact 32-component bounds,
 list selection/window scrolling, Enter expansion and exact content selection for
 all 11 detail rows, measured full-value wrapping, expanded scroll bounds, nested
@@ -278,8 +257,8 @@ Esc restoration, repeated boundary keys, malformed-state normalization, types 10
 invalid-result recovery, reset on success/cancellation/malformed/read-failure/
 unsupported replacement, duplicate and long names, physical-arrow normalization,
 glyph lookup, proportional and kerned width measurement, 4-bit RGB565 blending,
-renderer clipping, measured ellipsis, explicit demo status and absence of
-executable actions. Presenter tests additionally cover empty and unterminated
+renderer clipping, measured ellipsis and absence of executable actions.
+Presenter tests additionally cover empty and unterminated
 names, maximum integer metadata, CRC16 endpoints and stale-row clearing for every
 non-success access path that receives an output row.
 
