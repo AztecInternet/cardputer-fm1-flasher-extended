@@ -349,12 +349,24 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L737: `bool live_component_reset_and_invalid_recovery() {`
 - L805: `bool live_component_replacement_lifecycle_matrix() {`
 
+### `tests/installation_ui_test.cpp` (216 lines)
+Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
+- L15: `bool confirmation_actions_and_transition_guard() {`
+- L34: `bool measured_and_indeterminate_progress_mapping() {`
+- L55: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L79: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L113: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L154: `bool result_distinctions_are_evidence_based() {`
+- L182: `bool geometry_typography_and_wrapping_fit() {`
+- L199: `void run(const char *name, bool (*test)()) {`
+- L206: `int main() {`
+
 ### `tests/official_legacy_ota_hardware_enabled_test.cpp` (41 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L24: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (566 lines)
+### `tests/official_legacy_ota_test.cpp` (683 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -376,16 +388,16 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L256: `bool tagged_complete_sequence_and_opaque_read() {`
 - L275: `bool community_completion_wrong_loader_and_source_failures() {`
 - L289: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L309: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L351: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L377: `class FakeLink : public transport::Link {`
-- L384: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L388: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
-- L397: `class ActiveDisconnectLink : public transport::Link {`
-- L408: `transport::IoResult open(uint32_t timeout) override {`
-- L419: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L456: `transport::IoResult delay_ms(uint32_t duration) override {`
-- L462: `bool write_side_disconnect_enters_reconnect_wait() {`
+- L309: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L340: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L382: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L408: `class FakeLink : public transport::Link {`
+- L415: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L419: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L428: `class ActiveDisconnectLink : public transport::Link {`
+- L439: `transport::IoResult open(uint32_t timeout) override {`
+- L450: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L487: `transport::IoResult delay_ms(uint32_t duration) override {`
 
 ### `tests/ota_capability_test.cpp` (150 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`

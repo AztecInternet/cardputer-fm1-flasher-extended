@@ -1045,17 +1045,9 @@ static void show_detail(const HubEntry &e) {
 
     // Turn Wi-Fi off before USB Host / flashing to save battery & RAM
     wifi_off();
-    ui::status("ENTER flash FM-1  ESC back");
-    ui::wait_released();
-    for (;;) {
-        int k = ui::read_key();
-        if (k == 27) return;
-        if (k == '\n') {
-            flasher::flash_path(path);
-            return;
-        }
-        delay(20);
-    }
+    // The downloaded FWSC enters the same automatic validation, target check,
+    // confirmation and request-driven OTA workflow used by SD selection.
+    flasher::flash_path(path);
 }
 
 static void browse_category(CatId cat) {

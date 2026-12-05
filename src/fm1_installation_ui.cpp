@@ -4,13 +4,16 @@
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "firmware_dispatch.h"
 #include "fm1_ota_preflight.h"
+#include "help_ui.h"
 #include "inspection_presenter.h"
 #include "inspector_fonts.h"
+#include "installation_ui.h"
 #include "modes.h"
 #include "official_legacy_ota_hardware.h"
 #include "sd_readonly.h"
@@ -32,6 +35,33 @@ struct PreparationDiagnostics {
     fm1_fwsc_package::Stage last_stage = fm1_fwsc_package::STAGE_COMPLETE;
 };
 
+const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {
+    switch (stage) {
+        case fm1_fwsc_package::STAGE_HEADER: return "Checking package header";
+        case fm1_fwsc_package::STAGE_TABLE: return "Checking component table";
+        case fm1_fwsc_package::STAGE_COMPONENTS: return "Checking package contents";
+        case fm1_fwsc_package::STAGE_PHYSICAL_HASH: return "Checking package integrity";
+        case fm1_fwsc_package::STAGE_COMPLETE: return "Package validated";
+        default: return "Opening firmware package";
+    }
+}
+
+void draw_preparation(fm1_fwsc_package::Stage stage) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Validating Firmware", "PREFLIGHT");
+    ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 37,
+                            preparation_stage_name(stage), ui_present::COLOR_PALE_ORANGE,
+                            ui_present::COLOR_DARK_TEAL);
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 64,
+                            "No changes are being made to the FM-1",
+                            ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    lcd.fillRect(12, 87, 216, 9, ui_present::COLOR_TEAL_DIVIDER);
+    lcd.fillRect(12, 87, 48, 9, ui_present::COLOR_INSTRUMENT_SELECTED);
+    ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+    lcd.endWrite();
+}
+
 const char *reset_reason_name(esp_reset_reason_t reason) {
     switch (reason) {
         case ESP_RST_BROWNOUT: return "brownout";
@@ -45,7 +75,8 @@ const char *reset_reason_name(esp_reset_reason_t reason) {
 }
 
 bool preparation_cancel(void *) {
-    return ui::read_key() == 27;
+    const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+    return input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT;
 }
 
 void preparation_yield(void *) {
@@ -57,6 +88,7 @@ void preparation_checkpoint(void *context, fm1_fwsc_package::Stage stage,
     PreparationDiagnostics &diagnostics = *static_cast<PreparationDiagnostics *>(context);
     if (stage == diagnostics.last_stage) return;
     diagnostics.last_stage = stage;
+    draw_preparation(stage);
     ulog("FWSC %s: %lu/%lu, %lums, heap %lu, stack %lu",
          fm1_fwsc_package::stage_name(stage),
          static_cast<unsigned long>(processed), static_cast<unsigned long>(total),
@@ -202,12 +234,9 @@ bool prepare_selected(const sdreadonly::CatalogEntry &selected,
                       fm1_ota_preflight::PackageReport *report,
                       fm1_fwsc_package::Package *package) {
     if (!stream || !report || !package) return false;
-    ui::clear_log();
-    ui::console("Preparing Firmware", ui::YELLOW);
-    ulog("Opening %s", selected.name);
+    draw_preparation(fm1_fwsc_package::STAGE_START);
     const esp_reset_reason_t reset_reason = esp_reset_reason();
     ulog("Reset reason: %s (%d)", reset_reason_name(reset_reason), static_cast<int>(reset_reason));
-    ui::status("Validating actual file... ESC cancel");
     if (!stream->open(selected.path)) {
         *report = fm1_ota_preflight::PackageReport{};
         snprintf(report->filename, sizeof report->filename, "%s", selected.name);
@@ -232,68 +261,92 @@ bool prepare_selected(const sdreadonly::CatalogEntry &selected,
                                               options, package);
 }
 
-bool wait_continue(const char *status) {
-    ui::status("%s", status);
-    ui::wait_released();
+static constexpr uint8_t DETAIL_VISIBLE_LINES = 5;
+static constexpr uint8_t DETAIL_MAX_LINES = 40;
+
+struct DetailLines {
+    uint8_t count = 0;
+    char lines[DETAIL_MAX_LINES][96] = {};
+};
+
+void add_detail(DetailLines *details, const char *format, ...) {
+    if (!details || details->count >= DETAIL_MAX_LINES) return;
+    va_list args;
+    va_start(args, format);
+    vsnprintf(details->lines[details->count], sizeof details->lines[details->count], format, args);
+    va_end(args);
+    details->count++;
+}
+
+void show_details(const char *title, const DetailLines &details) {
+    uint8_t scroll = 0;
     for (;;) {
-        const int key = ui::read_key();
-        if (!key) { delay(15); continue; }
-        if (key == 27) return false;
-        if (key == '\n' || key == '/' || key == ui_key::RIGHT) return true;
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        char position[16];
+        snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(scroll) + 1,
+                 static_cast<unsigned>(details.count > DETAIL_VISIBLE_LINES
+                                           ? details.count - DETAIL_VISIBLE_LINES + 1 : 1));
+        ui_present::instrument_header(title, position);
+        for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
+            const uint8_t line = scroll + row;
+            if (line >= details.count) break;
+            ui_present::fitted_text(inspector_fonts::Barlow15, 8,
+                                    26 + row * inspector_fonts::Barlow15.line_height,
+                                    216, details.lines[line], ui_present::COLOR_PALE_ORANGE,
+                                    ui_present::COLOR_DARK_TEAL);
+        }
+        if (scroll > 0)
+            lcd.fillTriangle(234, 27, 230, 32, 238, 32, ui_present::COLOR_PALE_ORANGE);
+        if (scroll + DETAIL_VISIBLE_LINES < details.count)
+            lcd.fillTriangle(234, 104, 230, 99, 238, 99, ui_present::COLOR_PALE_ORANGE);
+        ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+        lcd.endWrite();
+        ui::wait_released();
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) {
+                ui::wait_released();
+                return;
+            }
+            if (input == contextual_ui::INPUT_UP && scroll > 0) { --scroll; break; }
+            if (input == contextual_ui::INPUT_DOWN && scroll + DETAIL_VISIBLE_LINES < details.count) {
+                ++scroll;
+                break;
+            }
+            delay(15);
+        }
     }
 }
 
-bool review_package(const fm1_ota_preflight::PackageReport &package) {
-    ui::clear_log();
-    ui::console("Package Validation",
-                package.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE ? ui::GREEN : ui::RED);
+DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {
+    DetailLines details;
     char size[24];
     inspection_presenter::format_size(package.file_size, size, sizeof size);
-    ulog("File: %s", package.filename);
-    ulog("Size: %s", size);
-    ulog("FWSC: %s", package.format_identity[0] ? package.format_identity : "unknown");
-    ulog("Class: %s", package.package_class[0] ? package.package_class : "unsupported");
-    ulog("Logical: %lu bytes", static_cast<unsigned long>(package.logical_size));
-    ulog("Validation: %s", fm1_ota_preflight::package_status_name(package.status));
-    ulog("Application: %lu bytes", static_cast<unsigned long>(package.application_size));
-    ulog("Loader: %lu bytes", static_cast<unsigned long>(package.loader_size));
-    if (!wait_continue("ENTER details  ESC cancel")) return false;
-
-    static constexpr uint8_t COMPONENTS_PER_PAGE = 7;
-    for (uint8_t first = 0; first < package.component_count; first += COMPONENTS_PER_PAGE) {
-        ui::clear_log();
-        ui::console("FWSC Components", ui::CYAN);
-        ulog("Components: %u", package.component_count);
-        const uint8_t end = package.component_count - first < COMPONENTS_PER_PAGE
-                                ? package.component_count : first + COMPONENTS_PER_PAGE;
-        for (uint8_t i = first; i < end; ++i) {
-            const fm1_ota_preflight::ComponentSummary &component = package.components[i];
-            ulog("%s T%u %luB %s%s", component.name,
-                 static_cast<unsigned>(component.type), static_cast<unsigned long>(component.size),
-                 component.encrypted ? "ENC" : (component.crc_verified ? "CRC OK" : "CRC FAIL"),
-                 component.opaque_preserved ? " PRESERVED" : "");
-        }
-        if (!wait_continue(end < package.component_count
-                               ? "ENTER more parts  ESC cancel"
-                               : "ENTER hashes  ESC cancel")) return false;
+    add_detail(&details, "File: %s", package.filename);
+    add_detail(&details, "Size: %s", size);
+    add_detail(&details, "Identity: %s", package.format_identity[0] ? package.format_identity : "unknown");
+    add_detail(&details, "Package class: %s", package.package_class[0] ? package.package_class : "unsupported");
+    add_detail(&details, "Validation: %s", fm1_ota_preflight::package_status_name(package.status));
+    add_detail(&details, "Logical bytes: %lu", static_cast<unsigned long>(package.logical_size));
+    add_detail(&details, "Application: %lu bytes", static_cast<unsigned long>(package.application_size));
+    add_detail(&details, "Updater: %lu bytes", static_cast<unsigned long>(package.loader_size));
+    add_detail(&details, "Components: %u", static_cast<unsigned>(package.component_count));
+    for (uint8_t i = 0; i < package.component_count && details.count < DETAIL_MAX_LINES - 6; ++i) {
+        const fm1_ota_preflight::ComponentSummary &component = package.components[i];
+        add_detail(&details, "%s T%u %luB %s%s", component.name,
+                   static_cast<unsigned>(component.type), static_cast<unsigned long>(component.size),
+                   component.encrypted ? "ENC" : (component.crc_verified ? "CRC OK" : "CRC FAIL"),
+                   component.opaque_preserved ? " PRESERVED" : "");
     }
-
-    ui::clear_log();
-    ui::console("Package Hashes",
-                package.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE ? ui::GREEN : ui::RED);
-    ulog("SHA-256:");
-    ulog("%.32s", package.package_sha256[0] ? package.package_sha256 : "not available");
-    if (package.package_sha256[0]) ulog("%s", package.package_sha256 + 32);
-    ulog("Loader SHA-256:");
-    ulog("%.32s", package.loader_sha256[0] ? package.loader_sha256 : "not available");
-    if (package.loader_sha256[0]) ulog("%s", package.loader_sha256 + 32);
-    ulog("Result: %s", package.reason);
-    if (package.status != fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE) {
-        ui::status("Any key: back");
-        wait_back();
-        return false;
-    }
-    return wait_continue("ENTER identify FM-1  ESC cancel");
+    add_detail(&details, "Package SHA-256:");
+    add_detail(&details, "%.32s", package.package_sha256[0] ? package.package_sha256 : "not available");
+    if (package.package_sha256[0]) add_detail(&details, "%s", package.package_sha256 + 32);
+    add_detail(&details, "Updater SHA-256:");
+    add_detail(&details, "%.32s", package.loader_sha256[0] ? package.loader_sha256 : "not available");
+    if (package.loader_sha256[0]) add_detail(&details, "%s", package.loader_sha256 + 32);
+    add_detail(&details, "Result: %s", package.reason);
+    return details;
 }
 
 fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {
@@ -308,11 +361,19 @@ fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus
 }
 
 fm1_ota_preflight::TargetReport identify_target() {
-    ui::clear_log();
-    ui::console("Identify FM-1", ui::YELLOW);
-    ulog("Read-only USB-MIDI commands 0x11 and 0x31.");
-    ulog("Connect the powered-on original FM-1.");
-    ui::status("Waiting for USB-MIDI...");
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Checking FM-1", "PREFLIGHT");
+    ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 35,
+                            "Connect the powered-on FM-1", ui_present::COLOR_PALE_ORANGE,
+                            ui_present::COLOR_DARK_TEAL);
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 62,
+                            "Reading device identity and updater status",
+                            ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    lcd.fillRect(12, 87, 216, 9, ui_present::COLOR_TEAL_DIVIDER);
+    lcd.fillRect(12, 87, 48, 9, ui_present::COLOR_INSTRUMENT_SELECTED);
+    ui_present::instrument_action_bar({});
+    lcd.endWrite();
     usbkey::bus_float();
     char identity[fm1_ota_preflight::TARGET_IDENTITY_SIZE] = {};
     char error[96] = {};
@@ -328,81 +389,258 @@ fm1_ota_preflight::TargetReport identify_target() {
     return target;
 }
 
-bool review_summary(const fm1_ota_preflight::PackageReport &package,
-                     const fm1_ota_preflight::TargetReport &target,
-                     const official_legacy_ota::Selection &selection,
-                     bool selected) {
-    ui::clear_log();
-    ui::console("Installation 1/3", ui::ORANGE);
-    ulog("Firmware: %s", package.format_identity);
-    ulog("Package class: %s", package.package_class);
-    ulog("Package SHA-256:");
-    ulog("%.32s", package.package_sha256);
-    ulog("%s", package.package_sha256 + 32);
-    if (!wait_continue("ENTER next  ESC cancel")) return false;
-
-    ui::clear_log();
-    ui::console("Installation 2/3", ui::ORANGE);
-    ulog("Loader SHA-256:");
-    ulog("%.32s", package.loader_sha256);
-    ulog("%s", package.loader_sha256 + 32);
-    ulog("USB: %04X:%04X", target.vid, target.pid);
-    ulog("Identity: %s", target.identity[0] ? target.identity : "not identified");
-    ulog("Capability: %s", fm1_ota_preflight::capability_status_name(target.capability));
-    if (!wait_continue("ENTER next  ESC cancel")) return false;
-
-    ui::clear_log();
-    ui::console("Installation 3/3",
-                fm1_ota_preflight::preparation_ready(package, target) ? ui::ORANGE : ui::RED);
-    ulog("Update mode: %s", selected ? official_legacy_ota::mode_name(selection.mode) : "BLOCKED");
-    ulog("Target: %s", fm1_ota_preflight::target_status_name(target.status));
-    ulog("Preflight: %s", fm1_ota_preflight::preparation_ready(package, target) ? "CANDIDATE READY" : "BLOCKED");
-    ulog("Reason: %s", selected ? selection.reason : selection.reason[0] ? selection.reason : target.reason);
-    ulog("Risk: interruption may leave the FM-1 unusable.");
-    ulog("Do not start if Cardputer or FM-1 power is low.");
-    return true;
+DetailLines installation_details(const fm1_ota_preflight::PackageReport &package,
+                                 const fm1_ota_preflight::TargetReport &target,
+                                 const official_legacy_ota::Selection &selection,
+                                 bool selected) {
+    DetailLines details = package_details(package);
+    add_detail(&details, "USB: %04X:%04X", target.vid, target.pid);
+    add_detail(&details, "Device: %s", target.identity[0] ? target.identity : "not identified");
+    add_detail(&details, "Capability: %s", fm1_ota_preflight::capability_status_name(target.capability));
+    add_detail(&details, "Target check: %s", fm1_ota_preflight::target_status_name(target.status));
+    add_detail(&details, "Install mode: %s", selected ? official_legacy_ota::mode_name(selection.mode) : "BLOCKED");
+    add_detail(&details, "Compatibility: %s",
+               selected ? selection.reason : selection.reason[0] ? selection.reason : target.reason);
+    return details;
 }
 
-bool installation_cancel(void *) {
-    return ui::read_key() == 27;
+void draw_confirmation(const fm1_ota_preflight::PackageReport &package,
+                       const fm1_ota_preflight::TargetReport &target,
+                       const official_legacy_ota::Selection &selection,
+                       bool selected, bool ready, bool armed) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header(armed ? "Confirm Installation" : "Confirm Installation");
+    ui_present::fitted_text(inspector_fonts::BarlowMedium18, 8, 27, 224,
+                            package.format_identity[0] ? package.format_identity : package.filename,
+                            ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
+    char device[64];
+    snprintf(device, sizeof device, "Device: %s", target.identity[0] ? target.identity : "not identified");
+    ui_present::fitted_text(inspector_fonts::Barlow15, 8, 50, 224, device,
+                            ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    char compatibility[96];
+    if (selected) {
+        snprintf(compatibility, sizeof compatibility, "Package validated - %s mode",
+                 official_legacy_ota::mode_name(selection.mode));
+    } else {
+        snprintf(compatibility, sizeof compatibility, "Blocked: %s",
+                 selection.reason[0] ? selection.reason : target.reason);
+    }
+    ui_present::fitted_text(inspector_fonts::Barlow15, 8, 68, 224, compatibility,
+                            ready ? ui_present::COLOR_PALE_TEAL : ui_present::COLOR_ERROR,
+                            ui_present::COLOR_DARK_TEAL);
+    ui_present::fitted_text(inspector_fonts::Barlow15, 8, 90, 224,
+                            armed ? "Press INSTALL again. Keep both devices connected."
+                                  : "Keep both devices powered and connected.",
+                            ui_present::COLOR_WARNING, ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_action_bar(installation_ui::confirmation_actions(ready));
+    lcd.endWrite();
 }
 
-const char *progress_name(official_legacy_ota::Stage stage) {
-    switch (stage) {
-        case official_legacy_ota::STAGE_IDENTIFY: return "Connecting to FM-1";
-        case official_legacy_ota::STAGE_AUTHORIZE: return "Staging loader";
-        case official_legacy_ota::STAGE_LOADER: return "Staging loader";
-        case official_legacy_ota::STAGE_RECONNECT_LOADER: return "Waiting for FM-1 to reconnect";
-        case official_legacy_ota::STAGE_APPLICATION: return "Installing firmware";
-        case official_legacy_ota::STAGE_RECONNECT_APPLICATION: return "Waiting for FM-1 to reconnect";
-        case official_legacy_ota::STAGE_VERIFY: return "Verifying installation";
-        case official_legacy_ota::STAGE_DONE: return "Installation verified";
-        default: return "Installation";
+struct ProgressUi {
+    installation_ui::ProgressState presentation;
+    bool drawn = false;
+    bool completion_established = false;
+};
+
+void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {
+    lcd.fillRect(installation_ui::PROGRESS_X, installation_ui::PROGRESS_Y,
+                 installation_ui::PROGRESS_WIDTH, installation_ui::PROGRESS_HEIGHT,
+                 ui_present::COLOR_TEAL_DIVIDER);
+    if (view.mode == installation_ui::PROGRESS_MEASURED) {
+        lcd.fillRect(installation_ui::PROGRESS_X, installation_ui::PROGRESS_Y,
+                     installation_ui::measured_progress_width(view.percent),
+                     installation_ui::PROGRESS_HEIGHT, ui_present::COLOR_INSTRUMENT_SELECTED);
+    }
+    if (view.mode == installation_ui::PROGRESS_INDETERMINATE) {
+        lcd.fillRect(installation_ui::indeterminate_progress_x(phase),
+                     installation_ui::PROGRESS_Y, 48, installation_ui::PROGRESS_HEIGHT,
+                     ui_present::COLOR_INSTRUMENT_SELECTED);
+    } else if (view.mode == installation_ui::PROGRESS_WAITING) {
+        const int scanner_x = installation_ui::scanner_progress_x(phase);
+        lcd.fillRect(scanner_x, installation_ui::PROGRESS_Y,
+                     installation_ui::SCANNER_WIDTH, installation_ui::PROGRESS_HEIGHT,
+                     ui_present::COLOR_WARNING);
+        lcd.fillRect(scanner_x + 12, installation_ui::PROGRESS_Y, 16,
+                     installation_ui::PROGRESS_HEIGHT, ui_present::COLOR_PALE_ORANGE);
     }
 }
 
-void installation_progress(void *, official_legacy_ota::Stage stage, uint8_t percent) {
-    ui::clear_log();
-    ui::console(progress_name(stage), stage == official_legacy_ota::STAGE_DONE ? ui::GREEN : ui::YELLOW);
-    ulog("Progress: %u%%", static_cast<unsigned>(percent));
-    ui::status("ESC cancel");
+void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {
+    if (!state) return;
+    char elapsed[24];
+    installation_ui::format_elapsed(
+        installation_ui::elapsed_installation_ms(state->presentation, now_ms),
+        elapsed, sizeof elapsed);
+    lcd.fillRect(0, 58, 240, 24, ui_present::COLOR_DARK_TEAL);
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 62, elapsed,
+                            ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+}
+
+void draw_progress_screen(ProgressUi *state) {
+    if (!state) return;
+    const installation_ui::ProgressPresentation view =
+        installation_ui::progress_presentation(state->presentation.stage,
+                                               state->presentation.percent,
+                                               state->presentation.waiting);
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header(view.title);
+    ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 31, view.status,
+                            ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
+    if (view.show_percent) {
+        char percent[8];
+        snprintf(percent, sizeof percent, "%u%%", static_cast<unsigned>(view.percent));
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 59, percent,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    } else if (view.mode == installation_ui::PROGRESS_WAITING) {
+        draw_elapsed(state, millis());
+    } else {
+        ui_present::text_center(inspector_fonts::Barlow15, 120, 62, view.detail,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    }
+    draw_progress_bar(view, state->presentation.animation_phase);
+    ui_present::instrument_action_bar(installation_ui::critical_actions());
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 111, "DO NOT DISCONNECT",
+                            ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
+    lcd.endWrite();
+    state->drawn = true;
+}
+
+void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {
+    ProgressUi *state = static_cast<ProgressUi *>(context);
+    if (!state) return;
+    const installation_ui::ProgressRefresh refresh = installation_ui::observe_progress(
+        &state->presentation, stage, percent, millis());
+    if (stage == official_legacy_ota::STAGE_VERIFY || stage == official_legacy_ota::STAGE_DONE)
+        state->completion_established = true;
+    if (!state->drawn || refresh == installation_ui::PROGRESS_REFRESH_SCREEN) {
+        draw_progress_screen(state);
+        return;
+    }
+    if (refresh == installation_ui::PROGRESS_REFRESH_NONE) return;
+    const installation_ui::ProgressPresentation view =
+        installation_ui::progress_presentation(state->presentation.stage,
+                                               state->presentation.percent,
+                                               state->presentation.waiting);
+    lcd.startWrite();
+    if (view.mode == installation_ui::PROGRESS_MEASURED) {
+        lcd.fillRect(0, 58, 240, 24, ui_present::COLOR_DARK_TEAL);
+        char value[8];
+        snprintf(value, sizeof value, "%u%%", static_cast<unsigned>(view.percent));
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 59, value,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    }
+    draw_progress_bar(view, state->presentation.animation_phase);
+    lcd.endWrite();
+}
+
+bool installation_cancel(void *context) {
+    ProgressUi *state = static_cast<ProgressUi *>(context);
+    if (!state) return false;
+    const uint32_t now = millis();
+    const installation_ui::ProgressRefresh refresh =
+        installation_ui::service_progress(&state->presentation, now);
+    if (state->drawn && refresh == installation_ui::PROGRESS_REFRESH_SCREEN) {
+        draw_progress_screen(state);
+    } else if (state->drawn && refresh != installation_ui::PROGRESS_REFRESH_NONE) {
+        const installation_ui::ProgressPresentation view =
+            installation_ui::progress_presentation(state->presentation.stage,
+                                                   state->presentation.percent,
+                                                   state->presentation.waiting);
+        lcd.startWrite();
+        if (refresh == installation_ui::PROGRESS_REFRESH_BAR ||
+            refresh == installation_ui::PROGRESS_REFRESH_BAR_AND_DETAIL)
+            draw_progress_bar(view, state->presentation.animation_phase);
+        if (refresh == installation_ui::PROGRESS_REFRESH_DETAIL ||
+            refresh == installation_ui::PROGRESS_REFRESH_BAR_AND_DETAIL)
+            draw_elapsed(state, now);
+        lcd.endWrite();
+    }
+    const int key = ui::read_key();
+    const bool safe_pre_activation = !state->drawn ||
+                                     state->presentation.stage == official_legacy_ota::STAGE_IDENTIFY ||
+                                     state->presentation.stage == official_legacy_ota::STAGE_AUTHORIZE;
+    return safe_pre_activation && key == 27;
+}
+
+void draw_result_icon(installation_ui::ResultKind kind) {
+    const uint16_t color = kind == installation_ui::RESULT_VERIFIED
+                               ? ui_present::COLOR_INSTRUMENT_SELECTED
+                               : kind == installation_ui::RESULT_COMPLETED_UNVERIFIED
+                                     ? ui_present::COLOR_WARNING : ui_present::COLOR_ERROR;
+    lcd.drawCircle(120, 41, 13, color);
+    if (kind == installation_ui::RESULT_VERIFIED) {
+        lcd.drawWideLine(112, 41, 117, 46, 3, color);
+        lcd.drawWideLine(117, 46, 128, 34, 3, color);
+    } else if (kind == installation_ui::RESULT_COMPLETED_UNVERIFIED) {
+        lcd.drawFastVLine(120, 33, 11, color);
+        lcd.fillCircle(120, 49, 2, color);
+    } else {
+        lcd.drawWideLine(113, 34, 127, 48, 3, color);
+        lcd.drawWideLine(113, 48, 127, 34, 3, color);
+    }
 }
 
 void show_result(official_legacy_ota_transport::Result result,
-                 const official_legacy_ota::Session &session) {
-    ui::clear_log();
-    const bool success = result == official_legacy_ota_transport::RESULT_COMPLETE;
-    ui::console(success ? "Installation Verified" : "Installation Failed",
-                success ? ui::GREEN : ui::RED);
-    ulog("Result: %s", official_legacy_ota_transport::result_text(result));
-    if (result == official_legacy_ota_transport::RESULT_SESSION_FAILED)
-        ulog("Reason: %s", session.failure_text());
-    if (result == official_legacy_ota_transport::RESULT_INTERRUPTED_ACTIVE_UPDATE)
-        ulog("The update was interrupted after activation.");
-    else if (result == official_legacy_ota_transport::RESULT_CANCELLED_BEFORE_ACTIVATION)
-        ulog("Cancelled before firmware activation.");
-    ui::status("Any key: restart Advanced");
-    wait_back();
+                 const official_legacy_ota::Session &session,
+                 bool completion_established) {
+    const installation_ui::ResultPresentation view = installation_ui::result_presentation(
+        result, session.failure(), completion_established);
+    DetailLines details;
+    add_detail(&details, "Transport result: %s", official_legacy_ota_transport::result_text(result));
+    add_detail(&details, "Session state: %s", session.failure_text());
+    add_detail(&details, "Protocol mode: %s", official_legacy_ota::mode_name(session.mode()));
+    add_detail(&details, "Completion established: %s", completion_established ? "yes" : "no");
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header(view.header);
+        draw_result_icon(view.kind);
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 57, view.status,
+                                view.kind == installation_ui::RESULT_VERIFIED
+                                    ? ui_present::COLOR_PALE_ORANGE
+                                    : view.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED
+                                          ? ui_present::COLOR_WARNING : ui_present::COLOR_ERROR,
+                                ui_present::COLOR_DARK_TEAL);
+        help_ui::WrappedText wrapped;
+        help_ui::wrap_text(inspector_fonts::Barlow15, view.explanation, 224, &wrapped);
+        const ui_type::Rect explanation_clip = {8, 74, 224, 34};
+        for (uint8_t row = 0; row < wrapped.count && row < 2; ++row) {
+            const int x = 120 - ui_type::text_width(inspector_fonts::Barlow15,
+                                                    wrapped.lines[row]) / 2;
+            ui_present::text(inspector_fonts::Barlow15, x,
+                             74 + row * inspector_fonts::Barlow15.line_height,
+                             wrapped.lines[row], ui_present::COLOR_PALE_TEAL,
+                             ui_present::COLOR_DARK_TEAL, 0, &explanation_clip);
+        }
+        ui_present::instrument_action_bar(installation_ui::result_actions());
+        lcd.endWrite();
+        ui::wait_released();
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_ACTION_CENTER) {
+                show_details("Installation Details", details);
+                break;
+            }
+            if (input == contextual_ui::INPUT_ACTION_RIGHT || input == contextual_ui::INPUT_SELECT) {
+                ui::wait_released();
+                return;
+            }
+            delay(15);
+        }
+    }
+}
+
+void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Validation Failed", "BLOCKED");
+    ui_present::instrument_body_line(32, "Firmware package could not be validated.",
+                                     ui_present::COLOR_ERROR);
+    ui_present::instrument_body_line(58, package.reason, ui_present::COLOR_PALE_TEAL);
+    ui_present::instrument_action_bar({"BACK", "DETAILS", nullptr});
+    lcd.endWrite();
 }
 
 void installation_confirmation(const fm1_ota_preflight::PackageReport &package_report,
@@ -412,55 +650,56 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
     official_legacy_ota::Selection selection;
     bool selected = fm1_ota_preflight::select_installation(package, target, false,
                                                            &config, &selection);
-    if (!review_summary(package_report, target, selection, selected)) return;
-    const bool ready = fm1_ota_preflight::preparation_ready(package_report, target) && selected;
-    fm1_ota_preflight::ConfirmationState state = fm1_ota_preflight::CONFIRM_REVIEW;
-    ui::status(ready ? "ENTER arm installation  ESC cancel" : "Any key: restart");
+    bool ready = fm1_ota_preflight::preparation_ready(package_report, target) && selected;
+    bool armed = false;
+    DetailLines details = installation_details(package_report, target, selection, selected);
+    draw_confirmation(package_report, target, selection, selected, ready, armed);
     ui::wait_released();
     for (;;) {
         const int key = ui::read_key();
         if (!key) { delay(15); continue; }
-        fm1_ota_preflight::ConfirmationInput input = fm1_ota_preflight::CONFIRM_INPUT_NONE;
-        if (key == 27) input = fm1_ota_preflight::CONFIRM_INPUT_CANCEL;
-        else if (key == '\n') input = fm1_ota_preflight::CONFIRM_INPUT_ENTER;
-        else if (key == 'l') input = fm1_ota_preflight::CONFIRM_INPUT_LOCK_KEY;
-        state = fm1_ota_preflight::confirm_transition(state, input, ready);
-        if (!ready || state == fm1_ota_preflight::CONFIRM_CANCELLED) return;
-        if (state == fm1_ota_preflight::CONFIRM_ARMED) {
+        const installation_ui::ConfirmationEffect effect =
+            installation_ui::confirmation_effect(key, ready, armed);
+        if (effect == installation_ui::CONFIRM_EFFECT_BACK) {
+            ui::wait_released();
+            return;
+        }
+        if (effect == installation_ui::CONFIRM_EFFECT_DETAILS) {
+            show_details("Installation Details", details);
+            draw_confirmation(package_report, target, selection, selected, ready, armed);
+            continue;
+        }
+        if (effect == installation_ui::CONFIRM_EFFECT_ARM) {
             if (selection.confirmation_required &&
                 !fm1_ota_preflight::select_installation(package, target, true,
                                                         &config, &selection)) {
-                ui::clear_log();
-                ui::console("Installation Blocked", ui::RED);
-                ulog("Reason: %s", selection.reason);
-                ui::status("Any key: restart Advanced");
-                wait_back();
-                return;
+                selected = false;
+                ready = false;
             }
             if (selection.mode == official_legacy_ota::MODE_MIGRATION) {
-                ui::clear_log();
-                ui::console("Installation Blocked", ui::RED);
-                ulog("Reason: migration selection did not resolve to an executable protocol.");
-                ui::status("Any key: restart Advanced");
-                wait_back();
-                return;
+                selected = false;
+                ready = false;
+                snprintf(selection.reason, sizeof selection.reason,
+                         "migration selection did not resolve to an executable protocol");
             }
-            ui::clear_log();
-            ui::console("Ready to Install", ui::ORANGE);
-            ulog("File: %s", package_report.filename);
-            ulog("Target: %s", target.identity);
-            ulog("Mode: %s", official_legacy_ota::mode_name(selection.mode));
-            ulog("Keep both devices powered and connected.");
-            ui::status("Press L to INSTALL  ESC cancel");
-        } else if (state == fm1_ota_preflight::CONFIRM_LOCKED) {
+            armed = ready;
+            details = installation_details(package_report, target, selection, selected);
+            draw_confirmation(package_report, target, selection, selected, ready, armed);
+            ui::wait_released();
+            continue;
+        }
+        if (effect == installation_ui::CONFIRM_EFFECT_INSTALL) {
+            ui::wait_released();
             official_legacy_ota::Session session;
+            ProgressUi progress;
             const official_legacy_ota_transport::Result result =
                 official_legacy_ota_hardware::run(&session, package, config, selection, 12000,
-                                                  installation_cancel, nullptr,
-                                                  installation_progress, nullptr);
+                                                   installation_cancel, &progress,
+                                                   installation_progress, &progress);
             if (result != official_legacy_ota_transport::RESULT_INVALID_ARGUMENT ||
                 official_legacy_ota_hardware::enabled()) {
-                show_result(result, session);
+                ui::wait_released();
+                show_result(result, session, progress.completion_established);
                 return;
             }
             ui::clear_log();
@@ -479,10 +718,26 @@ void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_m
     sdreadonly::SdFileStream stream;
     fm1_ota_preflight::PackageReport package;
     fm1_fwsc_package::Package prepared_package;
-    if (!prepare_selected(selected, &stream, &package, &prepared_package)) return;
-    if (review_package(package)) {
-        const fm1_ota_preflight::TargetReport target = identify_target();
-        installation_confirmation(package, prepared_package, target);
+    if (!prepare_selected(selected, &stream, &package, &prepared_package)) {
+        stream.close();
+        return;
+    }
+    if (package.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE) {
+        installation_confirmation(package, prepared_package, identify_target());
+    } else {
+        DetailLines details = package_details(package);
+        draw_validation_failed(package);
+        ui::wait_released();
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_ACTION_CENTER) {
+                show_details("Validation Details", details);
+                draw_validation_failed(package);
+                continue;
+            }
+            if (input == contextual_ui::INPUT_ACTION_LEFT || input == contextual_ui::INPUT_BACK) break;
+            delay(15);
+        }
     }
     stream.close();
     modes::restart_into(return_mode);

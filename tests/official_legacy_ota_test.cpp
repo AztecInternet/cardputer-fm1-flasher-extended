@@ -306,6 +306,37 @@ bool invalid_requests_reconnect_timeout_and_final_build() {
     return true;
 }
 
+bool explicit_authorization_refusal_and_transfer_idle_boundary() {
+    Fixture f;
+    ota::Selection s = selection(f, "FM1_OFFICIAL_OPEN", ota::CAPABILITY_VALID);
+    ota::Action action;
+    auto id = identity("FM1_OFFICIAL_OPEN");
+    auto cap = capability(f.config);
+
+    ota::Session refused;
+    CHECK(refused.begin(f.package, f.config, s, 0, &action));
+    CHECK(refused.receive(id.data(), id.size(), 1, &action));
+    CHECK(refused.receive(cap.data(), cap.size(), 2, &action));
+    auto rejected = arm_ack(false);
+    CHECK(!refused.receive(rejected.data(), rejected.size(), 3, &action));
+    CHECK(refused.failure() == ota::FAILURE_AUTHORIZATION_REFUSED);
+    CHECK(action.type == ota::ACTION_FAILED);
+
+    s.mode = ota::MODE_LOADER;
+    snprintf(s.target_identity, sizeof s.target_identity, "%s", s.loader_identity);
+    ota::Session idle;
+    CHECK(idle.begin(f.package, f.config, s, 0, &action));
+    auto loader = identity(s.loader_identity);
+    CHECK(idle.receive(loader.data(), loader.size(), 1, &action));
+    CHECK(idle.state() == ota::STATE_APPLICATION_TRANSFER);
+    CHECK(idle.tick(2000, &action));
+    CHECK(idle.state() == ota::STATE_APPLICATION_TRANSFER);
+    CHECK(!idle.tick(2001, &action));
+    CHECK(idle.failure() == ota::FAILURE_TRANSFER_TIMEOUT);
+    CHECK(action.type == ota::ACTION_FAILED);
+    return true;
+}
+
 bool active_transfer_disconnects_resume_by_validated_identity() {
     Fixture f("FM-1_901");
     ota::Selection s = selection(f, "FM-1_481", ota::CAPABILITY_TIMED_OUT);
@@ -459,6 +490,90 @@ public:
     }
 };
 
+class NoisyApplicationLink : public transport::Link {
+public:
+    std::vector<uint8_t> identity_reply;
+    std::vector<uint8_t> usb_reply;
+    size_t usb_reply_at = 0;
+    uint32_t now = 0;
+    unsigned cancellation_polls = 0;
+    unsigned noise_reads = 0;
+    bool connected_value = false;
+    bool identity_sent = false;
+
+    transport::IoResult open(uint32_t) override {
+        connected_value = true;
+        return transport::IO_OK;
+    }
+    void close() override { connected_value = false; }
+    bool connected() const override { return connected_value; }
+    transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {
+        *moved = length;
+        return transport::IO_OK;
+    }
+    transport::IoResult read(uint8_t *out, size_t capacity, uint32_t timeout,
+                             size_t *received) override {
+        now += timeout;
+        if (!identity_sent) {
+            usb_reply.assign(transport::MAX_USB_MIDI_BYTES, 0);
+            size_t usb_n = 0;
+            if (!transport::packetize(identity_reply.data(), identity_reply.size(),
+                                      usb_reply.data(), usb_reply.size(), &usb_n))
+                return transport::IO_FAILED;
+            usb_reply.resize(usb_n);
+            identity_sent = true;
+        } else if (usb_reply_at >= usb_reply.size()) {
+            if ((noise_reads++ & 1u) == 0) {
+                usb_reply = {0x09, 0x90, 60, 100};
+            } else {
+                const auto ignored = frame(0x31);
+                usb_reply.assign(transport::MAX_USB_MIDI_BYTES, 0);
+                size_t usb_n = 0;
+                if (!transport::packetize(ignored.data(), ignored.size(), usb_reply.data(),
+                                          usb_reply.size(), &usb_n))
+                    return transport::IO_FAILED;
+                usb_reply.resize(usb_n);
+            }
+            usb_reply_at = 0;
+        }
+        size_t take = usb_reply.size() - usb_reply_at;
+        if (take > capacity) take = capacity - capacity % 4;
+        if (!take) return transport::IO_FAILED;
+        memcpy(out, usb_reply.data() + usb_reply_at, take);
+        usb_reply_at += take;
+        *received = take;
+        return transport::IO_OK;
+    }
+    uint32_t now_ms() const override { return now; }
+    bool cancelled() const override {
+        ++const_cast<NoisyApplicationLink *>(this)->cancellation_polls;
+        return false;
+    }
+    transport::IoResult delay_ms(uint32_t duration) override {
+        now += duration;
+        return transport::IO_OK;
+    }
+};
+
+bool unrelated_midi_and_ui_polling_do_not_extend_transfer_deadline() {
+    Fixture f;
+    ota::Selection s = selection(f, "FM1_OFFICIAL_OPEN", ota::CAPABILITY_VALID);
+    s.mode = ota::MODE_LOADER;
+    snprintf(s.target_identity, sizeof s.target_identity, "%s", s.loader_identity);
+    NoisyApplicationLink link;
+    link.identity_reply = identity(s.loader_identity);
+    ota::Session session;
+    transport::Adapter adapter(link);
+    CHECK(adapter.start(&session, f.package, f.config, s, 1000) ==
+          transport::RESULT_SESSION_FAILED);
+    CHECK(session.failure() == ota::FAILURE_TRANSFER_TIMEOUT);
+    CHECK(link.now >= f.config.application_idle_ms);
+    CHECK(link.cancellation_polls > 1);
+    CHECK(link.noise_reads > 1);
+    CHECK(!link.connected());
+    return true;
+}
+
 bool write_side_disconnect_enters_reconnect_wait() {
     Fixture f;
     ota::Selection s = selection(f, "FM1_OFFICIAL_OPEN", ota::CAPABILITY_VALID);
@@ -556,11 +671,13 @@ int main() {
     run("tagged complete sequence and opaque read", tagged_complete_sequence_and_opaque_read);
     run("community completion loader and source failures", community_completion_wrong_loader_and_source_failures);
     run("invalid requests reconnect and verification", invalid_requests_reconnect_timeout_and_final_build);
+    run("authorization refusal and transfer idle boundary", explicit_authorization_refusal_and_transfer_idle_boundary);
     run("active transfer disconnect identity continuation", active_transfer_disconnects_resume_by_validated_identity);
     run("active transfer reconnect bounded and fail closed", active_transfer_reconnect_is_bounded_and_fails_closed);
     run("cancellation and hardware lock", cancellation_and_hardware_lock);
     run("reconnect progress while waiting and verifying", reconnect_progress_is_reported_while_waiting_and_verifying);
     run("transport partial disconnect and repeated cleanup", transport_partial_disconnect_and_repeated_cleanup);
     run("write-side disconnect enters reconnect wait", write_side_disconnect_enters_reconnect_wait);
+    run("unrelated MIDI and UI polling preserve transfer deadline", unrelated_midi_and_ui_polling_do_not_extend_transfer_deadline);
     printf("%d passed, %d failed\n", passed, failed); return failed ? 1 : 0;
 }

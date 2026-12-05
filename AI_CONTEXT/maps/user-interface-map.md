@@ -79,27 +79,36 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (536 lines)
-Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdio.h`, `string.h`, `firmware_dispatch.h`, `fm1_ota_preflight.h`, `inspection_presenter.h`
-- L24: `namespace fm1_installation_ui {`
-- L30: `struct PreparationDiagnostics {`
-- L35: `const char *reset_reason_name(esp_reset_reason_t reason) {`
-- L47: `bool preparation_cancel(void *) {`
-- L51: `void preparation_yield(void *) {`
-- L68: `void wait_back() {`
-- L73: `void show_file_details(const sdreadonly::CatalogEntry &entry) {`
-- L128: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L235: `bool wait_continue(const char *status) {`
-- L246: `bool review_package(const fm1_ota_preflight::PackageReport &package) {`
-- L299: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L310: `fm1_ota_preflight::TargetReport identify_target() {`
-- L366: `bool installation_cancel(void *) {`
-- L370: `const char *progress_name(official_legacy_ota::Stage stage) {`
-- L384: `void installation_progress(void *, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L478: `void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_mode) {`
-- L493: `void run() {`
-- L499: `void run_from_home() {`
-- L505: `void run_path(const char *path) {`
+### `src/fm1_installation_ui.cpp` (791 lines)
+Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `firmware_dispatch.h`, `fm1_ota_preflight.h`
+- L27: `namespace fm1_installation_ui {`
+- L33: `struct PreparationDiagnostics {`
+- L38: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
+- L49: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
+- L65: `const char *reset_reason_name(esp_reset_reason_t reason) {`
+- L77: `bool preparation_cancel(void *) {`
+- L82: `void preparation_yield(void *) {`
+- L100: `void wait_back() {`
+- L105: `void show_file_details(const sdreadonly::CatalogEntry &entry) {`
+- L160: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
+- L267: `struct DetailLines {`
+- L272: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L281: `void show_details(const char *title, const DetailLines &details) {`
+- L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L363: `fm1_ota_preflight::TargetReport identify_target() {`
+- L440: `struct ProgressUi {`
+- L446: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L469: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L480: `void draw_progress_screen(ProgressUi *state) {`
+- L510: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L538: `bool installation_cancel(void *context) {`
+- L567: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L635: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L717: `void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_mode) {`
+- L748: `void run() {`
+- L754: `void run_from_home() {`
+- L760: `void run_path(const char *path) {`
 
 ### `src/fm1_installation_ui.h` (13 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -155,7 +164,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1208 lines)
+### `src/hub.cpp` (1200 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
 - L24: `namespace hub {`
 - L34: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
@@ -184,9 +193,9 @@ Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `
 - L748: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
 - L802: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
 - L937: `static void show_detail(const HubEntry &e) {`
-- L1061: `static void browse_category(CatId cat) {`
-- L1114: `void debug_test() {`
-- L1146: `void run() {`
+- L1053: `static void browse_category(CatId cat) {`
+- L1106: `void debug_test() {`
+- L1138: `void run() {`
 
 ### `src/hub.h` (13 lines)
 - L8: `namespace hub {`
@@ -308,6 +317,41 @@ Includes: `stddef.h`, `stdint.h`, `inspection_presenter.h`, `sd_readonly_core.h`
 - L183: `const char *browser_category_name(BrowserCategory category);`
 - L184: `const char *extension_hint_name(sdreadonly::ExtensionHint extension);`
 - L185: `const char *source_directory_name(uint8_t root_index);`
+
+### `src/installation_ui.cpp` (265 lines)
+Includes: `installation_ui.h`, `stdio.h`
+- L5: `namespace installation_ui {`
+- L7: `contextual_ui::Actions confirmation_actions(bool ready) {`
+- L15: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {`
+- L30: `bool measured_stage(official_legacy_ota::Stage stage) {`
+- L35: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
+- L125: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
+- L231: `int measured_progress_width(uint8_t percent) {`
+- L236: `int indeterminate_progress_x(uint8_t phase) {`
+- L243: `int scanner_progress_x(uint8_t phase) {`
+- L251: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
+- L255: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
+
+### `src/installation_ui.h` (104 lines)
+Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `official_legacy_ota_transport.h`
+- L10: `namespace installation_ui {`
+- L25: `enum ProgressMode : uint8_t {`
+- L31: `struct ProgressPresentation {`
+- L40: `enum ProgressRefresh : uint8_t {`
+- L48: `struct ProgressState {`
+- L60: `enum ResultKind : uint8_t {`
+- L66: `struct ResultPresentation {`
+- L73: `enum ConfirmationEffect : uint8_t {`
+- L81: `contextual_ui::Actions confirmation_actions(bool ready);`
+- L82: `contextual_ui::Actions critical_actions();`
+- L83: `contextual_ui::Actions result_actions();`
+- L84: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);`
+- L92: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);`
+- L98: `int measured_progress_width(uint8_t percent);`
+- L99: `int indeterminate_progress_x(uint8_t phase);`
+- L100: `int scanner_progress_x(uint8_t phase);`
+- L101: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);`
+- L102: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);`
 
 ### `src/rescue_ui.cpp` (22 lines)
 Includes: `rescue_ui.h`
@@ -559,6 +603,18 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L676: `bool live_component_field_invalid_state_fails_closed() {`
 - L737: `bool live_component_reset_and_invalid_recovery() {`
 - L805: `bool live_component_replacement_lifecycle_matrix() {`
+
+### `tests/installation_ui_test.cpp` (216 lines)
+Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
+- L15: `bool confirmation_actions_and_transition_guard() {`
+- L34: `bool measured_and_indeterminate_progress_mapping() {`
+- L55: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L79: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L113: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L154: `bool result_distinctions_are_evidence_based() {`
+- L182: `bool geometry_typography_and_wrapping_fit() {`
+- L199: `void run(const char *name, bool (*test)()) {`
+- L206: `int main() {`
 
 ### `tests/rescue_ui_test.cpp` (122 lines)
 Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`

@@ -316,6 +316,15 @@ Result Adapter::pump() {
                 if (waiting_reconnect_) break;
             }
         }
+        // Successful USB reads may contain unrelated MIDI or protocol frames
+        // that the current session state deliberately ignores. They must not
+        // suppress transfer and reconnect deadlines. Process the complete
+        // batch first so a valid request can renew its transfer idle clock,
+        // then service the authoritative session timeout state.
+        if (!waiting_reconnect_ && !session_->tick(link_.now_ms(), &action_)) {
+            close();
+            return RESULT_SESSION_FAILED;
+        }
     }
 }
 

@@ -24,7 +24,7 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 536 lines
+- `src/fm1_installation_ui.cpp` — 791 lines
 - `src/fm1_installation_ui.h` — 13 lines
 - `src/fm1_ota_preflight.cpp` — 192 lines
 - `src/fm1_ota_preflight.h` — 113 lines
@@ -48,7 +48,7 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 58 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 1208 lines
+- `src/hub.cpp` — 1200 lines
 - `src/hub.h` — 13 lines
 - `src/hub_ui.cpp` — 260 lines
 - `src/hub_ui.h` — 80 lines
@@ -60,6 +60,8 @@ Navigation index only; verify in source.
 - `src/inspector_fonts.h` — 11 lines
 - `src/inspector_ui.cpp` — 1497 lines
 - `src/inspector_ui.h` — 216 lines
+- `src/installation_ui.cpp` — 265 lines
+- `src/installation_ui.h` — 104 lines
 - `src/jl.cpp` — 420 lines
 - `src/jl.h` — 44 lines
 - `src/main.cpp` — 55 lines
@@ -71,7 +73,7 @@ Navigation index only; verify in source.
 - `src/official_legacy_ota_hardware.cpp` — 53 lines
 - `src/official_legacy_ota_hardware.h` — 31 lines
 - `src/official_legacy_ota_hardware_usb.cpp` — 30 lines
-- `src/official_legacy_ota_transport.cpp` — 363 lines
+- `src/official_legacy_ota_transport.cpp` — 372 lines
 - `src/official_legacy_ota_transport.h` — 138 lines
 - `src/ota_capability.cpp` — 74 lines
 - `src/ota_capability.h` — 35 lines
@@ -122,8 +124,9 @@ Navigation index only; verify in source.
 - `tests/inspection_presenter_test.cpp` — 787 lines
 - `tests/inspection_service_test.cpp` — 789 lines
 - `tests/inspector_ui_test.cpp` — 1391 lines
+- `tests/installation_ui_test.cpp` — 216 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 41 lines
-- `tests/official_legacy_ota_test.cpp` — 566 lines
+- `tests/official_legacy_ota_test.cpp` — 683 lines
 - `tests/ota_capability_test.cpp` — 150 lines
 - `tests/preflight_test.cpp` — 652 lines
 - `tests/recipe_test.cpp` — 387 lines

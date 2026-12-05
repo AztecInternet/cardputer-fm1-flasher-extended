@@ -1,0 +1,104 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "contextual_ui.h"
+#include "official_legacy_ota.h"
+#include "official_legacy_ota_transport.h"
+
+namespace installation_ui {
+
+static constexpr int BODY_X = 8;
+static constexpr int BODY_WIDTH = 224;
+static constexpr int PROGRESS_X = 12;
+static constexpr int PROGRESS_Y = 90;
+static constexpr int PROGRESS_WIDTH = 216;
+static constexpr int PROGRESS_HEIGHT = 9;
+static constexpr uint8_t ANIMATION_PHASES = 7;
+static constexpr uint8_t SCANNER_PHASES = 25;
+static constexpr int SCANNER_WIDTH = 40;
+static constexpr uint32_t TRANSFER_INACTIVITY_MS = 3000;
+static constexpr uint32_t ANIMATION_INTERVAL_MS = 250;
+static constexpr uint32_t SCANNER_INTERVAL_MS = 100;
+
+enum ProgressMode : uint8_t {
+    PROGRESS_INDETERMINATE = 0,
+    PROGRESS_MEASURED,
+    PROGRESS_WAITING,
+};
+
+struct ProgressPresentation {
+    const char *title = "Installing Firmware";
+    const char *status = "Preparing installation";
+    const char *detail = "Please wait";
+    ProgressMode mode = PROGRESS_INDETERMINATE;
+    uint8_t percent = 0;
+    bool show_percent = false;
+};
+
+enum ProgressRefresh : uint8_t {
+    PROGRESS_REFRESH_NONE = 0,
+    PROGRESS_REFRESH_SCREEN,
+    PROGRESS_REFRESH_BAR,
+    PROGRESS_REFRESH_DETAIL,
+    PROGRESS_REFRESH_BAR_AND_DETAIL,
+};
+
+struct ProgressState {
+    official_legacy_ota::Stage stage = official_legacy_ota::STAGE_DONE;
+    uint8_t percent = 0;
+    uint8_t animation_phase = 0;
+    uint32_t started_ms = 0;
+    uint32_t last_advance_ms = 0;
+    uint32_t last_animation_ms = 0;
+    uint32_t displayed_elapsed_second = 0;
+    bool initialized = false;
+    bool waiting = false;
+};
+
+enum ResultKind : uint8_t {
+    RESULT_VERIFIED = 0,
+    RESULT_COMPLETED_UNVERIFIED,
+    RESULT_FAILED,
+};
+
+struct ResultPresentation {
+    ResultKind kind = RESULT_FAILED;
+    const char *header = "Installation Failed";
+    const char *status = "Installation failed";
+    const char *explanation = "The installation did not complete.";
+};
+
+enum ConfirmationEffect : uint8_t {
+    CONFIRM_EFFECT_NONE = 0,
+    CONFIRM_EFFECT_BACK,
+    CONFIRM_EFFECT_DETAILS,
+    CONFIRM_EFFECT_ARM,
+    CONFIRM_EFFECT_INSTALL,
+};
+
+contextual_ui::Actions confirmation_actions(bool ready);
+contextual_ui::Actions critical_actions();
+contextual_ui::Actions result_actions();
+ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);
+ProgressPresentation progress_presentation(official_legacy_ota::Stage stage,
+                                           uint8_t measured_percent,
+                                           bool waiting = false);
+ProgressRefresh observe_progress(ProgressState *state,
+                                 official_legacy_ota::Stage stage,
+                                 uint8_t measured_percent,
+                                 uint32_t now_ms);
+ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);
+ResultPresentation result_presentation(official_legacy_ota_transport::Result result,
+                                       official_legacy_ota::Failure failure,
+                                       bool completion_established);
+const char *failure_explanation(official_legacy_ota_transport::Result result,
+                                official_legacy_ota::Failure failure);
+int measured_progress_width(uint8_t percent);
+int indeterminate_progress_x(uint8_t phase);
+int scanner_progress_x(uint8_t phase);
+uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);
+void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);
+
+}  // namespace installation_ui
