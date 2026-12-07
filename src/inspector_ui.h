@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "inspection_presenter.h"
+#include "sd_firmware_browser_ui.h"
 #include "sd_readonly_core.h"
 #include "ui_typography.h"
 
@@ -26,6 +27,7 @@ enum Input : uint8_t {
     INPUT_ENTER,
     INPUT_ESCAPE,
     INPUT_RESCAN,
+    INPUT_DETAILS,
 };
 
 enum BrowserCategory : uint8_t {
@@ -39,14 +41,14 @@ enum BrowserEffect : uint8_t {
     BROWSER_EFFECT_NONE = 0,
     BROWSER_EFFECT_REDRAW,
     BROWSER_EFFECT_SELECT,
+    BROWSER_EFFECT_DETAILS,
     BROWSER_EFFECT_RESCAN,
     BROWSER_EFFECT_EXIT,
 };
 
 struct BrowserState {
     BrowserCategory category = BROWSER_FIRMWARE;
-    uint16_t selection[2] = {};
-    uint16_t first_visible[2] = {};
+    sd_firmware_browser_ui::State files[2] = {};
     uint8_t issue_scroll = 0;
 };
 
@@ -134,7 +136,7 @@ bool wrapped_text_line_at(const ui_type::Font &font, const char *text, int maxim
 constexpr uint8_t executable_action_count() { return 0; }
 
 #ifdef ARDUINO
-// Runs the read-only SD browser until ESC is pressed.
+// Runs the read-only SD browser until Back is selected.
 void run();
 #endif
 

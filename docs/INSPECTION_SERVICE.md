@@ -156,22 +156,27 @@ updater/commit semantics and larger future layouts remain undocumented. The
 service must not convert those unknowns into fabricated corruption,
 compatibility or identity claims.
 
-## Phase 4.7-A precise FWSC diagnostics
+## Phase 4.7-A FWSC component coverage diagnostics
 
 After the existing FWSC parser has accepted the container and verified all
-declared CRCs, the inspection service scans the bounded component table for
-declared types 101 or 102. If present, the result remains `OUTCOME_UNSUPPORTED`,
-`STATUS_FAILED` and `ERROR_UNSUPPORTED_VARIANT`, but its structured diagnostic
-records the first affected zero-based table ordinal, that entry's declared
-numeric type, and the total number of affected entries. Multiple entries are
-therefore not represented as a single isolated limitation.
+declared CRCs, the inspection service identifies FWSC extension/auxiliary
+component classes (declared type 100 and above) not recognised by the legacy
+direct-flash path as opaque. This is generic and is not limited to types 101 or
+102. Lower declared types that lack direct-flash support remain verified table
+facts but do not by themselves replace the primary unknown-release diagnostic.
+Opaque components do not change the package recognition outcome or turn a
+complete inspection into a failure. A valid unregistered FWSC therefore remains
+`OUTCOME_UNKNOWN`, `STATUS_COMPLETE` and `ERROR_NONE` even when it contains type
+101 or another opaque extension type.
 
-This diagnostic establishes only that the package is structurally accepted
-under the currently implemented parser rules, its declared CRCs passed, and one
-or more declared component types have no implemented semantic interpretation.
-It does not identify a resource, loader, configuration block, installation role
-or flash destination. It does not establish a release identity or compatibility.
-A valid unregistered package without type 101/102 continues to report `UNKNOWN`.
+The structured diagnostic records the first opaque zero-based table ordinal,
+its declared numeric type and the total opaque count. It establishes only that
+Inspector preserves the verified entry without assigning an internal role,
+destination or direct-write procedure. Under AD-011, a separately validated
+request-driven OTA source may preserve and serve those logical bytes without
+understanding their contents. Inspector still does not establish target
+compatibility, installation authority, OTA preflight success or installation
+success.
 
 The service also assigns structured categories for unknown release, malformed
 structure, integrity failure, unsupported container handling, cancellation and
@@ -186,7 +191,7 @@ versus integrity-failure state. Monitored stream errors and cancellation remain
 authoritative service outcomes and are not reclassified as firmware corruption.
 
 Informational structural observations do not override successful CRC
-verification, unsupported component-semantic diagnostics, recognition results,
+verification, opaque-component diagnostics, recognition results,
 I/O failure or cancellation. They also do not establish a release identity or
 compatibility. The current public `inspection::Result` remains a compact summary;
 the complete bounded observations remain in the caller-owned portable
@@ -197,11 +202,11 @@ collapsed into the single primary service diagnostic.
 
 For a successfully parsed FWSC, the service publishes one `ComponentRecord` for
 every verified table entry, up to the parser's existing `fw::MAX_COMPONENTS`
-limit of 32. This includes valid packages that remain unknown releases and valid
-packages with declared type 101 or 102 that receive the existing unsupported
-semantic-coverage outcome. Exact, layout-candidate and shared-architecture
-classification continues to use the existing recognition evidence; record
-publication neither upgrades nor downgrades those outcomes.
+limit of 32. This includes valid packages that remain unknown releases and
+packages with opaque components such as declared type 101 or 102. Exact,
+layout-candidate, shared-architecture and unknown classification continues to
+use the existing recognition evidence; record publication and opacity neither
+upgrade nor downgrade those outcomes.
 
 Logical offsets remain package-relative UFW offsets. Names and declared numeric
 types are retained as table facts only. Records contain no destination, role,

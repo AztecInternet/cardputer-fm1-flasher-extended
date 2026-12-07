@@ -26,6 +26,8 @@ official_legacy_ota_transport::Result run(
     uint32_t device_timeout_ms,
     Cancel cancel, void *cancel_context,
     official_legacy_ota::ProgressCallback progress = nullptr,
-    void *progress_context = nullptr);
+    void *progress_context = nullptr,
+    official_legacy_ota_transport::EventCallback events = nullptr,
+    void *event_context = nullptr);
 
 }  // namespace official_legacy_ota_hardware

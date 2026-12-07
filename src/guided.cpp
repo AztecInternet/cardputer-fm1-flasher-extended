@@ -18,6 +18,8 @@
 #include "guided.h"
 
 #include "advanced.h"
+#include "battery_monitor.h"
+#include "battery_protection.h"
 #include "engine.h"
 #include "flasher.h"
 #include "fm1_installation_ui.h"
@@ -136,6 +138,11 @@ static bool key_poll(const usbkey::KeyStats *) {
 static void answered(bool) { ui::page("connecting", ui::CYAN, "Connecting", "Keep it switched on and plugged in.", nullptr, nullptr); }
 static bool no_cancel() { return false; }
 static void bar(uint32_t done, uint32_t total) { ui::progress(done, total); }
+static void write_bar(uint32_t done, uint32_t total) {
+    ui::progress(done, total);
+    if (battery_monitor::active_write_warning(millis()))
+        ui::note(ui::YELLOW, "LOW CARDPUTER BATTERY - DO NOT DISCONNECT");
+}
 
 // ---------------------------------------------------------------------------
 // Steps
@@ -199,7 +206,7 @@ static bool backup_or_not(const jl::Info &info) {
             bool smk = false;
             char path[48];
             if (engine::backup(info, path, sizeof path, &smk, bar)) {
-                if (unit.model == engine::MODEL_FM1 && smk) {
+                if (!engine::backup_identity_safe(unit.model, smk)) {
                     ulog("SMK-37 calibration data on an FM-1: stop.");
                     Page p = {"error", ui::RED, "Unknown device", "It is not the unit it seemed. Nothing was changed.",
                               "ENTER", "to finish", nullptr};
@@ -263,20 +270,22 @@ void run(bool switch_on) {
         jl::Info info;
         if (!connect(&info)) continue;
 
-        bool fm1 = unit.model == engine::MODEL_FM1, smk37 = unit.model == engine::MODEL_SMK37;
-        if (!fm1 && !smk37) {
-            Page p = {"error", ui::RED, "Unknown device", "Not an FM-1 or SMK-37. Nothing was changed.", "ENTER",
+        if (!engine::fm1_operation_allowed(unit.model)) {
+            const char *body = unit.model == engine::MODEL_SMK37
+                                   ? "SMK-37 is detected but not supported. Nothing was changed."
+                                   : "Only a verified FM-1 is supported. Nothing was changed.";
+            Page p = {"error", ui::RED, "Unsupported device", body, "ENTER",
                       "to finish", nullptr};
             ask(p, "\n", true, true);
             leave(true);
         }
-        const char *art = fm1 ? "fm1" : "smk37";
+        const char *art = "fm1";
         char found[32];
         snprintf(found, sizeof found, "Found: %s", unit.name);
         ui::page(art, ui::CYAN, found, "Connected.", nullptr, nullptr);
         delay(1500);
 
-        const writer::Image &img = writer::image(smk37 ? writer::SMK37 : writer::FM1);
+        const writer::Image &img = writer::image();
         char err[128];
         if (!writer::image_ok(img, err, sizeof err)) {
             ulog("%s", err);
@@ -309,15 +318,16 @@ void run(bool switch_on) {
         }
 
         char body[96];
-        snprintf(body, sizeof body, "The %s gets a fresh bootloader; its old firmware and settings are erased.", unit.name);
+        snprintf(body, sizeof body, "The %s is erased and repaired. Ensure FM-1 battery is sufficiently charged.", unit.name);
         Page confirm = {art, ui::ORANGE, "Ready to repair", body, "ENTER", "repair now", "esc"};
         if (ask(confirm, "\ny\x1b", false, true) == 27) leave(true);
+        if (!battery_protection::allow_start(battery_protection::OPERATION_DESTRUCTIVE_RECOVERY)) leave(true);
 
         for (;;) {
             ui::page("repair", ui::ORANGE, "Repairing", "Don't switch it off or unplug it.", nullptr, nullptr);
             ui::progress(0, 1);
             uint32_t t0 = millis();
-            if (writer::apply(img, plan, ulog, bar, err, sizeof err)) {
+            if (writer::apply(img, plan, ulog, write_bar, err, sizeof err)) {
                 ulog("Rescue installed in %lu s.", (unsigned long)((millis() - t0) / 1000));
                 break;
             }

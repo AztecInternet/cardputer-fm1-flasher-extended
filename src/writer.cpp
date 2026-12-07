@@ -7,7 +7,6 @@
 #include "rescue_info.h"
 
 extern "C" const uint8_t rescue_fm1_boot[], rescue_fm1_boot_end[];
-extern "C" const uint8_t rescue_smk37_boot[], rescue_smk37_boot_end[];
 
 namespace writer {
 
@@ -15,28 +14,16 @@ static constexpr uint32_t FLASH_SIZE = 0x100000;
 static uint8_t sector_buf[SECTOR];
 static uint8_t target_buf[SECTOR];
 
-const Image &image(Board b) {
+const Image &image() {
     static const Image fm1 = {
         "FM-1", rescue_fm1_boot, (uint32_t)(rescue_fm1_boot_end - rescue_fm1_boot), RESCUE_FM1_BOOT_CRC32, 0, 0,
     };
-    // BTIF (Bluetooth address, pairings) and USRTRIM (the factory calibration)
-    static const Image smk37 = {
-        "SMK-37", rescue_smk37_boot, (uint32_t)(rescue_smk37_boot_end - rescue_smk37_boot), RESCUE_SMK37_BOOT_CRC32,
-        0xC0000, 0xC2000,
-    };
-    return b == SMK37 ? smk37 : fm1;
+    return fm1;
 }
 
 static bool is_blank(const uint8_t *d) {
     for (uint32_t i = 0; i < SECTOR; i++)
         if (d[i] != 0xFF) return false;
-    return true;
-}
-
-static bool is_writable(const Source &src, uint32_t s) {
-    uint32_t a = s * SECTOR;
-    if (a < src.lo || a >= src.hi || a >= END) return false;
-    if (src.keep_hi > src.keep_lo && a >= src.keep_lo && a < src.keep_hi) return false;
     return true;
 }
 
@@ -67,7 +54,7 @@ bool plan_source(const Source &src, Plan *p, Progress progress, char *err, size_
     bool prev = false;
     for (uint32_t s = 0; s < SECTORS; s++) {
         bool change = false;
-        if (is_writable(src, s)) {
+        if (sector_is_writable(src, s * SECTOR)) {
             uint32_t a = s * SECTOR;
             if (!src.read_sector(src.ctx, a, target_buf, err, errlen)) return false;
             if (!jl::read(a, sector_buf, SECTOR, err, errlen)) return false;
@@ -122,7 +109,7 @@ static bool check_written(const Source &src, uint32_t lo, uint32_t hi, char *err
 bool apply_source(const Source &src, const Plan &p, Log log, Progress progress, char *err, size_t errlen) {
     // Snapshot CRCs of all protected ranges before writing.
     bool keep = src.keep_hi > src.keep_lo && src.keep_lo < src.hi && src.keep_hi > src.lo;
-    bool keep_boot = src.lo >= BOOT_AREA;
+    bool keep_boot = preserves_bootloader(src);
     uint32_t kept_crc = 0, top_crc = 0, boot_crc = 0;
     if ((keep && !jl::crc32(src.keep_lo, src.keep_hi - src.keep_lo, &kept_crc, err, errlen)) ||
         (keep_boot && !jl::crc32(0, BOOT_AREA, &boot_crc, err, errlen)) ||

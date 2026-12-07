@@ -61,13 +61,11 @@ EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey
 static Unit identify_unit(const jl::Info &info) {
     uint8_t a[32] = {0}, b[32] = {0};
     char err[96];
-    bool trimdat = jl::read(0xC1220, a, sizeof a, err, sizeof err) && memcmp(a + 4, "trimdat\0", 8) == 0;
-    bool trimcopy = jl::read(0xFF000, b, sizeof b, err, sizeof err) && memcmp(b, "TRIMCOPY", 8) == 0;
-    if (info.chip_key != 0x980F) return {MODEL_UNKNOWN, "unknown unit", "chip key is not 980F"};
-    if (trimdat || trimcopy) return {MODEL_SMK37, "SMK-37", "its calibration record"};
-    if (info.flash_id == 0xEB6014) return {MODEL_SMK37, "SMK-37", "flash ID"};
-    if (info.flash_id == 0x856014 || info.flash_id == 0xB36014) return {MODEL_FM1, "FM-1", "flash ID, no SMK-37 data"};
-    return {MODEL_UNKNOWN, "unknown unit", "flash ID not known"};
+    const bool trimdat_read = jl::read(0xC1220, a, sizeof a, err, sizeof err);
+    const bool trimcopy_read = jl::read(0xFF000, b, sizeof b, err, sizeof err);
+    const bool trimdat = trimdat_read && memcmp(a + 4, "trimdat\0", 8) == 0;
+    const bool trimcopy = trimcopy_read && memcmp(b, "TRIMCOPY", 8) == 0;
+    return classify_unit(info.chip_key, info.flash_id, trimdat_read && trimcopy_read, trimdat, trimcopy);
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +204,7 @@ static bool file_crc(const char *path, uint32_t *crc) {
     return true;
 }
 
-bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk, Progress progress) {
+bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_marks, Progress progress) {
     if (!sd_ready()) {
         ulog("No SD card: insert one (FAT32), try again.");
         return false;
@@ -242,7 +240,7 @@ bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk, Pro
     }
     if (progress) progress(1, 1);
     if (out_path) snprintf(out_path, pathlen, "%s", path);
-    if (smk) *smk = trimdat || trimcopy;
+    if (smk37_marks) *smk37_marks = trimdat || trimcopy;
     snprintf(path, sizeof path, "%s.txt", base);
     File f = SD.open(path, FILE_WRITE);
     if (f) {

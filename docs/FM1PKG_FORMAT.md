@@ -83,15 +83,14 @@ URL, filename and package labels are not recognition evidence. A matching outer
 identity alone is also insufficient. Recognition never derives physical flash
 destinations from FWSC logical component offsets.
 
-### Shared portable registry and recognition core
+### Shared recognition registry and host packaging profiles
 
-The authoritative packaging-profile registry and exact-release recognizer are
+The exact-release recognizer and its reviewed identity/layout evidence are
 implemented in `src/fm1pkg_profile_registry.*` and
-`src/fm1pkg_profile_recognition.*`. They are ordinary dependency-free C++ and
-are compiled for both the host tooling and Cardputer ADV. The host API retains
-its existing `std::vector` and `std::string` types as a compatibility layer, but
-those containers are populated from the shared static registry and are not a
-second source of profile data.
+`src/fm1pkg_profile_recognition.*`. They remain in the Cardputer ADV build for
+the read-only Inspector. Host builds additionally retain historical offline
+package-building, simulated-write and mapping metadata used by the `fm1pkg`
+tool and regression suites; those fields are omitted from production.
 
 The shared registry consists of immutable pointer/count views over static
 arrays. Recognition uses the existing `fw::Stream`, `fw::inspect_components()`
@@ -103,49 +102,19 @@ registry, recursive traversal or PSRAM assumption is used.
 
 The shared recognizer requires a caller-owned 2048-byte `StreamWorkspace`.
 `RecognitionReport` additionally contains one fixed `fw::PackageContents` and
-small fixed report metadata. The three production profiles, their arrays and
-their strings are static read-only data and therefore primarily increase flash,
-not runtime heap use. The host-only custom-registry adapter uses bounded stack
-storage for at most eight profiles and 32 component expectations per profile.
-Exact compiler/linker flash and RAM deltas remain to be recorded during the
-external Cardputer ADV build; no build result is claimed here.
+small fixed report metadata. The three production recognition records and their
+component fingerprints are static read-only data and therefore primarily
+increase flash, not runtime heap use. The host-only custom-registry adapter uses
+bounded stack storage for at most eight profiles and 32 component expectations
+per profile. Exact compiler/linker flash and RAM deltas remain to be recorded
+during the external Cardputer ADV build; no build result is claimed here.
 
-### Cardputer linkage diagnostic
-
-`src/fm1pkg_cardputer_linkage.*` exposes the immutable
-`fm1pkg::cardputer::CARDPUTER_LINKAGE_INTEGRATION` table. Its three entries point
-directly to the shared `fm1pkg::portable::profile_registry()`, default
-`fm1pkg::portable::recognise_firmware()` and
-`fm1pkg::portable::build_package()` entry points. A caller supplies all streams,
-reports, plans, writers, error storage and workspaces; the integration owns no
-firmware or package buffer and performs no automatic recognition or build.
-
-The retained Cardputer Home debug loop accepts the hardware-CDC command `P`.
-It invokes only the registry entry and prints the bounded profile count plus the
-three profile ids, families and expected source sizes. It does not redraw the
-UI, access SD, open firmware, contact hardware or invoke recognition. The
-recognizer pointer remains available to ordinary Cardputer code that already
-has a caller-supplied stream.
-
-After an external PlatformIO build, linkage can be verified from
-`.pio/build/cardputer-adv/firmware.elf` with the target toolchain's `nm -C` or
-`objdump -t -C`. The retained symbols to find are:
-
-- `fm1pkg::cardputer::CARDPUTER_LINKAGE_INTEGRATION`
-- `fm1pkg::portable::profile_registry()`
-- `fm1pkg::portable::recognise_firmware(fw::Stream&, fm1pkg::portable::RecognitionReport*, fm1pkg::StreamWorkspace*, char*, size_t)`
-- `fm1pkg::portable::build_package(fw::Stream&, const fm1pkg::portable::Profile&, fm1pkg::ByteWriter*, uint64_t, fm1pkg::portable::PackageBuildPlan*, fm1pkg::portable::PackageBuilderWorkspace*, char*, size_t)`
-- `fm1pkg::hash_stream(fw::Stream&, fm1pkg::Digest*, fm1pkg::StreamWorkspace*, char*, size_t)`
-- `fw::inspect_components(fw::Stream&, fw::PackageContents*, char*, size_t)`
-
-The integration-table relocations to the default recognizer and builder
-demonstrate that their implementations are retained, while the recognizer's
-calls retain the streaming SHA-256 and FWSC inspection dependencies. The
-diagnostic copies the recognizer and builder entries into volatile locals before
-reporting their presence, so an LTO build cannot replace the retained runtime
-references with compile-time constants. This does not invoke recognition or
-building, allocate their caller-owned workspaces, disable section garbage
-collection or retain unrelated code.
+The former Cardputer linkage table and hidden serial `P` reporter were
+development-only retention mechanisms and have been removed. Production now
+links the registry, recognizer and hashing/parser dependencies only through the
+real Inspector call path. `fm1pkg_stream_builder`, `fm1pkg_writer_source`, the
+general recipe/preflight modules and the installation-evidence assessment remain
+available to host tools/tests but are excluded from the Cardputer build.
 
 ## Binary envelope, version 1
 
@@ -509,20 +478,12 @@ desktop checks are not confused with physical Cardputer ADV validation.
 - The externally observed build measurements were **1,542,907 / 3,342,336
   bytes flash (46.2%)** and **106,768 / 327,680 bytes static RAM (32.6%)**.
 
-### Evidence inspected in this acceptance task
+### Historical acceptance evidence
 
-- `src/fm1pkg_cardputer_linkage.cpp` stores direct pointers to the shared
-  registry, recognizer and streaming builder in the immutable linkage table.
-  `src/ui.cpp` reads the table, calls only the registry entry and copies the
-  recognizer and builder pointers to volatile locals for the `P` diagnostic.
-- No production Cardputer source instantiates `PackageBuilderWorkspace`. The
-  only concrete workspace instances found are in host tests and the host tool.
-  The current Cardputer firmware therefore links builder code but adds no
-  workspace object to static/global RAM, performs no builder heap allocation
-  and places no builder workspace on a task stack.
-- The linkage diagnostic neither invokes recognition nor invokes the builder;
-  it therefore cannot implicitly allocate either caller-owned workspace. No
-  genuine current memory-safety defect was identified in this integration.
+- Earlier builds intentionally retained the package builder through a linkage
+  table and hidden serial diagnostic. Task 7 removed that production-only
+  retention machinery after confirming the builder remained useful only to host
+  tools and tests.
 - The project documentation and release layout distinguish `firmware.bin` as
   the application-only image for offset `0x10000` and
   `firmware.factory.bin` as the merged image for offset `0x0`.
@@ -539,67 +500,42 @@ gates until the following self-contained Ghostty command succeeds:
 ```sh
 set -euo pipefail
 
-ROOT=/Users/paulrandall/Documents/fm1-flasher-extender/cardputer-fm1-flasher-extended
+ROOT="$PWD"
 ELF="$ROOT/.pio/build/cardputer-adv/firmware.elf"
 BIN="$ROOT/.pio/build/cardputer-adv/firmware.bin"
-DESKTOP=/Users/paulrandall/Desktop/FM1-Flasher-Extended.bin
-PACKAGES=/Users/paulrandall/.platformio/packages
+DESKTOP="$HOME/Desktop/FM1-NINJA.bin"
+PACKAGES="${PLATFORMIO_PACKAGES_DIR:-$HOME/.platformio/packages}"
 
 NM="$(find "$PACKAGES" -type f \( -name xtensa-esp32s3-elf-nm -o -name xtensa-esp-elf-nm \) -perm +111 -print -quit)"
 OBJDUMP="$(find "$PACKAGES" -type f \( -name xtensa-esp32s3-elf-objdump -o -name xtensa-esp-elf-objdump \) -perm +111 -print -quit)"
-CXX="$(find "$PACKAGES" -type f \( -name xtensa-esp32s3-elf-g++ -o -name xtensa-esp-elf-g++ \) -perm +111 -print -quit)"
 
 test -x "$NM"
 test -x "$OBJDUMP"
-test -x "$CXX"
 test -f "$ELF"
 test -f "$BIN"
 test -f "$DESKTOP"
 
-printf '=== absolute target tools ===\nNM=%s\nOBJDUMP=%s\nCXX=%s\n' \
-  "$NM" "$OBJDUMP" "$CXX"
+printf '=== absolute target tools ===\nNM=%s\nOBJDUMP=%s\n' \
+  "$NM" "$OBJDUMP"
 
 printf '\n=== firmware artifacts ===\n'
 stat -f '%N | %z bytes | %Sm' -t '%Y-%m-%dT%H:%M:%S%z' \
   "$ELF" "$BIN" "$DESKTOP"
 shasum -a 256 "$BIN" "$DESKTOP"
 cmp -s "$BIN" "$DESKTOP"
-printf 'firmware.bin and Desktop copy are byte-for-byte equal\n'
+printf 'firmware.bin and FM1-NINJA.bin are byte-for-byte equal\n'
 
-printf '\n=== demangled ELF symbols ===\n'
-PATTERN='CARDPUTER_LINKAGE_INTEGRATION|fm1pkg::portable::profile_registry|fm1pkg::portable::recognise_firmware|fm1pkg::portable::build_package|fm1pkg::hash_stream|fw::inspect_components'
+printf '\n=== production Inspector symbols ===\n'
+PATTERN='fm1pkg::portable::profile_registry|fm1pkg::portable::recognise_firmware|fm1pkg::hash_stream|fw::inspect_components'
 "$NM" -C -S "$ELF" | grep -E "$PATTERN" || true
 "$OBJDUMP" -t -C "$ELF" | grep -E "$PATTERN" || true
 
-printf '\n=== linkage-table relocations/disassembly ===\n'
-"$OBJDUMP" -r -C "$ELF" | grep -E "$PATTERN" || true
-"$OBJDUMP" -d -C "$ELF" | grep -A24 -B4 -E \
-  'report_fm1pkg_linkage|fm1pkg::portable::recognise_firmware|fm1pkg::portable::build_package' || true
-
-printf '\n=== exact ESP32-S3 ABI workspace measurements ===\n'
-PROBE=/tmp/fm1pkg_workspace_probe.cpp
-OBJECT=/tmp/fm1pkg_workspace_probe.o
-cat > "$PROBE" <<'EOF'
-#include "fm1pkg_stream_builder.h"
-extern "C" unsigned char fm1pkg_workspace_size[
-    sizeof(fm1pkg::portable::PackageBuilderWorkspace)];
-extern "C" unsigned char fm1pkg_workspace_alignment[
-    alignof(fm1pkg::portable::PackageBuilderWorkspace)];
-EOF
-"$CXX" -std=gnu++17 -fno-exceptions -fno-rtti -I"$ROOT/src" \
-  -c "$PROBE" -o "$OBJECT"
-SIZE_HEX="$("$NM" -S --defined-only "$OBJECT" | awk '$NF == "fm1pkg_workspace_size" {print $2; exit}')"
-ALIGN_HEX="$("$NM" -S --defined-only "$OBJECT" | awk '$NF == "fm1pkg_workspace_alignment" {print $2; exit}')"
-test -n "$SIZE_HEX"
-test -n "$ALIGN_HEX"
-/usr/bin/python3 - "$SIZE_HEX" "$ALIGN_HEX" <<'PY'
-import sys
-size = int(sys.argv[1], 16)
-alignment = int(sys.argv[2], 16)
-print(f"PackageBuilderWorkspace: {size} bytes ({size / 1024:.3f} KiB)")
-print(f"PackageBuilderWorkspace alignment: {alignment} bytes")
-PY
-rm -f "$PROBE" "$OBJECT"
+printf '\n=== development-only symbols must be absent ===\n'
+DEVELOPMENT_PATTERN='CARDPUTER_LINKAGE_INTEGRATION|fm1pkg::portable::build_package|fm1pkg::portable::prepare_writer_source_adapter|recipe::validate|preflight::plan'
+if "$NM" -C "$ELF" | grep -E "$DEVELOPMENT_PATTERN"; then
+  printf 'unexpected development-only symbol retained in production ELF\n' >&2
+  exit 1
+fi
 ```
 
 The compiler-produced size must be recorded before normal FreeRTOS task-stack

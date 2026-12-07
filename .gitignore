@@ -49,3 +49,9 @@ backup-*.bin
 /firmware.bin
 /firmware.factory.bin
 /scripts/fm1-menubar
+
+# FM-1 NINJA build output
+/FM1-NINJA.bin
+
+# Device backup metadata
+backup-*.txt

@@ -1,6 +1,6 @@
-// FM-1 / SMK-37 recovery for the M5Stack Cardputer ADV (ESP32-S3).
+// FM-1 recovery for the M5Stack Cardputer ADV (ESP32-S3).
 //
-// Puts a JieLi WL82 (M-VAVE FM-1, SMK-37) into its ROM download mode through
+// Puts an M-VAVE FM-1's JieLi WL82 into its ROM download mode through
 // the Cardputer's own USB-C port (usbkey.cpp), becomes the USB host
 // (uboot_host.cpp), starts M-Flasher's loader (jl.cpp) and backs the unit up
 // to the SD card (engine.cpp) or installs a rescue image (writer.cpp).

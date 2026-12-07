@@ -137,7 +137,7 @@ application-only image must be copied without stripping its first 64 KiB.
   measurements and physical acceptance remain pending.
 - Physical generic-OTA evidence is limited to the tested Shrub, JIANT and
   ChoralRoot cases plus the partial JamesOS case. It does not establish both
-  FM-1 flash-chip variants, every initial USB connection mode, SMK-37 rescue,
+  FM-1 flash-chip variants, every initial USB connection mode,
   the latest UI, power-loss recovery or all community firmware.
 
 ## Minimum path to a release candidate
@@ -147,8 +147,8 @@ application-only image must be copied without stripping its first 64 KiB.
 2. **Resolve Hub trust:** authenticate the catalog/package trust chain or remove
    Hub-to-flash authority from the initial release.
 3. **Run the user-owned combined release verification command:** relevant host suites,
-   Cardputer ADV build, and copy of the unmodified application-only
-   `firmware.bin` to the Desktop.
+   Cardputer ADV build, which automatically verifies and copies the unmodified
+   application-only `firmware.bin` to `~/Desktop/FM1-NINJA.bin`.
 4. **Perform a written physical acceptance pass:** both FM-1 flash variants where
    available, powered-off USB key, powered-on MIDI soft-key, mandatory backup,
    SD flash, Hub download, cancellation/error paths, protected data, rescue and

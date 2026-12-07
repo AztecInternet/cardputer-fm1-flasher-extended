@@ -2,27 +2,42 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/sd_firmware_browser_ui.cpp` (88 lines)
-Includes: `sd_firmware_browser_ui.h`
-- L3: `namespace sd_firmware_browser_ui {`
-- L7: `void normalize(State *state, uint16_t item_count) {`
-- L23: `State initial_state(uint16_t item_count, uint16_t selection) {`
-- L55: `bool selection_visible(const State &state, uint16_t item_count) {`
-- L60: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
-- L81: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+### `src/sd_firmware_browser_ui.cpp` (281 lines)
+Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
+- L6: `namespace sd_firmware_browser_ui {`
+- L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
+- L27: `State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {`
+- L59: `bool selection_visible(const State &state, uint16_t item_count, uint8_t visible_rows) {`
+- L64: `uint16_t item_count(const CatalogView &view) {`
+- L73: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index_out) {`
+- L86: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index) {`
+- L91: `State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {`
+- L104: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
+- L108: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
+- L128: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L132: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
+- L149: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L156: `const char *source_directory_name(uint8_t root_index) {`
+- L161: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L187: `namespace sd_firmware_browser_ui {`
+- L222: `void show_file_details(const sdreadonly::CatalogEntry &selected, const char *title) {`
 
-### `src/sd_firmware_browser_ui.h` (49 lines)
+### `src/sd_firmware_browser_ui.h` (76 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
 - L8: `namespace sd_firmware_browser_ui {`
 - L18: `enum Effect : uint8_t {`
 - L26: `struct State {`
-- L31: `enum DetailEffect : uint8_t {`
-- L37: `struct DetailState {`
-- L44: `bool selection_visible(const State &state, uint16_t item_count);`
-- L45: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
-- L46: `uint16_t maximum_detail_scroll(uint16_t line_count);`
-- L47: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L31: `struct CatalogView {`
+- L36: `enum DetailEffect : uint8_t {`
+- L42: `struct DetailState {`
+- L52: `uint16_t item_count(const CatalogView &view);`
+- L53: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
+- L54: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
+- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
+- L65: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L66: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L67: `const char *source_directory_name(uint8_t root_index);`
+- L68: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
 
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`
@@ -49,7 +64,7 @@ Includes: `SD.h`, `inspection_service.h`, `sd_readonly_core.h`
 - L37: `class SdFileStream final : public BasicSdFileStream<ArduinoReadOnlyFilesystem> {`
 - L43: `void scan_firmware_catalog(FirmwareCatalog *catalog, const CatalogOptions &options = CatalogOptions{});`
 
-### `src/sd_readonly_core.h` (366 lines)
+### `src/sd_readonly_core.h` (365 lines)
 Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L13: `namespace sdreadonly {`
 - L15: `using CancelCallback = bool (*)(void *context);`
@@ -66,21 +81,21 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L122: `void reset(StreamStatus status) {`
 - L144: `enum ExtensionHint : uint8_t {`
 - L151: `using FilterMask = uint8_t;`
-- L159: `enum class DirectoryStatus : uint8_t {`
-- L165: `struct DirectoryEntry {`
-- L172: `using DirectoryVisitor = bool (*)(void *context, const DirectoryEntry &entry);`
-- L174: `struct CatalogEntry {`
-- L182: `struct CatalogReport {`
-- L196: `struct CatalogOptions {`
-- L201: `class FirmwareCatalog {`
-- L203: `void clear() {`
-- L217: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
-- L236: `struct ScanContext {`
-- L243: `static void increment(uint16_t &value) {`
-- L247: `static bool ends_with_ci(const char *value, const char *suffix) {`
-- L259: `static ExtensionHint extension_hint(const char *name) {`
-- L266: `static const char *base_name(const char *name) {`
-- L271: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
+- L158: `enum class DirectoryStatus : uint8_t {`
+- L164: `struct DirectoryEntry {`
+- L171: `using DirectoryVisitor = bool (*)(void *context, const DirectoryEntry &entry);`
+- L173: `struct CatalogEntry {`
+- L181: `struct CatalogReport {`
+- L195: `struct CatalogOptions {`
+- L200: `class FirmwareCatalog {`
+- L202: `void clear() {`
+- L216: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
+- L235: `struct ScanContext {`
+- L242: `static void increment(uint16_t &value) {`
+- L246: `static bool ends_with_ci(const char *value, const char *suffix) {`
+- L258: `static ExtensionHint extension_hint(const char *name) {`
+- L265: `static const char *base_name(const char *name) {`
+- L270: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
 ### `tests/sd_readonly_test.cpp` (346 lines)
 Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

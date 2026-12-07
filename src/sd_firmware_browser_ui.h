@@ -28,6 +28,11 @@ struct State {
     uint16_t first_visible = 0;
 };
 
+struct CatalogView {
+    const sdreadonly::FirmwareCatalog *catalog = nullptr;
+    sdreadonly::FilterMask filters = sdreadonly::FILTER_INSPECTOR;
+};
+
 enum DetailEffect : uint8_t {
     DETAIL_EFFECT_NONE = 0,
     DETAIL_EFFECT_REDRAW,
@@ -38,12 +43,34 @@ struct DetailState {
     uint16_t scroll = 0;
 };
 
-State initial_state(uint16_t item_count, uint16_t selection = 0);
+State initial_state(uint16_t item_count, uint16_t selection = 0,
+                    uint8_t visible_rows = VISIBLE_ROWS);
 Effect transition(State *state, uint16_t item_count, contextual_ui::Input input,
-                  uint16_t *selected_index = nullptr);
-bool selection_visible(const State &state, uint16_t item_count);
+                  uint16_t *selected_index = nullptr, uint8_t visible_rows = VISIBLE_ROWS);
+bool selection_visible(const State &state, uint16_t item_count,
+                       uint8_t visible_rows = VISIBLE_ROWS);
+uint16_t item_count(const CatalogView &view);
+bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);
+const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);
+State initial_state(const CatalogView &view, uint16_t selection = 0,
+                    uint8_t visible_rows = VISIBLE_ROWS);
+Effect transition(State *state, const CatalogView &view, contextual_ui::Input input,
+                  uint16_t *selected_catalog_index = nullptr,
+                  uint8_t visible_rows = VISIBLE_ROWS);
+bool selection_visible(const State &state, const CatalogView &view,
+                       uint8_t visible_rows = VISIBLE_ROWS);
+bool restore_path(State *state, const CatalogView &view, const char *path,
+                  uint8_t visible_rows = VISIBLE_ROWS);
 DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);
 uint16_t maximum_detail_scroll(uint16_t line_count);
 const char *file_type_hint(sdreadonly::ExtensionHint extension);
+const char *source_directory_name(uint8_t root_index);
+void format_file_size(uint32_t bytes, char *output, size_t output_size);
+
+#ifdef ARDUINO
+void draw_browser(const char *title, const CatalogView &view, const State &state,
+                  const contextual_ui::Actions &actions, const char *empty_message);
+void show_file_details(const sdreadonly::CatalogEntry &entry, const char *title = "File Details");
+#endif
 
 }  // namespace sd_firmware_browser_ui

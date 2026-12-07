@@ -106,6 +106,16 @@ enum Result : uint8_t {
     RESULT_INVALID_ARGUMENT,
 };
 
+enum Event : uint8_t {
+    EVENT_USB_DISCONNECT_EXPECTED = 0,
+    EVENT_USB_DISCONNECTED,
+    EVENT_USB_RECONNECTED,
+    EVENT_IO_TIMEOUT,
+    EVENT_IO_FAILED,
+    EVENT_MALFORMED_TRANSFER,
+};
+using EventCallback = void (*)(void *context, Event event, uint32_t now_ms);
+
 class Adapter {
 public:
     explicit Adapter(Link &link) : link_(link) {}
@@ -116,7 +126,9 @@ public:
                  const official_legacy_ota::Selection &selection,
                  uint32_t device_timeout_ms,
                  official_legacy_ota::ProgressCallback progress = nullptr,
-                 void *progress_context = nullptr);
+                 void *progress_context = nullptr,
+                 EventCallback events = nullptr,
+                 void *event_context = nullptr);
     void close();
 
 private:
@@ -125,14 +137,18 @@ private:
     Result send_frame(const uint8_t *sysex, size_t length);
     Result disconnected();
     Result io_failure(IoResult result);
+    void notify(Event event);
 
     Link &link_;
     official_legacy_ota::Session *session_ = nullptr;
     official_legacy_ota::Action action_;
     Decoder decoder_;
     bool waiting_reconnect_ = false;
+    EventCallback events_ = nullptr;
+    void *event_context_ = nullptr;
 };
 
 const char *result_text(Result result);
+const char *event_text(Event event);
 
 }  // namespace official_legacy_ota_transport

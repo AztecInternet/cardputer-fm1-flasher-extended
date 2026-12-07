@@ -53,7 +53,7 @@ Download `firmware.factory.bin` (merged image for offset `0x0`) or `firmware.bin
 2. Power on the Cardputer ADV and use `,` / `/` (or `;` / `.`) + `ENTER` on the home screen:
    - **Wi-Fi Hub**: Pick your 2.4 GHz Wi-Fi network, browse the firmware list (`;` / `.`), press `ENTER` to inspect details, `ENTER` to download & verify SHA-256, and `ENTER` to flash.
    - **SD Flash**: Pick any `.fwsc` or `.bin` on the SD card and connect your FM-1 via a USB-C to USB-C cable (either already powered ON for USB-MIDI soft-key, or powered OFF and switched ON when prompted).
-   - **Rescue**: Guided step-by-step unbricking for dead FM-1 / SMK-37 units.
+   - **Rescue**: Guided step-by-step unbricking for dead FM-1 units. SMK-37 and unknown devices are detected and rejected before destructive operations.
 
 ---
 

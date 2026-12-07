@@ -1,4 +1,5 @@
-Unbrick an M-VAVE FM-1 or SMK-37 with only an M5Stack Cardputer ADV and a USB-C cable.
+Unbrick an M-VAVE FM-1 with only an M5Stack Cardputer ADV and a USB-C cable. SMK-37 and unknown
+devices are detected and rejected before destructive operations.
 
 **Download** `synth-rescue-v{{VERSION}}-cardputer-adv.bin`: one merged image (bootloader, partitions, app), at `0x0`. `SHA256SUMS` has its checksum.
 

@@ -11,6 +11,7 @@ constexpr ArrayView<T> view(const T (&items)[N]) {
     return {items, N};
 }
 
+#ifndef FM1_CARDPUTER_PRODUCTION
 static constexpr uint32_t JEDEC_IDS[] = {0x856014, 0xB36014};
 static constexpr PayloadRule PAYLOAD_RULES[] = {
     {"device-head-reference", "comparison_data", 0, 0, 0x4000, false},
@@ -24,11 +25,13 @@ static constexpr Operation OPERATIONS[] = {
     {"verify-application-readback", "verify_readback", nullptr, 0, 0, 0, 0,
      "candidate-application-write", "byte_compare_and_sha256"},
 };
+#endif
 
 static constexpr ComponentExpectation SLOOP_COMPONENTS[] = {
     {"flash.bin", 0, 0, 0x400, 0x93000, 0xDA10, true},
     {"ota.bin", 100, 1, 0x93400, 6920, 0x9F7A, false},
 };
+#ifndef FM1_CARDPUTER_PRODUCTION
 static constexpr Region SLOOP_REGIONS[] = {
     {"boot-and-device-head", 0x00000, 0x04000, "protected"},
     {"candidate-application", 0x04000, 0x8F000, "candidate_write"},
@@ -64,11 +67,13 @@ static constexpr Field SLOOP_FIELDS[] = {
     {"verification.readback.scope", "every_written_byte"},
     {"verification.unchanged_regions.required", "true"},
 };
+#endif
 
 static constexpr ComponentExpectation TRANSIT_COMPONENTS[] = {
     {"flash.bin", 0, 0, 0x400, 0x93000, 0x3F1E, true},
     {"ota.bin", 100, 1, 0x93400, 7466, 0xAEDF, true},
 };
+#ifndef FM1_CARDPUTER_PRODUCTION
 static constexpr Region TRANSIT_REGIONS[] = {
     {"boot-and-device-head", 0x00000, 0x04000, "protected"},
     {"candidate-application-with-rescue-stub", 0x04000, 0x8F000, "candidate_write"},
@@ -112,11 +117,13 @@ static constexpr Field TRANSIT_FIELDS[] = {
     {"verification.readback.scope", "every_written_byte"},
     {"verification.unchanged_regions.required", "true"},
 };
+#endif
 
 static constexpr ComponentExpectation FELUCCA_COMPONENTS[] = {
     {"flash.bin", 0, 0, 0x400, 0x93000, 0xCB11, true},
     {"ota.bin", 100, 1, 0x93400, 7130, 0x1AE0, true},
 };
+#ifndef FM1_CARDPUTER_PRODUCTION
 static constexpr Region FELUCCA_REGIONS[] = {
     {"boot-and-device-head", 0x00000, 0x04000, "protected"},
     {"candidate-application", 0x04000, 0x8F000, "candidate_write"},
@@ -157,6 +164,21 @@ static constexpr Field FELUCCA_FIELDS[] = {
     {"verification.readback.scope", "every_written_byte"},
     {"verification.unchanged_regions.required", "true"},
 };
+#endif
+
+#ifdef FM1_CARDPUTER_PRODUCTION
+#define FM1PKG_HOST_VIEW(items) {}
+#define FM1PKG_HOST_TEXT(text) nullptr
+#define FM1PKG_HOST_U32(value) 0
+#define FM1PKG_HOST_U16(value) 0
+#define FM1PKG_HOST_BOOL(value) false
+#else
+#define FM1PKG_HOST_VIEW(items) view(items)
+#define FM1PKG_HOST_TEXT(text) text
+#define FM1PKG_HOST_U32(value) value
+#define FM1PKG_HOST_U16(value) value
+#define FM1PKG_HOST_BOOL(value) value
+#endif
 
 static constexpr Profile PROFILES[] = {
     {1, 1, "SLOOP_FELUCCA", "2.8.5",
@@ -167,11 +189,15 @@ static constexpr Profile PROFILES[] = {
         0x33, 0x4e, 0x4f, 0x83, 0x3d, 0x48, 0xd8, 0x2a,
         0x9e, 0xb5, 0xed, 0xbf, 0xde, 0x92, 0xae, 0x67}},
       610076, "FM-1_900", 610056, 20, view(SLOOP_COMPONENTS)},
-     "split_unchanged_flash_head_and_application_ciphertext", "M-VAVE_FM-1",
-     0x100000, 0x980F, view(JEDEC_IDS), view(PAYLOAD_RULES), view(OPERATIONS),
-     view(SLOOP_REGIONS), view(SLOOP_REQUIREMENTS), view(SLOOP_FIELDS),
-     "sloop-2.8.5.fwsc", "isod89/sloop-fm1", "v2.8.5",
-     "exact_bytes_reviewed_unsigned_source", "FM-1_900", nullptr, nullptr, nullptr, true},
+     FM1PKG_HOST_TEXT("split_unchanged_flash_head_and_application_ciphertext"),
+     FM1PKG_HOST_TEXT("M-VAVE_FM-1"), FM1PKG_HOST_U32(0x100000),
+     FM1PKG_HOST_U16(0x980F), FM1PKG_HOST_VIEW(JEDEC_IDS),
+     FM1PKG_HOST_VIEW(PAYLOAD_RULES), FM1PKG_HOST_VIEW(OPERATIONS),
+     FM1PKG_HOST_VIEW(SLOOP_REGIONS), FM1PKG_HOST_VIEW(SLOOP_REQUIREMENTS),
+     FM1PKG_HOST_VIEW(SLOOP_FIELDS), FM1PKG_HOST_TEXT("sloop-2.8.5.fwsc"),
+     FM1PKG_HOST_TEXT("isod89/sloop-fm1"), FM1PKG_HOST_TEXT("v2.8.5"),
+     FM1PKG_HOST_TEXT("exact_bytes_reviewed_unsigned_source"),
+     FM1PKG_HOST_TEXT("FM-1_900"), nullptr, nullptr, nullptr, FM1PKG_HOST_BOOL(true)},
     {1, 1, "TRANSITFM1", "0.1.4",
      {"transitfm1.0.1.4", 1,
       "3ba8541031b2973c6aec07dc91ff4d9499ae8c51658c6093c5e334e77979f668",
@@ -180,14 +206,19 @@ static constexpr Profile PROFILES[] = {
         0x99, 0xae, 0x8c, 0x51, 0x65, 0x8c, 0x60, 0x93,
         0xc5, 0xe3, 0x34, 0xe7, 0x79, 0x79, 0xf6, 0x68}},
       610622, "FM-1_015", 610602, 20, view(TRANSIT_COMPONENTS)},
-     "split_unchanged_flash_head_and_application_ciphertext", "M-VAVE_FM-1",
-     0x100000, 0x980F, view(JEDEC_IDS), view(PAYLOAD_RULES), view(OPERATIONS),
-     view(TRANSIT_REGIONS), view(TRANSIT_REQUIREMENTS), view(TRANSIT_FIELDS),
-     "transit-0.1.4.fwsc", "Quixotic7/TransitFM1", "v0.1.4",
-     "exact_hash_and_source_layout_reviewed", "FM-1_015",
-     "persistent_rescue_loader_boot_stub_and_commit_marker",
-     "validated_but_incoming_loader_not_used_by_transit_updater",
-     "does_not_model_commit_sector_order_or_power_loss_recovery", true},
+     FM1PKG_HOST_TEXT("split_unchanged_flash_head_and_application_ciphertext"),
+     FM1PKG_HOST_TEXT("M-VAVE_FM-1"), FM1PKG_HOST_U32(0x100000),
+     FM1PKG_HOST_U16(0x980F), FM1PKG_HOST_VIEW(JEDEC_IDS),
+     FM1PKG_HOST_VIEW(PAYLOAD_RULES), FM1PKG_HOST_VIEW(OPERATIONS),
+     FM1PKG_HOST_VIEW(TRANSIT_REGIONS), FM1PKG_HOST_VIEW(TRANSIT_REQUIREMENTS),
+     FM1PKG_HOST_VIEW(TRANSIT_FIELDS), FM1PKG_HOST_TEXT("transit-0.1.4.fwsc"),
+     FM1PKG_HOST_TEXT("Quixotic7/TransitFM1"), FM1PKG_HOST_TEXT("v0.1.4"),
+     FM1PKG_HOST_TEXT("exact_hash_and_source_layout_reviewed"),
+     FM1PKG_HOST_TEXT("FM-1_015"),
+     FM1PKG_HOST_TEXT("persistent_rescue_loader_boot_stub_and_commit_marker"),
+     FM1PKG_HOST_TEXT("validated_but_incoming_loader_not_used_by_transit_updater"),
+     FM1PKG_HOST_TEXT("does_not_model_commit_sector_order_or_power_loss_recovery"),
+     FM1PKG_HOST_BOOL(true)},
     {1, 1, "FELUCCA", "1.8.2",
      {"felucca.1.8.2", 1,
       "770ea7c756088d08ac59a193f1ae78126476c3c8251a86938c837ead5ab0048a",
@@ -196,15 +227,26 @@ static constexpr Profile PROFILES[] = {
         0x64, 0x76, 0xc3, 0xc8, 0x25, 0x1a, 0x86, 0x93,
         0x8c, 0x83, 0x7e, 0xad, 0x5a, 0xb0, 0x04, 0x8a}},
       610286, "FM-1_918", 610266, 20, view(FELUCCA_COMPONENTS)},
-     "split_unchanged_flash_head_and_application_ciphertext", "M-VAVE_FM-1",
-     0x100000, 0x980F, view(JEDEC_IDS), view(PAYLOAD_RULES), view(OPERATIONS),
-     view(FELUCCA_REGIONS), view(FELUCCA_REQUIREMENTS), view(FELUCCA_FIELDS),
-     "felucca-1.8.2.fwsc", "hugelton/Felucca", "v1.8.2",
-     "exact_hash_release_and_pinned_source_layout_reviewed", "FM-1_918",
-     "two_stage_staged_loader_with_resumable_sector_install",
-     "validated_update_loader_not_directly_written_by_offline_candidate",
-     "does_not_model_loader_staging_record_cleanup_sector_retry_or_power_loss_resume", true},
+     FM1PKG_HOST_TEXT("split_unchanged_flash_head_and_application_ciphertext"),
+     FM1PKG_HOST_TEXT("M-VAVE_FM-1"), FM1PKG_HOST_U32(0x100000),
+     FM1PKG_HOST_U16(0x980F), FM1PKG_HOST_VIEW(JEDEC_IDS),
+     FM1PKG_HOST_VIEW(PAYLOAD_RULES), FM1PKG_HOST_VIEW(OPERATIONS),
+     FM1PKG_HOST_VIEW(FELUCCA_REGIONS), FM1PKG_HOST_VIEW(FELUCCA_REQUIREMENTS),
+     FM1PKG_HOST_VIEW(FELUCCA_FIELDS), FM1PKG_HOST_TEXT("felucca-1.8.2.fwsc"),
+     FM1PKG_HOST_TEXT("hugelton/Felucca"), FM1PKG_HOST_TEXT("v1.8.2"),
+     FM1PKG_HOST_TEXT("exact_hash_release_and_pinned_source_layout_reviewed"),
+     FM1PKG_HOST_TEXT("FM-1_918"),
+     FM1PKG_HOST_TEXT("two_stage_staged_loader_with_resumable_sector_install"),
+     FM1PKG_HOST_TEXT("validated_update_loader_not_directly_written_by_offline_candidate"),
+     FM1PKG_HOST_TEXT("does_not_model_loader_staging_record_cleanup_sector_retry_or_power_loss_resume"),
+     FM1PKG_HOST_BOOL(true)},
 };
+
+#undef FM1PKG_HOST_VIEW
+#undef FM1PKG_HOST_TEXT
+#undef FM1PKG_HOST_U32
+#undef FM1PKG_HOST_U16
+#undef FM1PKG_HOST_BOOL
 
 static_assert(sizeof(PROFILES) / sizeof(PROFILES[0]) <= PROFILE_REGISTRY_CAPACITY,
               "portable profile registry capacity exceeded");

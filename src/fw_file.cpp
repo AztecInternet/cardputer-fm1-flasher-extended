@@ -677,16 +677,4 @@ bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, 
     return true;
 }
 
-bool model_matches(const PackageInfo &pkg, bool is_fm1, bool is_smk37) {
-    if (pkg.kind != KIND_FWSC) return true;
-    if (is_fm1) {
-        return strcmp(pkg.model, "FM-1") == 0 || strcmp(pkg.model, "MiniFM") == 0;
-    }
-    if (is_smk37) {
-        return strcmp(pkg.model, "SMK-37 Pro") == 0 || strcmp(pkg.model, "SMK-37 Elite") == 0 ||
-               strcmp(pkg.model, "SMK-37+VA") == 0;
-    }
-    return false;
-}
-
 }  // namespace fw

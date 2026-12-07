@@ -98,7 +98,7 @@ enum InstallationAuthority : uint8_t {
 
 enum DiagnosticCategory : uint8_t {
     DIAGNOSTIC_NONE = 0,
-    DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS,
+    DIAGNOSTIC_OPAQUE_COMPONENTS,
     DIAGNOSTIC_UNKNOWN_RELEASE,
     DIAGNOSTIC_MALFORMED_STRUCTURE,
     DIAGNOSTIC_INTEGRITY_FAILURE,
@@ -130,6 +130,7 @@ struct ComponentRecord {
     char name[17] = {};
     uint8_t table_ordinal = 0;
     bool crc_verified = false;
+    bool direct_flash_supported = false;
 };
 
 struct Options {

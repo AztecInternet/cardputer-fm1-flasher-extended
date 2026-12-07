@@ -2,33 +2,32 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/flasher.cpp` (454 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`, `modes.h`, `sdcard.h`
-- L16: `namespace flasher {`
-- L21: `struct FileEntry {`
-- L31: `struct SdStream : fw::Stream {`
-- L33: `bool open(const char *path) {`
-- L39: `void close() {`
-- L42: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L49: `static bool ends_with_ci(const char *s, const char *ext) {`
-- L59: `static void scan_dir(const char *dir_path) {`
-- L89: `static void scan_sd() {`
-- L97: `static void draw_browser(int sel, int scroll) {`
-- L146: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L160: `static void read_progress(uint32_t done, uint32_t total) {`
-- L163: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L166: `static void write_progress(uint32_t done, uint32_t total) {`
-- L170: `static int wait_choice(const char *keys) {`
-- L184: `struct FlashSourceCtx {`
-- L189: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L198: `static void flash_selected(const FileEntry &entry) {`
-- L381: `void flash_path(const char *path) {`
-- L409: `void run() {`
+### `src/flasher.cpp` (409 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`
+- L20: `namespace flasher {`
+- L25: `struct SdStream : fw::Stream {`
+- L27: `bool open(const char *path) {`
+- L33: `void close() {`
+- L36: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L43: `static void scan_sd() {`
+- L52: `static bool key_poll(const usbkey::KeyStats *s) {`
+- L66: `static void read_progress(uint32_t done, uint32_t total) {`
+- L69: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L72: `static void write_progress(uint32_t done, uint32_t total) {`
+- L79: `static int wait_choice(const char *keys) {`
+- L93: `struct FlashSourceCtx {`
+- L98: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L107: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
+- L317: `void flash_path(const char *path) {`
+- L321: `void flash_path(const char *path, FirmwareSource source) {`
+- L351: `void run() {`
 
-### `src/flasher.h` (14 lines)
+### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`
-- L11: `void run();`
-- L12: `void flash_path(const char *path);`
+- L11: `enum FirmwareSource {`
+- L16: `void run();`
+- L17: `void flash_path(const char *path);`
+- L18: `void flash_path(const char *path, FirmwareSource source);`
 
 ### `src/fm1_ota_preflight.cpp` (192 lines)
 Includes: `fm1_ota_preflight.h`, `stdio.h`, `string.h`

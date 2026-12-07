@@ -30,47 +30,70 @@ template <typename T>
 struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};
 
 static_assert(!has_execute<advanced_ui::State>::value, "Advanced menu state cannot execute operations");
-static_assert(sizeof(advanced_ui::State) == 2, "Advanced menu state remains fixed and bounded");
+static_assert(sizeof(advanced_ui::State) == 3, "Advanced menu state remains fixed and bounded");
 
 bool entries_and_order() {
-    static const char *const LABELS[] = {
-        "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash", "Firmware Hub", "PC Handoff",
-        "USB Pin Test", "USB Pulse Test", "Firmware Inspector", "Install Firmware", "Home",
+    static const char *const ADVANCED_LABELS[] = {
+        "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash",
+        "Firmware Inspector", "PC Handoff", "Diagnostics",
     };
-    for (uint8_t i = 0; i < advanced_ui::ITEM_COUNT; i++) CHECK(strcmp(advanced_ui::label(i), LABELS[i]) == 0);
+    static const char *const DIAGNOSTIC_LABELS[] = {
+        "FM-1 Identity & OTA", "USB Pin Test", "USB Pulse Test", "Console & Logs",
+    };
+    CHECK(advanced_ui::item_count(advanced_ui::MENU_ADVANCED) == advanced_ui::ADVANCED_ITEM_COUNT);
+    CHECK(advanced_ui::item_count(advanced_ui::MENU_DIAGNOSTICS) == advanced_ui::DIAGNOSTIC_ITEM_COUNT);
+    CHECK(strcmp(advanced_ui::title(advanced_ui::MENU_ADVANCED), "Advanced") == 0);
+    CHECK(strcmp(advanced_ui::title(advanced_ui::MENU_DIAGNOSTICS), "Diagnostics") == 0);
+    for (uint8_t i = 0; i < advanced_ui::ADVANCED_ITEM_COUNT; i++) {
+        CHECK(strcmp(advanced_ui::label(advanced_ui::MENU_ADVANCED, i), ADVANCED_LABELS[i]) == 0);
+    }
+    for (uint8_t i = 0; i < advanced_ui::DIAGNOSTIC_ITEM_COUNT; i++) {
+        CHECK(strcmp(advanced_ui::label(advanced_ui::MENU_DIAGNOSTICS, i), DIAGNOSTIC_LABELS[i]) == 0);
+    }
     return true;
 }
 
 bool initial_selection_and_bounds() {
     CHECK(advanced_ui::initial_state().selection == 0);
     CHECK(advanced_ui::initial_state().first_visible == 0);
-    CHECK(advanced_ui::initial_state(9).selection == 9);
-    CHECK(advanced_ui::initial_state(9).first_visible == 7);
-    CHECK(advanced_ui::initial_state(10).selection == 0);
+    CHECK(advanced_ui::initial_state(5).selection == 5);
+    CHECK(advanced_ui::initial_state(5).first_visible == 3);
+    CHECK(advanced_ui::initial_state(6).selection == 0);
     advanced_ui::State state = advanced_ui::initial_state();
+    CHECK(state.menu == advanced_ui::MENU_ADVANCED);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_UP) == advanced_ui::EFFECT_NONE);
     CHECK(state.selection == 0);
-    state = advanced_ui::initial_state(9);
+    state = advanced_ui::initial_state(5);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_DOWN) == advanced_ui::EFFECT_NONE);
-    CHECK(state.selection == 9);
+    CHECK(state.selection == 5);
     return true;
 }
 
 bool navigation_and_scrolling() {
     advanced_ui::State state = advanced_ui::initial_state();
-    for (uint8_t expected = 1; expected < advanced_ui::ITEM_COUNT; expected++) {
+    for (uint8_t expected = 1; expected < advanced_ui::ADVANCED_ITEM_COUNT; expected++) {
         CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_DOWN) == advanced_ui::EFFECT_REDRAW);
         CHECK(state.selection == expected);
         CHECK(advanced_ui::selection_visible(state));
         const uint8_t expected_first = expected < advanced_ui::VISIBLE_ROWS ? 0 : expected - advanced_ui::VISIBLE_ROWS + 1;
         CHECK(state.first_visible == expected_first);
     }
-    for (int expected = advanced_ui::ITEM_COUNT - 2; expected >= 0; expected--) {
+    for (int expected = advanced_ui::ADVANCED_ITEM_COUNT - 2; expected >= 0; expected--) {
         CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_UP) == advanced_ui::EFFECT_REDRAW);
         CHECK(state.selection == expected);
         CHECK(advanced_ui::selection_visible(state));
     }
     CHECK(state.first_visible == 0);
+
+    state = advanced_ui::initial_state(advanced_ui::ADVANCED_ITEM_COUNT - 1);
+    CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT) == advanced_ui::EFFECT_REDRAW);
+    CHECK(state.menu == advanced_ui::MENU_DIAGNOSTICS);
+    for (uint8_t expected = 1; expected < advanced_ui::DIAGNOSTIC_ITEM_COUNT; expected++) {
+        CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_DOWN) == advanced_ui::EFFECT_REDRAW);
+        CHECK(state.selection == expected);
+        CHECK(advanced_ui::selection_visible(state));
+    }
+    CHECK(state.first_visible == 1);
     return true;
 }
 
@@ -95,55 +118,82 @@ bool input_mapping_and_left_right_noop() {
 }
 
 bool selection_and_action_mapping() {
-    for (uint8_t item = 0; item < advanced_ui::ITEM_COUNT; item++) {
+    static const uint8_t ADVANCED_ACTIONS[] = {
+        advanced_ui::ACTION_USB_KEY, advanced_ui::ACTION_USB_MIDI,
+        advanced_ui::ACTION_RAW_SD_FLASH, advanced_ui::ACTION_FIRMWARE_INSPECTOR,
+        advanced_ui::ACTION_PC_HANDOFF,
+    };
+    for (uint8_t item = 0; item < 5; item++) {
         advanced_ui::State state = advanced_ui::initial_state(item);
         uint8_t action = 99;
         CHECK(advanced_ui::transition(&state, advanced_ui::map_key('\n'), &action) == advanced_ui::EFFECT_SELECT);
-        CHECK(action == item);
+        CHECK(action == ADVANCED_ACTIONS[item]);
+    }
+
+    advanced_ui::State state = advanced_ui::initial_state(5);
+    uint8_t action = 99;
+    CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT, &action) == advanced_ui::EFFECT_REDRAW);
+    CHECK(state.menu == advanced_ui::MENU_DIAGNOSTICS);
+    CHECK(action == 99);
+    static const uint8_t DIAGNOSTIC_ACTIONS[] = {
+        advanced_ui::ACTION_FM1_IDENTITY, advanced_ui::ACTION_USB_PIN_TEST,
+        advanced_ui::ACTION_USB_PULSE_TEST, advanced_ui::ACTION_CONSOLE_LOGS,
+    };
+    for (uint8_t item = 0; item < advanced_ui::DIAGNOSTIC_ITEM_COUNT; item++) {
+        state.selection = item;
+        CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT, &action) == advanced_ui::EFFECT_SELECT);
+        CHECK(action == DIAGNOSTIC_ACTIONS[item]);
     }
     return true;
 }
 
 bool retained_shortcuts() {
     struct Shortcut { int key; uint8_t action; };
-    static const Shortcut SHORTCUTS[] = {{'m', 1}, {'f', 2}, {'w', 3}, {'h', 4}, {'p', 5}, {'t', 6}};
+    static const Shortcut SHORTCUTS[] = {
+        {'m', advanced_ui::ACTION_USB_MIDI}, {'f', advanced_ui::ACTION_RAW_SD_FLASH},
+        {'h', advanced_ui::ACTION_PC_HANDOFF}, {'p', advanced_ui::ACTION_USB_PIN_TEST},
+        {'t', advanced_ui::ACTION_USB_PULSE_TEST}, {'d', advanced_ui::ACTION_FM1_IDENTITY},
+    };
     for (const Shortcut &shortcut : SHORTCUTS) {
-        advanced_ui::State state = advanced_ui::initial_state(9);
+        advanced_ui::State state = advanced_ui::initial_state(5);
         const uint8_t first = state.first_visible;
         uint8_t action = 99;
         CHECK(advanced_ui::transition(&state, advanced_ui::map_key(shortcut.key), &action) ==
               advanced_ui::EFFECT_SELECT);
         CHECK(action == shortcut.action);
-        CHECK(state.selection == 9);
+        CHECK(state.selection == 5);
         CHECK(state.first_visible == first);
     }
+    CHECK(advanced_ui::map_key('w') == advanced_ui::INPUT_NONE);
     CHECK(advanced_ui::map_key('k') == advanced_ui::INPUT_UP);
     CHECK(advanced_ui::map_key('j') == advanced_ui::INPUT_DOWN);
     return true;
 }
 
 bool help_and_inspector_shortcut_change() {
-    advanced_ui::State state = advanced_ui::initial_state(7);
+    advanced_ui::State state = advanced_ui::initial_state(3);
     const uint8_t first = state.first_visible;
     uint8_t action = 77;
     CHECK(advanced_ui::map_key('i') == advanced_ui::INPUT_HELP);
     CHECK(advanced_ui::transition(&state, advanced_ui::map_key('i'), &action) == advanced_ui::EFFECT_HELP);
-    CHECK(state.selection == 7);
+    CHECK(state.selection == 3);
     CHECK(state.first_visible == first);
     CHECK(action == 77);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT, &action) == advanced_ui::EFFECT_SELECT);
-    CHECK(action == 7);
+    CHECK(action == advanced_ui::ACTION_FIRMWARE_INSPECTOR);
     return true;
 }
 
 bool help_topics() {
-    static const char *const TITLES[] = {
-        "USB Key", "USB-MIDI", "SD Flash", "Wi-Fi Hub", "PC Handoff",
-        "Pin Test", "Pulse Test", "Inspector", "Install Firmware", "Home",
+    static const char *const ADVANCED_TITLES[] = {
+        "USB Key", "USB-MIDI", "SD Flash", "Inspector", "PC Handoff", "Diagnostics",
     };
-    for (uint8_t i = 0; i < advanced_ui::ITEM_COUNT; i++) {
-        const help_ui::HelpTopic &topic = advanced_ui::help_topic(i);
-        CHECK(strcmp(topic.title, TITLES[i]) == 0);
+    static const char *const DIAGNOSTIC_TITLES[] = {
+        "FM-1 Identity", "Pin Test", "Pulse Test", "Console & Logs",
+    };
+    for (uint8_t i = 0; i < advanced_ui::ADVANCED_ITEM_COUNT; i++) {
+        const help_ui::HelpTopic &topic = advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, i);
+        CHECK(strcmp(topic.title, ADVANCED_TITLES[i]) == 0);
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
         help_ui::WrappedText wrapped;
@@ -151,20 +201,34 @@ bool help_topics() {
         CHECK(wrapped.count > 0);
         CHECK(wrapped.count <= help_ui::MAX_LINES);
     }
-    CHECK(strstr(advanced_ui::help_topic(2).body, "safety confirmations") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(3).body, "do not authorise flashing") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(5).body, "nothing plugged") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(6).body, "nothing plugged") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(7).body, "detects SD content first") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(7).body, "does not connect to a device") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(7).body, "grant installation authority") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(8).body, "final explicit confirmation") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(8).body, "powered and connected throughout") != nullptr);
+    for (uint8_t i = 0; i < advanced_ui::DIAGNOSTIC_ITEM_COUNT; i++) {
+        const help_ui::HelpTopic &topic = advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, i);
+        CHECK(strcmp(topic.title, DIAGNOSTIC_TITLES[i]) == 0);
+        CHECK(topic.body != nullptr);
+        CHECK(strlen(topic.body) < 320);
+        help_ui::WrappedText wrapped;
+        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, topic.body, help_ui::BODY_WIDTH, &wrapped));
+        CHECK(wrapped.count > 0);
+        CHECK(wrapped.count <= help_ui::MAX_LINES);
+    }
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "raw BIN") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "mandatory backup") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "safety confirmations") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 3).body, "grant installation authority") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 5).body, "do not install firmware") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 0).body, "0x11 and 0x31") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 0).body, "does not enter download mode") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 1).body, "nothing plugged") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 2).body, "nothing plugged") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 3).body, "in-memory") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 3).body, "installation logs") != nullptr);
     return true;
 }
 
 bool help_close_and_state_restoration() {
-    advanced_ui::State menu = advanced_ui::initial_state(6);
+    advanced_ui::State menu = advanced_ui::initial_state(5);
+    CHECK(advanced_ui::transition(&menu, advanced_ui::INPUT_SELECT) == advanced_ui::EFFECT_REDRAW);
+    menu.selection = 2;
     const advanced_ui::State before = menu;
     help_ui::State help;
     CHECK(help_ui::transition(&help, help_ui::map_key('i'), 10) == help_ui::EFFECT_CLOSE);
@@ -181,16 +245,30 @@ bool exit_and_no_accidental_dispatch() {
     CHECK(action == 88);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_LEFT, &action) == advanced_ui::EFFECT_NONE);
     CHECK(action == 88);
+    state = advanced_ui::initial_state(5);
+    CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT, &action) == advanced_ui::EFFECT_REDRAW);
+    state.selection = 3;
+    CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_EXIT, &action) == advanced_ui::EFFECT_REDRAW);
+    CHECK(state.menu == advanced_ui::MENU_ADVANCED);
+    CHECK(state.selection == 5);
+    CHECK(state.first_visible == 3);
+    CHECK(action == 88);
     return true;
 }
 
 bool measured_text_fit() {
     CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Advanced", 0) <= 170);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "10/10", 0) <= 40);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "6/6", 0) <= 40);
     CHECK(advanced_ui::LIST_Y + advanced_ui::VISIBLE_ROWS * advanced_ui::ROW_HEIGHT +
               (advanced_ui::VISIBLE_ROWS - 1) * advanced_ui::ROW_GAP <= contextual_ui::ACTION_Y);
-    for (uint8_t i = 0; i < advanced_ui::ITEM_COUNT; i++) {
-        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, advanced_ui::label(i), 0) <=
+    for (uint8_t i = 0; i < advanced_ui::ADVANCED_ITEM_COUNT; i++) {
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  advanced_ui::label(advanced_ui::MENU_ADVANCED, i), 0) <=
+              advanced_ui::LABEL_WIDTH);
+    }
+    for (uint8_t i = 0; i < advanced_ui::DIAGNOSTIC_ITEM_COUNT; i++) {
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  advanced_ui::label(advanced_ui::MENU_DIAGNOSTICS, i), 0) <=
               advanced_ui::LABEL_WIDTH);
     }
     char shortened[16];

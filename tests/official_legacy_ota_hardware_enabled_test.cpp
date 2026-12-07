@@ -14,7 +14,8 @@ official_legacy_ota_transport::Result run_locked_usb_transport(
     official_legacy_ota::Session *, const fm1_fwsc_package::Package &,
     const official_legacy_ota::SessionConfig &,
     const official_legacy_ota::Selection &, uint32_t, Cancel, void *,
-    official_legacy_ota::ProgressCallback, void *) {
+    official_legacy_ota::ProgressCallback, void *,
+    official_legacy_ota_transport::EventCallback, void *) {
     dispatched = true;
     return official_legacy_ota_transport::RESULT_COMPLETE;
 }

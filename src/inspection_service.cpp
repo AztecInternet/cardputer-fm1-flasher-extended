@@ -139,16 +139,19 @@ bool has_code(const fm1pkg::portable::CodeList &codes, fm1pkg::portable::ReportC
     return false;
 }
 
-bool find_unsupported_component_semantics(const fw::PackageContents &contents,
-                                          uint16_t *first_ordinal, uint16_t *first_type,
-                                          uint16_t *affected_count) {
+bool find_opaque_components(const fw::PackageContents &contents,
+                            uint16_t *first_ordinal, uint16_t *first_type,
+                            uint16_t *affected_count) {
     uint16_t count = 0;
     for (uint16_t i = 0; i < contents.component_count; ++i) {
-        const uint16_t type = contents.components[i].type;
-        if (type != 101 && type != 102) continue;
+        const fw::ComponentInfo &component = contents.components[i];
+        // FWSC extension/auxiliary component classes use type 100 and above.
+        // Lower synthetic or otherwise unregistered types still lack direct-flash
+        // support, but do not by themselves replace the unknown-release finding.
+        if (component.recognized_by_flasher || component.type < 100) continue;
         if (count == 0) {
             if (first_ordinal) *first_ordinal = i;
-            if (first_type) *first_type = type;
+            if (first_type) *first_type = component.type;
         }
         ++count;
     }
@@ -173,6 +176,7 @@ void publish_component_records(const fw::PackageContents &contents, Result *resu
         set_text(record.name, sizeof(record.name), source.name);
         record.table_ordinal = static_cast<uint8_t>(i);
         record.crc_verified = source.crc_valid;
+        record.direct_flash_supported = source.recognized_by_flasher;
     }
     result->component_count = contents.component_count;
     result->component_records_valid = true;
@@ -204,29 +208,6 @@ void publish_fwsc_recognition(const fm1pkg::portable::RecognitionReport &recogni
     result->integrity = INTEGRITY_VERIFIED;
     result->status = STATUS_COMPLETE;
     result->error = ERROR_NONE;
-
-    uint16_t first_ordinal = 0;
-    uint16_t first_type = 0;
-    uint16_t affected_count = 0;
-    if (find_unsupported_component_semantics(recognition.contents, &first_ordinal,
-                                             &first_type, &affected_count)) {
-        result->outcome = OUTCOME_UNSUPPORTED;
-        result->status = STATUS_FAILED;
-        result->confidence = CONFIDENCE_STRUCTURAL;
-        result->error = ERROR_UNSUPPORTED_VARIANT;
-        set_diagnostic(result, DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS);
-        result->diagnostic.has_component_ordinal = true;
-        result->diagnostic.component_ordinal = first_ordinal;
-        result->diagnostic.has_declared_component_type = true;
-        result->diagnostic.declared_component_type = first_type;
-        result->diagnostic.affected_component_count = affected_count;
-        snprintf(result->diagnostic.detail, sizeof(result->diagnostic.detail),
-                 "Table ordinal %u, type %u: interpretation not implemented; %u affected component%s",
-                 static_cast<unsigned>(first_ordinal), static_cast<unsigned>(first_type),
-                 static_cast<unsigned>(affected_count), affected_count == 1 ? "" : "s");
-        set_text(result->detail, sizeof(result->detail), result->diagnostic.detail);
-        return;
-    }
 
     switch (recognition.level) {
         case fm1pkg::portable::RECOGNITION_EXACT_MATCH:
@@ -275,6 +256,23 @@ void publish_fwsc_recognition(const fm1pkg::portable::RecognitionReport &recogni
                          "Structurally valid FWSC has no exact registered identity");
             }
             break;
+    }
+
+    uint16_t first_ordinal = 0;
+    uint16_t first_type = 0;
+    uint16_t affected_count = 0;
+    if (find_opaque_components(recognition.contents, &first_ordinal,
+                               &first_type, &affected_count)) {
+        set_diagnostic(result, DIAGNOSTIC_OPAQUE_COMPONENTS);
+        result->diagnostic.has_component_ordinal = true;
+        result->diagnostic.component_ordinal = first_ordinal;
+        result->diagnostic.has_declared_component_type = true;
+        result->diagnostic.declared_component_type = first_type;
+        result->diagnostic.affected_component_count = affected_count;
+        snprintf(result->diagnostic.detail, sizeof(result->diagnostic.detail),
+                 "%u opaque component%s; first is table %u, type %u",
+                 static_cast<unsigned>(affected_count), affected_count == 1 ? "" : "s",
+                 static_cast<unsigned>(first_ordinal), static_cast<unsigned>(first_type));
     }
 }
 

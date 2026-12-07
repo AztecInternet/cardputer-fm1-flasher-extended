@@ -1,9 +1,10 @@
 # Read-only SD foundation
 
 Phase 4.2 added reusable SD primitives. Phase 4.3 integrated their catalog and
-read-only mount path into Advanced → Inspector → Browse SD. Phase 4.4 connects
-selected paths to the bounded content-first inspection service. Existing SD
-Flash remains independent.
+read-only mount path into Advanced → Inspector. Phase 4.4 connects selected
+paths to the bounded content-first inspection service. Task 2 now reuses the
+same bounded catalogue and browser presentation for normal FWSC installation,
+Advanced raw BIN selection and read-only Inspector browsing.
 
 ## Modules
 
@@ -15,8 +16,10 @@ Flash remains independent.
   `SD.mkdir`, opening `/fm1/log.txt`, invoking `ulog()`, or falling back to the
   existing directory-creating mount path.
 
-Existing boot, logging, SD Flash and Hub behavior remains unchanged. Inspector
-uses the read-only mount/catalog APIs; it does not use `sd_ready()` or SD Flash.
+Existing boot, logging, flashing safeguards and Hub download behavior remain
+unchanged. Inspector uses the read-only mount/catalog APIs. Normal installation
+and Advanced raw BIN browsing reuse the catalogue but retain their existing
+mount, validation and execution paths.
 
 ## `SdFileStream`
 
@@ -73,17 +76,18 @@ Policies:
 When more than 48 unique accepted candidates exist, the catalog retains the
 lexicographically smallest 48 paths and sets `capacity_exhausted`. This makes
 the bounded result deterministic without input-sized memory. Final entries are
-sorted by full path. `FILTER_SD_FLASH` is provided as a policy value for later
-work but is not wired into or used to change the existing SD Flash browser.
+sorted by full path. Browser contexts apply explicit FWSC, BIN or Inspector
+views without copying entries or granting authority from an extension.
 
 `scan_firmware_catalog()` scans an already mounted card. It does not mount the
-card and performs no writes. Inspector owns one static catalog instance so the
-approximately 11 KiB object is not placed on the loop task stack.
+card and performs no writes. Each production workflow owns one static catalog
+instance so the approximately 11 KiB object is not placed on the loop task
+stack.
 
 ## Inspector browsing integration
 
-The normal Inspector entry now offers **Browse SD** as its first action. The
-browser has three simple tabs:
+The normal Inspector entry opens the shared SD browser directly. It has three
+simple tabs:
 
 - **Firmware files** for `.fwsc`, `.ufw` and `.bin` extension hints;
 - **Other Files** for all other accepted regular files;
@@ -97,14 +101,31 @@ then renders the Phase 4.5 presenter; disappeared or changed files remain rescan
 failures and do not auto-overwrite the catalog.
 
 Inspector-local controls are `;`/`.` Up/Down, `,`/`/` previous/next tab, Enter
-select, `R` rescan and Esc back. Selection is preserved by full path across a
-successful rescan where possible. Failed rescans clear the catalog and stale
+or `6` inspect, `5` details, `R` rescan and Esc or `4` back. Selection and scroll
+are preserved when returning from details or inspection and by full path across
+a successful rescan where possible. Failed rescans clear the catalog and stale
 selection.
 
 The Advanced menu no longer passively mounts SD while idle. Inspector mounts
-read-only only when Browse SD is opened. Explicit SD Flash and Hub workflows
-retain their existing write-capable mount behavior when the user opens them, so
-their directory setup and dispatch paths are unchanged.
+read-only only when opened. Explicit raw BIN and Hub workflows retain their
+existing write-capable mount behavior when the user opens them, so their
+directory setup and dispatch paths are unchanged.
+
+## Shared browser contexts
+
+`sd_firmware_browser_ui` now owns filtered catalogue views, catalogue-index
+mapping, bounded selection/scroll state, full-path restoration, file metadata
+details and the orange/teal Barlow list/detail presentation.
+
+- Normal installation presents FWSC hints and dispatches only to the existing
+  generic request-driven OTA validation workflow.
+- Advanced raw BIN presents BIN hints and dispatches only to the existing raw
+  parser, mandatory backup, protected-range planning and writer workflow.
+- Inspector presents firmware, unknown and unsupported files for read-only
+  details and content-first inspection, with no executable action.
+
+Extensions remain browsing hints. Existing content parsers and preflight checks
+decide whether a selected file is valid for a specific operation.
 
 ## Read-only guarantee and limitation
 
@@ -138,11 +159,6 @@ recorded by the external Cardputer ADV build/validation workflow.
 
 ## Deferred work
 
-The read-only inspection path still does not:
-
-- refactor `flasher.cpp` to use these primitives;
-- perform full streaming FM1PKG inspection;
-- add installation or package-generation authority;
-- change boot logging, SD Flash selection/dispatch or Hub download/flashing workflows.
-
+The read-only inspection path still does not add installation or
+package-generation authority or perform full streaming FM1PKG inspection.
 Those integrations require separately approved later tasks.

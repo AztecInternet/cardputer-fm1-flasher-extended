@@ -1,5 +1,4 @@
 #include "fm1pkg.h"
-#include "fm1pkg_cardputer_linkage.h"
 #include "fm1pkg_import.h"
 
 #include <stdio.h>
@@ -583,55 +582,6 @@ bool shared_registry_matches_host_profiles() {
         if (left.simulation_limit) CHECK(std::string(left.simulation_limit) == right.simulation_limit);
         CHECK(left.offline_packaging_available == (right.builder != nullptr));
     }
-    return true;
-}
-
-bool cardputer_linkage_exposes_real_shared_entry_points() {
-    const fm1pkg::cardputer::LinkageIntegration &integration =
-        fm1pkg::cardputer::CARDPUTER_LINKAGE_INTEGRATION;
-    CHECK(integration.registry == &fm1pkg::portable::profile_registry);
-    CHECK(integration.recognise ==
-          static_cast<fm1pkg::cardputer::RecognitionEntryPoint>(
-              &fm1pkg::portable::recognise_firmware));
-    CHECK(integration.build == &fm1pkg::portable::build_package);
-
-    const fm1pkg::portable::RegistryView registry = integration.registry();
-    CHECK(registry.count == 3);
-    CHECK(std::string(registry.profiles[0].source.profile_id) == "sloop.felucca.2.8.5");
-    CHECK(std::string(registry.profiles[0].family_id) == "SLOOP_FELUCCA");
-    CHECK(registry.profiles[0].source.expected_size == 610076);
-    CHECK(std::string(registry.profiles[1].source.profile_id) == "transitfm1.0.1.4");
-    CHECK(std::string(registry.profiles[1].family_id) == "TRANSITFM1");
-    CHECK(registry.profiles[1].source.expected_size == 610622);
-    CHECK(std::string(registry.profiles[2].source.profile_id) == "felucca.1.8.2");
-    CHECK(std::string(registry.profiles[2].family_id) == "FELUCCA");
-    CHECK(registry.profiles[2].source.expected_size == 610286);
-
-    Fixture fixture;
-    const std::vector<uint8_t> original = fixture.fwsc;
-    TrackingStream through_integration(fixture.fwsc);
-    fm1pkg::StreamWorkspace integration_workspace;
-    fm1pkg::portable::RecognitionReport integration_report;
-    char integration_error[fm1pkg::portable::MAX_INSPECTION_ERROR] = {};
-    CHECK(integration.recognise(through_integration, &integration_report,
-                                &integration_workspace, integration_error,
-                                sizeof(integration_error)));
-
-    TrackingStream direct(fixture.fwsc);
-    fm1pkg::StreamWorkspace direct_workspace;
-    fm1pkg::portable::RecognitionReport direct_report;
-    char direct_error[fm1pkg::portable::MAX_INSPECTION_ERROR] = {};
-    CHECK(fm1pkg::portable::recognise_firmware(direct, &direct_report,
-                                                &direct_workspace, direct_error,
-                                                sizeof(direct_error)));
-    CHECK(integration_report.level == direct_report.level);
-    CHECK(integration_report.inspection == direct_report.inspection);
-    CHECK(integration_report.selected_profile == direct_report.selected_profile);
-    CHECK(integration_report.evidence.count == direct_report.evidence.count);
-    CHECK(integration_report.discrepancies.count == direct_report.discrepancies.count);
-    CHECK(through_integration.read_count > 0);
-    CHECK(through_integration.maximum_read <= fm1pkg::STREAM_BUFFER_SIZE);
-    CHECK(fixture.fwsc == original);
     return true;
 }
 
@@ -1484,7 +1434,6 @@ int main() {
     run("exact package recognition", exact_package_recognition);
     run("registered packaging profiles", registered_packaging_profiles);
     run("shared registry matches host profiles", shared_registry_matches_host_profiles);
-    run("Cardputer linkage exposes real shared entry points", cardputer_linkage_exposes_real_shared_entry_points);
     run("portable recognition bounded deterministic operation", portable_recognition_is_bounded_and_deterministic);
     run("portable registry capacity and conflict rejection", portable_registry_capacity_and_conflict_fail_closed);
     run("portable recognition mismatch matrix", portable_recognition_mismatch_matrix);

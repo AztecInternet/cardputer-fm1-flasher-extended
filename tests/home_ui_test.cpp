@@ -1,4 +1,6 @@
 #include "contextual_ui.h"
+#include "battery_ui.h"
+#include "branding_ui.h"
 #include "firmware_source_ui.h"
 #include "home_ui.h"
 #include "inspector_fonts.h"
@@ -48,7 +50,7 @@ bool visual_constants_fit_screen() {
 bool action_labels_fit_without_shrinking() {
     static const char *const LABELS[] = {
         "BACK", "NEXT", "SELECT", "DETAILS", "INSTALL", "RESCUE", "RETRY", "CANCEL", "SCAN",
-        "SAVE", "HELP", "MENU", "DONE", "EXIT", "SD CARD", "HUB", "LOG",
+        "SAVE", "HELP", "MENU", "DONE", "EXIT", "SD CARD", "HUB", "LOG", "INSPECT",
     };
     for (const char *label : LABELS) {
         CHECK(strlen(label) <= 7);
@@ -66,6 +68,21 @@ bool action_labels_fit_without_shrinking() {
     CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_LEFT));
     CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_CENTER));
     CHECK(contextual_ui::action_available(browser_actions, contextual_ui::INPUT_ACTION_RIGHT));
+    return true;
+}
+
+bool branded_header_geometry_and_title_fit() {
+    CHECK(strcmp(branding_ui::TITLE, "FM-1 NINJA") == 0);
+    CHECK(branding_ui::EMBLEM_CENTER_X - branding_ui::EMBLEM_HALF_WIDTH >= 0);
+    CHECK(branding_ui::EMBLEM_CENTER_X + branding_ui::EMBLEM_HALF_WIDTH <
+          branding_ui::TITLE_X);
+    CHECK(branding_ui::EMBLEM_CENTER_Y - branding_ui::EMBLEM_RADIUS >= 0);
+    CHECK(branding_ui::EMBLEM_CENTER_Y + branding_ui::EMBLEM_RADIUS <=
+          contextual_ui::HEADER_HEIGHT);
+    CHECK(branding_ui::EMBLEM_CUTOUT_RADIUS > 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow18,
+                              branding_ui::TITLE, 0) <= branding_ui::TITLE_WIDTH);
+    CHECK(branding_ui::TITLE_RIGHT < battery_ui::REGION_X);
     return true;
 }
 
@@ -232,6 +249,7 @@ void run_test(const char *name, bool (*test)()) {
 int main() {
     run_test("visual constants fit screen", visual_constants_fit_screen);
     run_test("action labels fit without shrinking", action_labels_fit_without_shrinking);
+    run_test("branded header geometry and title fit", branded_header_geometry_and_title_fit);
     run_test("centralized key mapping", centralized_key_mapping);
     run_test("home navigation and actions", home_navigation_and_actions);
     run_test("firmware source navigation and dispatch", firmware_source_navigation_and_dispatch);

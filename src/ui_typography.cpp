@@ -130,8 +130,6 @@ bool next_wrapped_line(const Font &font, const char **cursor, int maximum_width,
                        const char **line_start, size_t *line_length, int letter_spacing) {
     if (!cursor || !*cursor || !**cursor || !line_start || !line_length || maximum_width <= 0) return false;
     const char *start = *cursor;
-    while (*start == ' ') ++start;
-    if (!*start) return false;
     const char *p = start;
     const char *last_break = nullptr;
     size_t fitting = 0;
@@ -148,12 +146,15 @@ bool next_wrapped_line(const Font &font, const char **cursor, int maximum_width,
     }
     if (!fitting) fitting = 1;
     size_t length = fitting;
-    if (*p && last_break && last_break >= start) length = static_cast<size_t>(last_break - start);
-    while (length && start[length - 1] == ' ') --length;
+    // Keep a fitted break space in the preceding line. It is visually inert at
+    // the line edge, but retaining it makes wrapping lossless for filenames and
+    // identifiers prefixed by labels such as "Saved file: ".
+    if (*p && last_break && last_break >= start) {
+        length = static_cast<size_t>(last_break - start + 1);
+    }
     *line_start = start;
     *line_length = length;
-    *cursor = start + (length ? length : fitting);
-    while (**cursor == ' ') ++*cursor;
+    *cursor = start + length;
     return true;
 }
 

@@ -4,29 +4,23 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "battery_monitor.h"
+#include "battery_protection.h"
 #include "engine.h"
 #include "firmware_dispatch.h"
 #include "fm1_installation_ui.h"
 #include "fw_file.h"
 #include "modes.h"
+#include "sd_firmware_browser_ui.h"
+#include "sd_readonly.h"
 #include "sdcard.h"
 #include "ui.h"
 #include "writer.h"
 
 namespace flasher {
 
-static constexpr int MAX_FILES = 48;
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
-
-struct FileEntry {
-    char path[96];
-    char name[48];
-    uint32_t size;
-    bool is_fwsc;
-};
-
-static FileEntry files[MAX_FILES];
-static int file_count;
+static sdreadonly::FirmwareCatalog catalog;
 
 struct SdStream : fw::Stream {
     File f;
@@ -46,101 +40,13 @@ struct SdStream : fw::Stream {
     }
 };
 
-static bool ends_with_ci(const char *s, const char *ext) {
-    size_t sl = strlen(s), el = strlen(ext);
-    if (sl < el) return false;
-    const char *p = s + sl - el;
-    for (size_t i = 0; i < el; i++) {
-        if (tolower((unsigned char)p[i]) != tolower((unsigned char)ext[i])) return false;
-    }
-    return true;
-}
-
-static void scan_dir(const char *dir_path) {
-    File dir = SD.open(dir_path);
-    if (!dir || !dir.isDirectory()) {
-        if (dir) dir.close();
-        return;
-    }
-    for (;;) {
-        File f = dir.openNextFile();
-        if (!f) break;
-        if (!f.isDirectory() && file_count < MAX_FILES) {
-            const char *raw_name = f.name();
-            const char *base = strrchr(raw_name, '/');
-            base = base ? base + 1 : raw_name;
-            if (base[0] != '.' && (ends_with_ci(base, ".fwsc") || ends_with_ci(base, ".bin"))) {
-                FileEntry &e = files[file_count++];
-                if (strcmp(dir_path, "/") == 0) {
-                    snprintf(e.path, sizeof(e.path), "/%s", base);
-                } else {
-                    snprintf(e.path, sizeof(e.path), "%s/%s", dir_path, base);
-                }
-                snprintf(e.name, sizeof(e.name), "%s", base);
-                e.size = (uint32_t)f.size();
-                e.is_fwsc = ends_with_ci(base, ".fwsc");
-            }
-        }
-        f.close();
-    }
-    dir.close();
-}
-
 static void scan_sd() {
-    file_count = 0;
+    catalog.clear();
     if (!sd_ready()) return;
-    scan_dir("/fm1/firmware");
-    scan_dir("/fm1");
-    scan_dir("/");
-}
-
-static void draw_browser(int sel, int scroll) {
-    lcd.startWrite();
-    lcd.fillScreen(TFT_BLACK);
-    lcd.setFont(&fonts::Font0);
-    lcd.setTextSize(2);
-    lcd.setTextColor(ui::CYAN, TFT_BLACK);
-    lcd.setCursor(4, 2);
-    lcd.print("SD Firmware");
-
-    lcd.setTextSize(1);
-    if (file_count == 0) {
-        lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-        lcd.setCursor(4, 30);
-        lcd.print(sd_ok ? "No .fwsc or .bin found in:" : "No SD card (FAT32) detected.");
-        if (sd_ok) {
-            lcd.setCursor(4, 44);
-            lcd.print("/fm1/firmware/ , /fm1/ , /");
-        }
-        lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-        lcd.setCursor(4, 124);
-        lcd.print("R rescan   ESC back");
-        lcd.endWrite();
-        return;
-    }
-
-    static constexpr int VISIBLE = 9;
-    for (int i = 0; i < VISIBLE && (scroll + i) < file_count; i++) {
-        int idx = scroll + i;
-        const FileEntry &e = files[idx];
-        int y = 24 + i * 11;
-        if (idx == sel) {
-            lcd.fillRect(0, y - 1, 240, 10, 0x0210);
-            lcd.setTextColor(TFT_WHITE, 0x0210);
-        } else {
-            lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-        }
-        char line[41];
-        snprintf(line, sizeof(line), "%c%-26.26s %4luK %s", idx == sel ? '>' : ' ', e.name,
-                 (unsigned long)(e.size / 1024), e.is_fwsc ? "FWSC" : "BIN ");
-        lcd.setCursor(2, y);
-        lcd.print(line);
-    }
-
-    lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-    lcd.setCursor(2, 124);
-    lcd.print(";/ . move  ENTER pick  R scan  ESC back");
-    lcd.endWrite();
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_BIN;
+    options.maximum_size = UINT32_MAX;
+    sdreadonly::scan_firmware_catalog(&catalog, options);
 }
 
 static bool key_poll(const usbkey::KeyStats *s) {
@@ -164,7 +70,10 @@ static void compare_progress(uint32_t done, uint32_t total) {
     ui::status("Comparing %lu/%lu", (unsigned long)done, (unsigned long)total);
 }
 static void write_progress(uint32_t done, uint32_t total) {
-    ui::status("Writing %lu/%lu - keep ON", (unsigned long)done, (unsigned long)total);
+    if (battery_monitor::active_write_warning(millis()))
+        ui::status("LOW BATTERY - writing %lu/%lu", (unsigned long)done, (unsigned long)total);
+    else
+        ui::status("Writing %lu/%lu - keep ON", (unsigned long)done, (unsigned long)total);
 }
 
 static int wait_choice(const char *keys) {
@@ -195,7 +104,7 @@ static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::
     return true;
 }
 
-static void flash_selected(const FileEntry &entry) {
+static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     char err[128] = {};
     SdStream stream;
     ui::clear_log();
@@ -234,6 +143,7 @@ static void flash_selected(const FileEntry &entry) {
     ulog("ID: %s", pkg.identity);
     ulog("Payload: %lu KiB", (unsigned long)(pkg.flash_len / 1024));
     ulog("Connect FM-1 via USB-C.");
+    ulog("Ensure FM-1 battery is sufficiently charged.");
     ulog("Unit OFF: switch ON when ready.");
     ulog("Unit ON:  auto MIDI soft-key.");
     ui::status("ENTER connect  ESC cancel");
@@ -281,10 +191,20 @@ static void flash_selected(const FileEntry &entry) {
     }
 
     ui::console("Connected", TFT_GREEN);
-    bool smk37 = engine::unit.model == engine::MODEL_SMK37;
     ulog("%s | Flash %06lX %s", engine::unit.name, (unsigned long)info.flash_id,
          engine::flash_chip_name(info.flash_id));
     ulog("Chip key: %04X", info.chip_key);
+
+    if (!engine::fm1_operation_allowed(engine::unit.model)) {
+        stream.close();
+        ui::console("Unsupported device", TFT_RED);
+        ulog(engine::unit.model == engine::MODEL_SMK37 ? "SMK-37 is detected but raw installation is not supported."
+                                                      : "Only a verified FM-1 can use raw installation.");
+        ulog("Nothing written.");
+        ui::status("Any key: restart");
+        wait_choice("\n\x1b");
+        modes::restart_into(modes::GUIDED);
+    }
 
     if (!fw::verify_app_area(stream, pkg, info.chip_key, err, sizeof(err))) {
         stream.close();
@@ -298,9 +218,19 @@ static void flash_selected(const FileEntry &entry) {
 
     // Mandatory backup before writing
     char bak[48] = {};
-    if (!engine::backup(info, bak, sizeof(bak), nullptr, read_progress)) {
+    bool smk37_marks = false;
+    if (!engine::backup(info, bak, sizeof(bak), &smk37_marks, read_progress)) {
         stream.close();
         ui::console("Backup failed", TFT_RED);
+        ulog("Nothing written.");
+        ui::status("Any key: restart");
+        wait_choice("\n\x1b");
+        modes::restart_into(modes::GUIDED);
+    }
+    if (!engine::backup_identity_safe(engine::unit.model, smk37_marks)) {
+        stream.close();
+        ui::console("Device mismatch", TFT_RED);
+        ulog("SMK-37 calibration data was found during backup.");
         ulog("Nothing written.");
         ui::status("Any key: restart");
         wait_choice("\n\x1b");
@@ -314,8 +244,8 @@ static void flash_selected(const FileEntry &entry) {
         entry.name,
         writer::BOOT_AREA,
         hi,
-        smk37 ? 0xC0000u : 0u,
-        smk37 ? 0xC2000u : 0u,
+        0,
+        0,
         flash_read_sector,
         &sctx,
     };
@@ -355,6 +285,12 @@ static void flash_selected(const FileEntry &entry) {
         jl::restart(err, sizeof(err));
         modes::restart_into(modes::GUIDED);
     }
+    if (!battery_protection::allow_start(battery_protection::OPERATION_RAW_INSTALL)) {
+        stream.close();
+        ulog("Cancelled: nothing written.");
+        jl::restart(err, sizeof(err));
+        modes::restart_into(modes::GUIDED);
+    }
 
     ui::clear_log();
     ui::console("Flashing...", TFT_YELLOW);
@@ -379,9 +315,15 @@ static void flash_selected(const FileEntry &entry) {
 }
 
 void flash_path(const char *path) {
+    flash_path(path, SOURCE_SD_CARD);
+}
+
+void flash_path(const char *path, FirmwareSource source) {
     const firmware_dispatch::PathKind kind = firmware_dispatch::classify_path(path);
     if (kind == firmware_dispatch::PATH_GENERIC_OTA) {
-        fm1_installation_ui::run_path(path);
+        fm1_installation_ui::run_path(
+            path, source == SOURCE_FIRMWARE_HUB ? fm1_installation_ui::SOURCE_FIRMWARE_HUB
+                                                : fm1_installation_ui::SOURCE_SD_CARD);
         return;
     }
     if (kind != firmware_dispatch::PATH_RAW_BIN) {
@@ -396,57 +338,70 @@ void flash_path(const char *path) {
     if (!sd_ready()) return;
     File f = SD.open(path, FILE_READ);
     if (!f) return;
-    FileEntry e{};
+    sdreadonly::CatalogEntry e{};
     snprintf(e.path, sizeof(e.path), "%s", path);
     const char *base = strrchr(path, '/');
     snprintf(e.name, sizeof(e.name), "%s", base ? base + 1 : path);
     e.size = (uint32_t)f.size();
-    e.is_fwsc = ends_with_ci(e.name, ".fwsc");
+    e.extension = sdreadonly::EXTENSION_BIN;
     f.close();
     flash_selected(e);
 }
 
 void run() {
     scan_sd();
-    int sel = 0, scroll = 0;
-    static constexpr int VISIBLE = 9;
-    draw_browser(sel, scroll);
+    const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_BIN};
+    sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
+    sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                         {"BACK", "DETAILS", "OPEN"},
+                                         sd_ok ? "No BIN files" : "No SD card");
     ui::wait_released();
 
     for (;;) {
-        int k = ui::read_key();
+        const int k = ui::read_key();
         if (!k) {
             delay(15);
             continue;
         }
-        if (k == 27) {
-            ui::wait_released();
-            return;
-        }
         if (k == 'r') {
+            char selected_path[sdreadonly::MAX_CATALOG_PATH] = {};
+            const sdreadonly::CatalogEntry *selected = sd_firmware_browser_ui::entry(view, state.selection);
+            if (selected) snprintf(selected_path, sizeof selected_path, "%s", selected->path);
             scan_sd();
-            sel = scroll = 0;
-            draw_browser(sel, scroll);
+            sd_firmware_browser_ui::restore_path(&state, view, selected_path);
+            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                                 {"BACK", "DETAILS", "OPEN"},
+                                                 sd_ok ? "No BIN files" : "No SD card");
             ui::wait_released();
             continue;
         }
-        if (file_count > 0) {
-            if (k == ';' || k == 'w' || k == 'k' || k == ',') {
-                if (sel > 0) sel--;
-                if (sel < scroll) scroll = sel;
-                draw_browser(sel, scroll);
-            } else if (k == '.' || k == 's' || k == 'j' || k == '/') {
-                if (sel + 1 < file_count) sel++;
-                if (sel >= scroll + VISIBLE) scroll = sel - VISIBLE + 1;
-                draw_browser(sel, scroll);
-            } else if (k == '\n') {
-                ui::wait_released();
-                flash_path(files[sel].path);
-                scan_sd();
-                if (sel >= file_count) sel = file_count > 0 ? file_count - 1 : 0;
-                draw_browser(sel, scroll);
-                ui::wait_released();
-            }
+        uint16_t selected = 0;
+        const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
+            &state, view, contextual_ui::map_key(k), &selected);
+        if (effect == sd_firmware_browser_ui::EFFECT_BACK) {
+            ui::wait_released();
+            return;
+        }
+        if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) {
+            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                                 {"BACK", "DETAILS", "OPEN"},
+                                                 sd_ok ? "No BIN files" : "No SD card");
+        } else if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) {
+            sd_firmware_browser_ui::show_file_details(catalog.entry(selected), "Raw BIN Details");
+            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                                 {"BACK", "DETAILS", "OPEN"},
+                                                 sd_ok ? "No BIN files" : "No SD card");
+            ui::wait_released();
+        } else if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {
+            const sdreadonly::CatalogEntry selected_entry = catalog.entry(selected);
+            ui::wait_released();
+            flash_path(selected_entry.path);
+            scan_sd();
+            sd_firmware_browser_ui::restore_path(&state, view, selected_entry.path);
+            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                                 {"BACK", "DETAILS", "OPEN"},
+                                                 sd_ok ? "No BIN files" : "No SD card");
+            ui::wait_released();
         }
     }
 }

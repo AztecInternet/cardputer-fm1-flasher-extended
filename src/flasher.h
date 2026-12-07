@@ -1,4 +1,4 @@
-// SD firmware browser and dispatch for M-VAVE FM-1 / SMK-37.
+// SD firmware browser and dispatch for M-VAVE FM-1.
 // FWSC packages use the generic request-driven OTA installer; raw BIN files use
 // the protected host-directed flasher with its mandatory backup.
 // Supports both old (Puya 0x856014) and new (UCUN UC25HQ80 0xB36014) flash chips,
@@ -8,7 +8,13 @@
 
 namespace flasher {
 
+enum FirmwareSource {
+    SOURCE_SD_CARD = 0,
+    SOURCE_FIRMWARE_HUB,
+};
+
 void run();
 void flash_path(const char *path);
+void flash_path(const char *path, FirmwareSource source);
 
 }  // namespace flasher

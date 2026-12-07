@@ -13,7 +13,7 @@ namespace inspection_presenter {
 static constexpr uint8_t SECTION_COUNT = 4;
 static constexpr size_t MAX_LABEL_LENGTH = 24;
 static constexpr size_t MAX_VALUE_LENGTH = 192;
-static constexpr uint8_t COMPONENT_DETAIL_ROWS = 11;
+static constexpr uint8_t COMPONENT_DETAIL_ROWS = 12;
 
 enum Section : uint8_t {
     SECTION_FILE = 0,

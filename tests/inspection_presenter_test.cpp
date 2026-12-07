@@ -52,6 +52,7 @@ void set_component(inspection::Result *result, uint8_t ordinal, const char *name
     component.declared_crc16 = declared_crc;
     component.calculated_crc16 = calculated_crc;
     component.crc_verified = verified;
+    component.direct_flash_supported = type == 0 && name && strcmp(name, "flash.bin") == 0;
     snprintf(component.name, sizeof(component.name), "%s", name ? name : "");
 }
 
@@ -290,7 +291,8 @@ bool component_details_are_parser_derived() {
         {"Declared CRC16", "0xBEEF"},
         {"Calculated CRC16", "0xBEEF"},
         {"CRC verification", "VERIFIED"},
-        {"Installation meaning", "NOT ESTABLISHED"},
+        {"Inspector handling", "OPAQUE; BYTES PRESERVED"},
+        {"Direct flash", "UNSUPPORTED"},
     };
     for (uint8_t i = 0; i < inspection_presenter::COMPONENT_DETAIL_ROWS; ++i) {
         inspection_presenter::Row row;
@@ -316,7 +318,7 @@ bool component_details_are_parser_derived() {
     return true;
 }
 
-bool unsupported_component_types_remain_verified() {
+bool opaque_component_types_remain_verified() {
     const uint16_t types[] = {101, 102};
     for (uint16_t type : types) {
         inspection::Result result = base_result();
@@ -340,8 +342,12 @@ bool unsupported_component_types_remain_verified() {
         CHECK(strcmp(row.value, "VERIFIED") == 0);
         CHECK(inspection_presenter::component_detail_row_at(model, 0, 10, &row) ==
               inspection_presenter::COMPONENT_ACCESS_OK);
-        CHECK(strcmp(row.label, "Installation meaning") == 0);
-        CHECK(strcmp(row.value, "NOT IMPLEMENTED OR ESTABLISHED") == 0);
+        CHECK(strcmp(row.label, "Inspector handling") == 0);
+        CHECK(strcmp(row.value, "OPAQUE; BYTES PRESERVED") == 0);
+        CHECK(inspection_presenter::component_detail_row_at(model, 0, 11, &row) ==
+              inspection_presenter::COMPONENT_ACCESS_OK);
+        CHECK(strcmp(row.label, "Direct flash") == 0);
+        CHECK(strcmp(row.value, "UNSUPPORTED") == 0);
         CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
     }
     return true;
@@ -441,7 +447,8 @@ bool component_metadata_extremes_and_stale_row_clearing() {
         {7, "0x0000"},
         {8, "0xFFFF"},
         {9, "NOT VERIFIED"},
-        {10, "NOT ESTABLISHED"},
+        {10, "OPAQUE; BYTES PRESERVED"},
+        {11, "UNSUPPORTED"},
     };
     for (const Expected &item : expected) {
         CHECK(inspection_presenter::component_detail_row_at(model, 0, item.index, &row) ==
@@ -543,19 +550,19 @@ bool service_detail_is_preserved() {
     return true;
 }
 
-bool precise_component_semantic_wording() {
+bool opaque_component_wording() {
     const uint16_t types[] = {101, 102};
     for (uint16_t type : types) {
         inspection::Result result = base_result();
         result.detection = inspection::DETECTION_FWSC;
-        result.status = inspection::STATUS_FAILED;
-        result.outcome = inspection::OUTCOME_UNSUPPORTED;
+        result.status = inspection::STATUS_COMPLETE;
+        result.outcome = inspection::OUTCOME_UNKNOWN;
         result.structure = inspection::STRUCTURE_VALID;
         result.integrity = inspection::INTEGRITY_VERIFIED;
         result.confidence = inspection::CONFIDENCE_STRUCTURAL;
-        result.error = inspection::ERROR_UNSUPPORTED_VARIANT;
+        result.error = inspection::ERROR_NONE;
         result.component_count = 3;
-        result.diagnostic.category = inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS;
+        result.diagnostic.category = inspection::DIAGNOSTIC_OPAQUE_COMPONENTS;
         result.diagnostic.has_component_ordinal = true;
         result.diagnostic.component_ordinal = 2;
         result.diagnostic.has_declared_component_type = true;
@@ -565,19 +572,15 @@ bool precise_component_semantic_wording() {
         CHECK(inspection_presenter::make_model(result, &model));
         inspection_presenter::Row row;
         CHECK(find_row(model, inspection_presenter::SECTION_FILE, "Error", &row));
-        char expected[80];
-        snprintf(expected, sizeof(expected), "Component type %u: interpretation not implemented", type);
-        CHECK(strcmp(row.value, expected) == 0);
-        CHECK(find_row(model, inspection_presenter::SECTION_IDENTITY, "Limitation", &row));
-        CHECK(strstr(row.value, "Table ordinal 2") != nullptr);
+        CHECK(strcmp(row.value, "none") == 0);
+        CHECK(find_row(model, inspection_presenter::SECTION_IDENTITY, "Opaque components", &row));
+        CHECK(strstr(row.value, "Table 2") != nullptr);
         CHECK(strstr(row.value, type == 101 ? "type 101" : "type 102") != nullptr);
-        if (type == 102) CHECK(strstr(row.value, "Additional components") != nullptr);
+        CHECK(strstr(row.value, "bytes remain preserved") != nullptr);
+        CHECK(strstr(row.value, "request-driven OTA") != nullptr);
+        if (type == 102) CHECK(strstr(row.value, "Other opaque components") != nullptr);
         CHECK(find_row(model, inspection_presenter::SECTION_IDENTITY, "Meaning", &row));
-        CHECK(!row.truncated);
-        CHECK(strstr(row.value, "structure and declared CRCs were verified") != nullptr);
-        CHECK(strstr(row.value, "Component semantics are not interpreted") != nullptr);
-        CHECK(strstr(row.value, "release identity is not established") != nullptr);
-        CHECK(strstr(row.value, "compatibility is not evaluated") != nullptr);
+        CHECK(strstr(row.value, "does not establish a registered firmware identity") != nullptr);
     }
     CHECK(inspection_presenter::executable_action_count() == 0);
     return true;
@@ -585,9 +588,9 @@ bool precise_component_semantic_wording() {
 
 bool diagnostic_row_truncation_and_detail_bounds() {
     inspection::Result result = base_result();
-    result.outcome = inspection::OUTCOME_UNSUPPORTED;
-    result.error = inspection::ERROR_UNSUPPORTED_VARIANT;
-    result.diagnostic.category = inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS;
+    result.outcome = inspection::OUTCOME_UNKNOWN;
+    result.error = inspection::ERROR_NONE;
+    result.diagnostic.category = inspection::DIAGNOSTIC_OPAQUE_COMPONENTS;
     result.diagnostic.has_component_ordinal = true;
     result.diagnostic.component_ordinal = UINT16_MAX;
     result.diagnostic.has_declared_component_type = true;
@@ -596,7 +599,7 @@ bool diagnostic_row_truncation_and_detail_bounds() {
     inspection_presenter::Model model;
     CHECK(inspection_presenter::make_model(result, &model));
     inspection_presenter::Row row;
-    CHECK(find_row(model, inspection_presenter::SECTION_IDENTITY, "Limitation", &row));
+    CHECK(find_row(model, inspection_presenter::SECTION_IDENTITY, "Opaque components", &row));
     CHECK(!row.truncated);
     CHECK(strlen(row.value) < sizeof(row.value));
 
@@ -627,17 +630,19 @@ bool safety_is_unconditional() {
     result.installation_authority = inspection::INSTALLATION_AUTHORITY_NONE;
     inspection_presenter::Model model;
     CHECK(inspection_presenter::make_model(result, &model));
-    CHECK(inspection_presenter::row_count(model, inspection_presenter::SECTION_SAFETY) == 6);
+    CHECK(inspection_presenter::row_count(model, inspection_presenter::SECTION_SAFETY) == 7);
     inspection_presenter::Row row;
     CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Install authority", &row));
     CHECK(strcmp(row.value, "NONE") == 0);
-    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Compatibility", &row));
-    CHECK(strcmp(row.value, "NOT EVALUATED") == 0);
-    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Connected device", &row));
-    CHECK(strcmp(row.value, "NOT CHECKED") == 0);
-    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Backup", &row));
+    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Device compatibility", &row));
+    CHECK(strcmp(row.value, "NOT ESTABLISHED") == 0);
+    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "OTA preflight", &row));
     CHECK(strcmp(row.value, "NOT PERFORMED") == 0);
-    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Preflight", &row));
+    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Direct flash", &row));
+    CHECK(strcmp(row.value, "NOT AUTHORISED") == 0);
+    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Install result", &row));
+    CHECK(strcmp(row.value, "NOT GUARANTEED") == 0);
+    CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Backup", &row));
     CHECK(strcmp(row.value, "NOT PERFORMED") == 0);
     CHECK(find_row(model, inspection_presenter::SECTION_SAFETY, "Writes", &row));
     CHECK(strcmp(row.value, "NO FIRMWARE WRITES PERFORMED") == 0);
@@ -762,7 +767,7 @@ int main() {
     run("parts are count only", parts_are_count_only);
     run("component list single and multipart", component_list_single_and_multipart);
     run("component details are parser derived", component_details_are_parser_derived);
-    run("unsupported component types remain verified", unsupported_component_types_remain_verified);
+    run("opaque component types remain verified", opaque_component_types_remain_verified);
     run("component unavailable zero and bounds", component_unavailable_zero_and_bounds);
     run("unverified component counts fail closed", unverified_component_counts_fail_closed);
     run("component metadata extremes and stale row clearing",
@@ -770,7 +775,7 @@ int main() {
     run("component maximum capacity and repeatability", component_maximum_capacity_and_repeatability);
     run("error explanations", error_explanations);
     run("service detail is preserved", service_detail_is_preserved);
-    run("precise component semantic wording", precise_component_semantic_wording);
+    run("opaque component wording", opaque_component_wording);
     run("diagnostic row truncation and detail bounds", diagnostic_row_truncation_and_detail_bounds);
     run("error offset and maximum values", error_offset_and_maximum_values);
     run("safety is unconditional", safety_is_unconditional);

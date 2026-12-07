@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "jl.h"
+#include "engine_identity.h"
 #include "usbkey.h"
 
 namespace engine {
@@ -32,16 +33,12 @@ const char *flash_chip_name(uint32_t flash_id);
 inline bool is_new_fm1_flash(uint32_t flash_id) { return flash_id == 0xB36014; }
 
 // --- which unit: decided before anything can be written
-enum Model { MODEL_UNKNOWN, MODEL_FM1, MODEL_SMK37 };
-struct Unit {
-    Model model;
-    const char *name, *why;
-};
 extern Unit unit;  // set by connect()
 
 // --- a full backup to the SD card, checked against the chip's CRC32 and read
-// back from the card. path gets its path; smk: SMK-37 calibration marks seen.
-bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk, Progress progress);
+// back from the card. path gets its path; smk37_marks reports defensive
+// calibration evidence so an apparent FM-1 can still be rejected before writes.
+bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, Progress progress);
 
 // Keeps the session busy; false when the unit is gone.
 bool keepalive();

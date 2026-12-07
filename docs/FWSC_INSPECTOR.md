@@ -106,14 +106,15 @@ Issue classes distinguish malformed structure, declared-integrity failure and
 stream I/O failure. Existing callers that do not request the typed issue remain
 source-compatible.
 
-The higher-level read-only inspection service applies one post-parse policy for
-declared component types 101 and 102. When the parser has already accepted all
-implemented structural checks and verified all declared CRCs, those types
-produce an `UNSUPPORTED` semantic-coverage diagnostic identifying the first
-affected table ordinal/type and the total affected count. This does not mean the
-container is malformed or corrupted. It also does not establish what either
-type means, where it belongs, whether it is compatible, or whether it may be
-installed.
+The higher-level read-only inspection service does not reject or downgrade a
+valid FWSC because a component's internal meaning is unknown. FWSC
+extension/auxiliary component classes (declared type 100 and above) not
+recognised by the legacy direct-flash path are reported generically as opaque,
+including types 101 and 102. Lower declared types can also lack direct-flash
+support without replacing the package's primary unknown-release diagnostic.
+Every component's declared name/type/index, bounded range and verified CRC
+remain inspectable facts; its role, destination and device compatibility remain
+unestablished.
 
 The existing `fw::inspect()` behaviour is unchanged: flashing still requires
 a valid type-0 `flash.bin`, verifies its CRC and exposes only that logical flash
@@ -151,8 +152,11 @@ recipe.
 AD-011 separately permits established request-driven FM-1 OTA to serve bounded
 logical bytes from a validated package without host-side destination inference.
 In that path, an opaque component is not corrupt merely because Inspector cannot
-describe its semantics. The request-driven package source is implemented in
-`src/fm1_fwsc_package.*`; it does not turn Inspector output into authority.
+describe its semantics. Its bytes can be preserved and served as part of the
+validated package without interpreting their internal contents. The
+request-driven package source is implemented in `src/fm1_fwsc_package.*`; it
+does not turn Inspector output into authority, establish target compatibility or
+replace device-specific OTA preflight.
 
 Successful structural and CRC inspection proves only the implemented container
 invariants and declared checks. It does not establish component semantics,

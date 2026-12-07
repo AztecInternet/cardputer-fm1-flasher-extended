@@ -6,7 +6,6 @@
 #include <utility/Adafruit_TCA8418/Adafruit_TCA8418.h>
 #include <utility/Keyboard/KeyboardReader/KeyboardReader.h>
 
-#include "fm1pkg_cardputer_linkage.h"
 #include "help_ui.h"
 #include "home_ui.h"
 #include "firmware_source_ui.h"
@@ -95,6 +94,7 @@ private:
 
 static constexpr int LOG_LINES = 9;
 static char log_buf[LOG_LINES][41];
+static bool log_continuation[LOG_LINES];
 static int log_n;
 static const char *con_title = "";
 static uint16_t con_color = TFT_WHITE;
@@ -124,29 +124,6 @@ static void draw_console() {
     lcd.endWrite();
 }
 
-static void report_fm1pkg_linkage() {
-    const fm1pkg::cardputer::LinkageIntegration &integration =
-        fm1pkg::cardputer::CARDPUTER_LINKAGE_INTEGRATION;
-    const fm1pkg::portable::RegistryView registry = integration.registry();
-    volatile fm1pkg::cardputer::RecognitionEntryPoint recognizer = integration.recognise;
-    volatile fm1pkg::cardputer::BuilderEntryPoint builder = integration.build;
-    dbg_serial.printf("FM1PKG profiles=%u recognizer=%s builder=%s\r\n",
-                      static_cast<unsigned>(registry.count),
-                      recognizer ? "linked" : "missing",
-                      builder ? "linked" : "missing");
-    const size_t count = registry.count < fm1pkg::portable::PROFILE_REGISTRY_CAPACITY
-                             ? registry.count
-                             : fm1pkg::portable::PROFILE_REGISTRY_CAPACITY;
-    for (size_t i = 0; i < count; i++) {
-        const fm1pkg::portable::Profile &profile = registry.profiles[i];
-        dbg_serial.printf("FM1PKG[%u] id=%s family=%s size=%lu\r\n",
-                          static_cast<unsigned>(i),
-                          profile.source.profile_id ? profile.source.profile_id : "",
-                          profile.family_id ? profile.family_id : "",
-                          static_cast<unsigned long>(profile.source.expected_size));
-    }
-}
-
 void ulog(const char *fmt, ...) {
     char line[160];
     va_list ap;
@@ -162,7 +139,9 @@ void ulog(const char *fmt, ...) {
         }
     }
     for (size_t off = 0, n = strlen(line); off < n || off == 0; off += 40) {
-        snprintf(log_buf[log_n % LOG_LINES], 41, "%s", line + off);
+        const int slot = log_n % LOG_LINES;
+        snprintf(log_buf[slot], 41, "%s", line + off);
+        log_continuation[slot] = off > 0;
         log_n++;
         if (n <= off + 40) break;
     }
@@ -196,6 +175,37 @@ void show_console() {
     draw_console();
 }
 
+bool copy_log_text(char *output, size_t output_size) {
+    if (!output || !output_size) return false;
+    output[0] = 0;
+    const int first = log_n > LOG_LINES ? log_n - LOG_LINES : 0;
+    size_t used = 0;
+    bool complete = true;
+    for (int i = first; i < log_n; ++i) {
+        const char *line = log_buf[i % LOG_LINES];
+        const size_t length = strlen(line);
+        const size_t separator = used && length && !log_continuation[i % LOG_LINES] ? 1 : 0;
+        if (used + separator + length >= output_size) {
+            const size_t available = output_size - used - 1;
+            if (separator && available) output[used++] = ' ';
+            const size_t remaining = output_size - used - 1;
+            if (remaining) {
+                const size_t copied = length < remaining ? length : remaining;
+                memcpy(output + used, line, copied);
+                used += copied;
+            }
+            output[used] = 0;
+            complete = false;
+            break;
+        }
+        if (separator) output[used++] = ' ';
+        memcpy(output + used, line, length);
+        used += length;
+        output[used] = 0;
+    }
+    return complete;
+}
+
 // ---------------------------------------------------------------------------
 // Keys
 
@@ -210,6 +220,7 @@ bool g0_pressed() { return gpio_get_level(PIN_G0) == 0; }
 static bool g0_was = false;
 
 int read_key() {
+    ui_present::service_header_battery(millis());
     bool g0 = g0_pressed();
     bool g0_edge = g0 && !g0_was;
     g0_was = g0;
@@ -354,7 +365,7 @@ int home_menu(int initial_sel) {
         con_visible = false;
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_header("FM-1 Flasher Extended");
+        ui_present::branded_instrument_header();
 
         for (uint8_t i = 0; i < home_ui::ITEM_COUNT; i++) {
             const int y = home_ui::LIST_Y + i * (home_ui::ROW_HEIGHT + home_ui::ROW_GAP);
@@ -372,12 +383,6 @@ int home_menu(int initial_sel) {
     draw();
     wait_released();
     for (;;) {
-        if (dbg_serial.available()) {
-            int ch = dbg_serial.read();
-            if (ch == 'P') {
-                report_fm1pkg_linkage();
-            }
-        }
         int k = read_key();
         if (!k) {
             delay(15);

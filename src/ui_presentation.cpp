@@ -2,6 +2,12 @@
 
 #ifdef ARDUINO
 
+#include <stdio.h>
+
+#include "battery_monitor.h"
+#include "battery_policy.h"
+#include "battery_ui.h"
+#include "branding_ui.h"
 #include "inspector_fonts.h"
 #include "ui.h"
 
@@ -13,7 +19,13 @@ static constexpr int SCREEN_WIDTH = contextual_ui::SCREEN_WIDTH;
 static constexpr int SCREEN_HEIGHT = contextual_ui::SCREEN_HEIGHT;
 static constexpr int HEADER_HEIGHT = contextual_ui::HEADER_HEIGHT;
 static constexpr int FOOTER_Y = 116;
+static constexpr int BATTERY_X = battery_ui::REGION_X;
+static constexpr int BATTERY_WIDTH = SCREEN_WIDTH - BATTERY_X;
 static constexpr ui_type::Rect SCREEN_CLIP = {0, 0, SCREEN_WIDTH, SCREEN_HEIGHT};
+static bool header_visible;
+static uint16_t header_background;
+static_assert(battery_ui::COLOR_OUTLINE == COLOR_PALE_TEAL,
+              "Battery outline must use the shared pale teal");
 
 static void lcd_pixel(void *, int16_t x, int16_t y, uint16_t color) { lcd.writePixel(x, y, color); }
 
@@ -66,6 +78,63 @@ static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {
     }
 }
 
+static void draw_battery(uint16_t background) {
+    const battery_policy::Reading &reading = battery_monitor::current();
+    lcd.fillRect(BATTERY_X, 0, BATTERY_WIDTH, HEADER_HEIGHT, background);
+    const battery_ui::Visual state = battery_ui::visual(reading);
+    lcd.fillRect(battery_ui::BODY.x, battery_ui::BODY.y,
+                 battery_ui::BODY.width, battery_ui::BODY.height,
+                 battery_ui::COLOR_OUTLINE);
+    lcd.fillRect(battery_ui::INTERIOR.x, battery_ui::INTERIOR.y,
+                 battery_ui::INTERIOR.width, battery_ui::INTERIOR.height,
+                 COLOR_DARK_TEAL);
+    lcd.fillRect(battery_ui::TERMINAL.x, battery_ui::TERMINAL.y,
+                 battery_ui::TERMINAL.width, battery_ui::TERMINAL.height,
+                 battery_ui::COLOR_OUTLINE);
+    if (state.known && state.fill_width) {
+        lcd.fillRect(battery_ui::INTERIOR.x, battery_ui::INTERIOR.y,
+                     state.fill_width, battery_ui::INTERIOR.height,
+                     state.fill_color);
+    }
+    if (state.charging) {
+        const int x = battery_ui::CHARGING_MARKER.x;
+        const int y = battery_ui::CHARGING_MARKER.y;
+        lcd.drawLine(x + 6, y, x + 2, y + 7, COLOR_PALE_ORANGE);
+        lcd.drawLine(x + 2, y + 7, x + 7, y + 7, COLOR_PALE_ORANGE);
+        lcd.drawLine(x + 7, y + 7, x + 3, y + 15, COLOR_PALE_ORANGE);
+    }
+    char value[8];
+    battery_ui::format_percentage(reading, value, sizeof value);
+    text_right(inspector_fonts::Barlow15, battery_ui::PERCENT_RIGHT, 3, value,
+               battery_ui::COLOR_OUTLINE, background);
+}
+
+static void draw_brand_emblem(uint16_t foreground, uint16_t background) {
+    const int x = branding_ui::EMBLEM_CENTER_X;
+    const int y = branding_ui::EMBLEM_CENTER_Y;
+    const int r = branding_ui::EMBLEM_RADIUS;
+    const int w = branding_ui::EMBLEM_HALF_WIDTH;
+    lcd.fillTriangle(x, y - r, x - w, y + 5, x + w, y + 5, foreground);
+    lcd.fillTriangle(x, y + r, x - w, y - 5, x + w, y - 5, foreground);
+    lcd.fillCircle(x, y, branding_ui::EMBLEM_CUTOUT_RADIUS, background);
+}
+
+static void draw_header(const char *title, const char *status, uint16_t background,
+                        uint16_t foreground, uint16_t status_color) {
+    if (!status) status = "";
+    battery_monitor::refresh(millis());
+    const int status_width = ui_type::text_width(inspector_fonts::Barlow15, status, 0);
+    const int status_right = BATTERY_X - 4;
+    lcd.fillRect(0, 0, SCREEN_WIDTH, HEADER_HEIGHT, background);
+    fitted_text(inspector_fonts::Barlow18, 6, 1,
+                SCREEN_WIDTH - BATTERY_WIDTH - status_width - 20,
+                title, foreground, background);
+    text_right(inspector_fonts::Barlow15, status_right, 3, status, status_color, background);
+    draw_battery(background);
+    header_visible = true;
+    header_background = background;
+}
+
 }  // namespace
 
 int text(const ui_type::Font &font, int x, int y, const char *value, uint16_t color, uint16_t background,
@@ -93,19 +162,30 @@ void text_center(const ui_type::Font &font, int center, int y, const char *value
 }
 
 void header(const char *title, const char *status, uint16_t status_color) {
-    const int status_width = ui_type::text_width(inspector_fonts::Barlow15, status, 0);
-    lcd.fillRect(0, 0, SCREEN_WIDTH, HEADER_HEIGHT, COLOR_ACCENT);
-    fitted_text(inspector_fonts::Barlow18, 6, 1, SCREEN_WIDTH - status_width - 20, title, COLOR_PRIMARY, COLOR_ACCENT);
-    text_right(inspector_fonts::Barlow15, 234, 3, status, status_color, COLOR_ACCENT);
+    draw_header(title, status, COLOR_ACCENT, COLOR_PRIMARY, status_color);
 }
 
 void instrument_header(const char *title, const char *status) {
-    if (!status) status = "";
-    const int status_width = ui_type::text_width(inspector_fonts::Barlow15, status, 0);
+    draw_header(title, status, COLOR_DARK_ORANGE, COLOR_BAR_TEXT, COLOR_BAR_TEXT);
+}
+
+void branded_instrument_header() {
+    battery_monitor::refresh(millis());
     lcd.fillRect(0, 0, SCREEN_WIDTH, HEADER_HEIGHT, COLOR_DARK_ORANGE);
-    fitted_text(inspector_fonts::Barlow18, 6, 1, SCREEN_WIDTH - status_width - 20,
-                title, COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
-    text_right(inspector_fonts::Barlow15, 234, 3, status, COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
+    draw_brand_emblem(COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
+    fitted_text(inspector_fonts::Barlow18, branding_ui::TITLE_X,
+                branding_ui::TITLE_Y, branding_ui::TITLE_WIDTH,
+                branding_ui::TITLE, COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
+    draw_battery(COLOR_DARK_ORANGE);
+    header_visible = true;
+    header_background = COLOR_DARK_ORANGE;
+}
+
+void service_header_battery(uint32_t now_ms) {
+    if (!header_visible || !battery_monitor::refresh(now_ms)) return;
+    lcd.startWrite();
+    draw_battery(header_background);
+    lcd.endWrite();
 }
 
 void footer(const char *hint) {

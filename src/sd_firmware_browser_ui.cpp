@@ -1,36 +1,40 @@
 #include "sd_firmware_browser_ui.h"
 
+#include <stdio.h>
+#include <string.h>
+
 namespace sd_firmware_browser_ui {
 
 namespace {
 
-void normalize(State *state, uint16_t item_count) {
+void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {
     if (!state) return;
+    if (!visible_rows) visible_rows = 1;
     if (!item_count) {
         *state = State{};
         return;
     }
     if (state->selection >= item_count) state->selection = item_count - 1;
-    const uint16_t maximum_first = item_count > VISIBLE_ROWS ? item_count - VISIBLE_ROWS : 0;
+    const uint16_t maximum_first = item_count > visible_rows ? item_count - visible_rows : 0;
     if (state->first_visible > maximum_first) state->first_visible = maximum_first;
     if (state->selection < state->first_visible) state->first_visible = state->selection;
-    if (state->selection >= state->first_visible + VISIBLE_ROWS)
-        state->first_visible = state->selection - VISIBLE_ROWS + 1;
+    if (state->selection >= state->first_visible + visible_rows)
+        state->first_visible = state->selection - visible_rows + 1;
 }
 
 }  // namespace
 
-State initial_state(uint16_t item_count, uint16_t selection) {
+State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {
     State state;
     state.selection = selection;
-    normalize(&state, item_count);
+    normalize(&state, item_count, visible_rows);
     return state;
 }
 
 Effect transition(State *state, uint16_t item_count, contextual_ui::Input input,
-                  uint16_t *selected_index) {
+                  uint16_t *selected_index, uint8_t visible_rows) {
     if (!state) return EFFECT_NONE;
-    normalize(state, item_count);
+    normalize(state, item_count, visible_rows);
     const State previous = *state;
     if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_LEFT) && state->selection > 0)
         --state->selection;
@@ -47,14 +51,78 @@ Effect transition(State *state, uint16_t item_count, contextual_ui::Input input,
         if (selected_index) *selected_index = state->selection;
         return EFFECT_SELECT;
     }
-    normalize(state, item_count);
+    normalize(state, item_count, visible_rows);
     return state->selection != previous.selection || state->first_visible != previous.first_visible
                ? EFFECT_REDRAW : EFFECT_NONE;
 }
 
-bool selection_visible(const State &state, uint16_t item_count) {
+bool selection_visible(const State &state, uint16_t item_count, uint8_t visible_rows) {
     return item_count && state.selection < item_count && state.selection >= state.first_visible &&
-           state.selection < state.first_visible + VISIBLE_ROWS;
+           state.selection < state.first_visible + (visible_rows ? visible_rows : 1);
+}
+
+uint16_t item_count(const CatalogView &view) {
+    if (!view.catalog) return 0;
+    uint16_t count = 0;
+    for (uint16_t i = 0; i < view.catalog->count(); ++i) {
+        if (view.filters & static_cast<sdreadonly::FilterMask>(view.catalog->entry(i).extension)) ++count;
+    }
+    return count;
+}
+
+bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index_out) {
+    if (!view.catalog || !catalog_index_out) return false;
+    uint16_t found = 0;
+    for (uint16_t i = 0; i < view.catalog->count(); ++i) {
+        if ((view.filters & static_cast<sdreadonly::FilterMask>(view.catalog->entry(i).extension)) == 0) continue;
+        if (found++ == item_index) {
+            *catalog_index_out = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index) {
+    uint16_t index = 0;
+    return catalog_index(view, item_index, &index) ? &view.catalog->entry(index) : nullptr;
+}
+
+State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {
+    return initial_state(item_count(view), selection, visible_rows);
+}
+
+Effect transition(State *state, const CatalogView &view, contextual_ui::Input input,
+                  uint16_t *selected_catalog_index, uint8_t visible_rows) {
+    uint16_t selected_item = 0;
+    const Effect effect = transition(state, item_count(view), input, &selected_item, visible_rows);
+    if ((effect == EFFECT_SELECT || effect == EFFECT_DETAILS) && selected_catalog_index &&
+        !catalog_index(view, selected_item, selected_catalog_index)) return EFFECT_NONE;
+    return effect;
+}
+
+bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {
+    return selection_visible(state, item_count(view), visible_rows);
+}
+
+bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {
+    if (!state) return false;
+    bool restored = false;
+    if (path && path[0] && view.catalog) {
+        uint16_t item = 0;
+        for (uint16_t i = 0; i < view.catalog->count(); ++i) {
+            const sdreadonly::CatalogEntry &candidate = view.catalog->entry(i);
+            if ((view.filters & static_cast<sdreadonly::FilterMask>(candidate.extension)) == 0) continue;
+            if (strcmp(candidate.path, path) == 0) {
+                state->selection = item;
+                restored = true;
+                break;
+            }
+            ++item;
+        }
+    }
+    normalize(state, item_count(view), visible_rows);
+    return restored;
 }
 
 uint16_t maximum_detail_scroll(uint16_t line_count) {
@@ -85,4 +153,129 @@ const char *file_type_hint(sdreadonly::ExtensionHint extension) {
     return "Unknown extension";
 }
 
+const char *source_directory_name(uint8_t root_index) {
+    static const char *const ROOTS[] = {"/fm1/firmware", "/fm1", "/"};
+    return root_index < sizeof(ROOTS) / sizeof(ROOTS[0]) ? ROOTS[root_index] : "Unknown";
+}
+
+void format_file_size(uint32_t bytes, char *output, size_t output_size) {
+    if (!output || output_size == 0) return;
+    if (bytes < 1024) {
+        snprintf(output, output_size, "%lu B", static_cast<unsigned long>(bytes));
+    } else if (bytes < 1024u * 1024u) {
+        const uint32_t tenths = (bytes * 10u + 512u) / 1024u;
+        snprintf(output, output_size, "%lu.%lu KiB", static_cast<unsigned long>(tenths / 10u),
+                 static_cast<unsigned long>(tenths % 10u));
+    } else {
+        const uint32_t tenths = (bytes / 1024u * 10u + 512u) / 1024u;
+        snprintf(output, output_size, "%lu.%lu MiB", static_cast<unsigned long>(tenths / 10u),
+                 static_cast<unsigned long>(tenths % 10u));
+    }
+}
+
 }  // namespace sd_firmware_browser_ui
+
+#ifdef ARDUINO
+
+#include <Arduino.h>
+
+#include "inspector_fonts.h"
+#include "ui.h"
+#include "ui_presentation.h"
+#include "ui_typography.h"
+
+namespace sd_firmware_browser_ui {
+
+void draw_browser(const char *title, const CatalogView &view, const State &state,
+                  const contextual_ui::Actions &actions, const char *empty_message) {
+    const uint16_t count = item_count(view);
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    char position[16];
+    snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(count ? state.selection + 1 : 0),
+             static_cast<unsigned>(count));
+    ui_present::instrument_header(title, position);
+    if (!count) {
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 48,
+                                empty_message ? empty_message : "No matching files",
+                                ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_body_line(78, "Extensions are browsing hints only",
+                                         ui_present::COLOR_PALE_TEAL);
+    } else {
+        for (uint8_t row = 0; row < VISIBLE_ROWS; ++row) {
+            const uint16_t item = state.first_visible + row;
+            const sdreadonly::CatalogEntry *candidate = entry(view, item);
+            if (!candidate) break;
+            const int y = LIST_Y + row * (ROW_HEIGHT + ROW_GAP);
+            ui_present::list_row(LIST_X, y, ROW_WIDTH, ROW_HEIGHT, candidate->name,
+                                 item == state.selection, ui_present::ICON_FIRMWARE);
+        }
+        if (state.first_visible > 0)
+            lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
+        if (state.first_visible + VISIBLE_ROWS < count)
+            lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
+    }
+    ui_present::instrument_action_bar(actions);
+    lcd.endWrite();
+}
+
+void show_file_details(const sdreadonly::CatalogEntry &selected, const char *title) {
+    static constexpr int TEXT_WIDTH = 224;
+    static constexpr int TEXT_Y = 29;
+    const uint16_t filename_lines = ui_type::wrapped_line_count(
+        inspector_fonts::BarlowMedium18, selected.name, TEXT_WIDTH);
+    const uint16_t line_count = filename_lines + 3;
+    DetailState state;
+    char size[24];
+    format_file_size(selected.size, size, sizeof size);
+
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        char position[16];
+        snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.scroll) + 1,
+                 static_cast<unsigned>(maximum_detail_scroll(line_count)) + 1);
+        ui_present::instrument_header(title ? title : "File Details", position);
+        for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
+            const uint16_t line = state.scroll + row;
+            if (line >= line_count) break;
+            char value[sdreadonly::MAX_CATALOG_NAME + 24];
+            if (line < filename_lines) {
+                ui_type::wrapped_line_at(inspector_fonts::BarlowMedium18, selected.name,
+                                         TEXT_WIDTH, line, value, sizeof value);
+            } else if (line == filename_lines) {
+                snprintf(value, sizeof value, "Size: %s", size);
+            } else if (line == filename_lines + 1) {
+                snprintf(value, sizeof value, "Type: %s", file_type_hint(selected.extension));
+            } else {
+                snprintf(value, sizeof value, "Folder: %s", source_directory_name(selected.root_index));
+            }
+            ui_present::instrument_body_line(
+                TEXT_Y + row * inspector_fonts::BarlowMedium18.line_height, value);
+        }
+        if (state.scroll > 0)
+            lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
+        if (state.scroll < maximum_detail_scroll(line_count))
+            lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
+        ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+        lcd.endWrite();
+        ui::wait_released();
+        for (;;) {
+            const int key = ui::read_key();
+            if (!key) {
+                delay(15);
+                continue;
+            }
+            const DetailEffect effect = detail_transition(&state, line_count, contextual_ui::map_key(key));
+            if (effect == DETAIL_EFFECT_REDRAW) break;
+            if (effect == DETAIL_EFFECT_BACK) {
+                ui::wait_released();
+                return;
+            }
+        }
+    }
+}
+
+}  // namespace sd_firmware_browser_ui
+
+#endif

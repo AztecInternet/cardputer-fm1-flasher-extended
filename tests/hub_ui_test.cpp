@@ -183,10 +183,10 @@ bool shared_help_regressions() {
     CHECK(home.selection == 2);
     CHECK(action == 77);
 
-    advanced_ui::State advanced = advanced_ui::initial_state(6);
+    advanced_ui::State advanced = advanced_ui::initial_state(5);
     const uint8_t first = advanced.first_visible;
     CHECK(advanced_ui::transition(&advanced, advanced_ui::map_key('i'), &action) == advanced_ui::EFFECT_HELP);
-    CHECK(advanced.selection == 6);
+    CHECK(advanced.selection == 5);
     CHECK(advanced.first_visible == first);
     CHECK(action == 77);
 

@@ -44,6 +44,7 @@ void console(const char *title, uint16_t color);
 void status(const char *fmt, ...);
 void clear_log();
 void show_console();  // the log as it is, for "details" from the guided mode
+bool copy_log_text(char *output, size_t output_size);
 
 // --- guided pages: measured body text, semantic status and contextual actions.
 // Legacy key/hint/right data remains accepted while guided.cpp derives the

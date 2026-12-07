@@ -116,13 +116,16 @@ bool browser_selection_scrolling_and_bounds() {
         CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_DOWN) ==
               inspector_ui::BROWSER_EFFECT_REDRAW);
     }
-    CHECK(state.selection[inspector_ui::BROWSER_FIRMWARE] == 8);
-    CHECK(state.first_visible[inspector_ui::BROWSER_FIRMWARE] == 5);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 8);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 6);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_DOWN) ==
           inspector_ui::BROWSER_EFFECT_NONE);
     uint16_t selected = 99;
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_ENTER, &selected) ==
           inspector_ui::BROWSER_EFFECT_SELECT);
+    CHECK(strcmp(catalog.entry(selected).name, "file-08.bin") == 0);
+    CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_DETAILS, &selected) ==
+          inspector_ui::BROWSER_EFFECT_DETAILS);
     CHECK(strcmp(catalog.entry(selected).name, "file-08.bin") == 0);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::BROWSER_EFFECT_EXIT);
@@ -171,18 +174,42 @@ bool browser_empty_and_issue_reports() {
 
 bool browser_restore_selection_after_rescan() {
     inspector_ui::BrowserState state;
-    const sdreadonly::FirmwareCatalog first = make_catalog({{"a.bin", 1}, {"b.bin", 2}, {"notes.txt", 3}});
-    inspector_ui::browser_restore_selection(&state, first, "/fm1/firmware/b.bin");
+    const sdreadonly::FirmwareCatalog first = make_catalog(
+        {{"a.bin", 1}, {"b.bin", 2}, {"c.bin", 3}, {"d.bin", 4}, {"e.bin", 5}, {"notes.txt", 6}});
+    inspector_ui::browser_restore_selection(&state, first, "/fm1/firmware/e.bin");
     CHECK(state.category == inspector_ui::BROWSER_FIRMWARE);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 4);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 2);
     uint16_t selected = 99;
     CHECK(inspector_ui::browser_selected_catalog_index(state, first, &selected));
-    CHECK(strcmp(first.entry(selected).name, "b.bin") == 0);
+    CHECK(strcmp(first.entry(selected).name, "e.bin") == 0);
 
     const sdreadonly::FirmwareCatalog removed = make_catalog({{"a.bin", 1}, {"notes.txt", 3}});
-    inspector_ui::browser_restore_selection(&state, removed, "/fm1/firmware/b.bin");
-    CHECK(state.selection[inspector_ui::BROWSER_FIRMWARE] == 0);
+    inspector_ui::browser_restore_selection(&state, removed, "/fm1/firmware/e.bin");
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 0);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 0);
     CHECK(inspector_ui::browser_selected_catalog_index(state, removed, &selected));
     CHECK(strcmp(removed.entry(selected).name, "a.bin") == 0);
+    return true;
+}
+
+bool shared_catalog_views_filter_and_dispatch() {
+    const sdreadonly::FirmwareCatalog catalog = make_catalog(
+        {{"install.fwsc", 1}, {"raw.bin", 2}, {"inspect.ufw", 3}, {"notes.txt", 4}});
+    const sd_firmware_browser_ui::CatalogView normal{&catalog, sdreadonly::FILTER_FWSC};
+    const sd_firmware_browser_ui::CatalogView raw{&catalog, sdreadonly::FILTER_BIN};
+    const sd_firmware_browser_ui::CatalogView inspect{&catalog, sdreadonly::FILTER_INSPECTOR};
+    CHECK(sd_firmware_browser_ui::item_count(normal) == 1);
+    CHECK(sd_firmware_browser_ui::item_count(raw) == 1);
+    CHECK(sd_firmware_browser_ui::item_count(inspect) == 4);
+    CHECK(strcmp(sd_firmware_browser_ui::entry(normal, 0)->name, "install.fwsc") == 0);
+    CHECK(strcmp(sd_firmware_browser_ui::entry(raw, 0)->name, "raw.bin") == 0);
+
+    sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(inspect);
+    uint16_t selected = 99;
+    CHECK(sd_firmware_browser_ui::transition(&state, inspect, contextual_ui::INPUT_ACTION_RIGHT,
+                                             &selected) == sd_firmware_browser_ui::EFFECT_SELECT);
+    CHECK(strcmp(catalog.entry(selected).name, "inspect.ufw") == 0);
     return true;
 }
 
@@ -437,6 +464,8 @@ bool live_component_list_navigation_and_scrolling() {
         CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN) ==
               inspector_ui::LIVE_EFFECT_NONE);
     }
+    CHECK(state.component_detail_selection == 0);
+    CHECK(state.component_detail_scroll == 0);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_LEFT) ==
           inspector_ui::LIVE_EFFECT_NONE);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_RIGHT) ==
@@ -478,7 +507,13 @@ bool live_component_detail_navigation_and_restore() {
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ENTER) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_DETAIL);
-    CHECK(inspection_presenter::component_detail_row_count(model, state.component_selection) == 11);
+    const uint8_t detail_count =
+        inspection_presenter::component_detail_row_count(model, state.component_selection);
+    CHECK(detail_count == 12);
+    const uint8_t maximum_detail_scroll =
+        detail_count > inspector_ui::DETAIL_VISIBLE_LINES
+            ? static_cast<uint8_t>(detail_count - inspector_ui::DETAIL_VISIBLE_LINES)
+            : 0;
     for (uint8_t i = 0; i < 4; ++i) {
         CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_UP) ==
               inspector_ui::LIVE_EFFECT_NONE);
@@ -487,8 +522,24 @@ bool live_component_detail_navigation_and_restore() {
         inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN);
     }
     CHECK(state.component_detail_selection == 10);
-    CHECK(state.component_detail_scroll == 7);
-    for (uint8_t i = 0; i < 4; ++i) {
+    CHECK(state.component_detail_scroll ==
+          state.component_detail_selection - inspector_ui::DETAIL_VISIBLE_LINES + 1);
+    inspection_presenter::Row meaning;
+    CHECK(inspection_presenter::component_detail_row_at(model, state.component_selection, 10, &meaning) ==
+          inspection_presenter::COMPONENT_ACCESS_OK);
+    CHECK(strcmp(meaning.value, "OPAQUE; BYTES PRESERVED") == 0);
+    CHECK(strstr(meaning.value, "destination") == nullptr);
+    CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
+    CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN) ==
+          inspector_ui::LIVE_EFFECT_REDRAW);
+    CHECK(state.component_detail_selection == detail_count - 1);
+    CHECK(state.component_detail_scroll == maximum_detail_scroll);
+    inspection_presenter::Row direct_flash;
+    CHECK(inspector_ui::live_selected_component_detail_row(state, &model, &direct_flash) ==
+          inspection_presenter::COMPONENT_ACCESS_OK);
+    CHECK(strcmp(direct_flash.label, "Direct flash") == 0);
+    CHECK(strcmp(direct_flash.value, "UNSUPPORTED") == 0);
+    for (uint8_t i = 0; i < 3; ++i) {
         CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN) ==
               inspector_ui::LIVE_EFFECT_NONE);
     }
@@ -496,12 +547,6 @@ bool live_component_detail_navigation_and_restore() {
           inspector_ui::LIVE_EFFECT_NONE);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_RIGHT) ==
           inspector_ui::LIVE_EFFECT_NONE);
-    inspection_presenter::Row meaning;
-    CHECK(inspection_presenter::component_detail_row_at(model, state.component_selection, 10, &meaning) ==
-          inspection_presenter::COMPONENT_ACCESS_OK);
-    CHECK(strcmp(meaning.value, "NOT IMPLEMENTED OR ESTABLISHED") == 0);
-    CHECK(strstr(meaning.value, "destination") == nullptr);
-    CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_LIST);
@@ -517,7 +562,7 @@ bool live_component_detail_navigation_and_restore() {
     CHECK(strcmp(type102.value, "102") == 0);
     CHECK(inspection_presenter::component_detail_row_at(model, state.component_selection, 10, &type102) ==
           inspection_presenter::COMPONENT_ACCESS_OK);
-    CHECK(strcmp(type102.value, "NOT IMPLEMENTED OR ESTABLISHED") == 0);
+    CHECK(strcmp(type102.value, "OPAQUE; BYTES PRESERVED") == 0);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_LIST);
@@ -552,18 +597,22 @@ bool live_component_fields_expand_and_restore() {
     open_live_component_detail(&state, model, 0);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_DETAIL);
 
-    static const char *const EXPECTED_LABELS[11] = {
+    static const char *const EXPECTED_LABELS[] = {
         "Component", "Table ordinal", "Declared index", "Declared type", "Declared name",
         "Logical UFW offset", "Payload length", "Declared CRC16", "Calculated CRC16", "CRC verification",
-        "Installation meaning",
+        "Inspector handling", "Direct flash",
     };
-    static const char *const EXPECTED_VALUES[11] = {
+    static const char *const EXPECTED_VALUES[] = {
         "1 of 2", "0 (zero-based)", "65535", "65535", "ABCDEFGHIJKLMNOP",
         "0xFFFFFFFF (4294967295)", "0xFFFFFFFF (4294967295 B)", "0x0000", "0xFFFF",
-        "VERIFIED", "NOT ESTABLISHED",
+        "VERIFIED", "OPAQUE; BYTES PRESERVED", "UNSUPPORTED",
     };
+    const uint8_t detail_count =
+        inspection_presenter::component_detail_row_count(model, state.component_selection);
+    CHECK(detail_count == sizeof EXPECTED_LABELS / sizeof EXPECTED_LABELS[0]);
+    CHECK(detail_count == sizeof EXPECTED_VALUES / sizeof EXPECTED_VALUES[0]);
 
-    for (uint8_t field = 0; field < 11; ++field) {
+    for (uint8_t field = 0; field < detail_count; ++field) {
         CHECK(state.component_detail_selection == field);
         inspection_presenter::Row row;
         CHECK(inspector_ui::live_selected_component_detail_row(state, &model, &row) ==
@@ -588,12 +637,12 @@ bool live_component_fields_expand_and_restore() {
         CHECK(state.view == inspector_ui::LIVE_COMPONENT_DETAIL);
         CHECK(state.component_selection == 0);
         CHECK(state.component_detail_selection == field);
-        if (field + 1 < 11) {
+        if (field + 1 < detail_count) {
             CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN) ==
                   inspector_ui::LIVE_EFFECT_REDRAW);
         }
     }
-    CHECK(state.component_detail_scroll == 7);
+    CHECK(state.component_detail_scroll == detail_count - inspector_ui::DETAIL_VISIBLE_LINES);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_LIST);
@@ -619,8 +668,8 @@ bool live_component_field_wrapping_and_scroll_bounds() {
     inspection_presenter::Row meaning;
     CHECK(inspector_ui::live_selected_component_detail_row(state, &model, &meaning) ==
           inspection_presenter::COMPONENT_ACCESS_OK);
-    CHECK(strcmp(meaning.value, "NOT IMPLEMENTED OR ESTABLISHED") == 0);
-    CHECK(strstr(meaning.value, "ESTABLISHED") != nullptr);
+    CHECK(strcmp(meaning.value, "OPAQUE; BYTES PRESERVED") == 0);
+    CHECK(strstr(meaning.value, "PRESERVED") != nullptr);
 
     static const char LONG_BOUNDED_TEXT[] =
         "COMPONENT FIELD CONTENT REMAINS AVAILABLE WITHOUT OVERVIEW ELLIPSIS AND WRAPS USING THE SAME "
@@ -670,12 +719,17 @@ bool live_component_field_invalid_state_fails_closed() {
     state.component_selection = 0;
     state.component_detail_selection = UINT8_MAX;
     state.detail_scroll = UINT16_MAX;
+    const uint8_t detail_count = inspection_presenter::component_detail_row_count(model, 0);
+    const uint8_t maximum_detail_scroll =
+        detail_count > inspector_ui::DETAIL_VISIBLE_LINES
+            ? static_cast<uint8_t>(detail_count - inspector_ui::DETAIL_VISIBLE_LINES)
+            : 0;
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_LEFT, 7) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_DETAIL);
     CHECK(state.component_selection == 0);
-    CHECK(state.component_detail_selection == 10);
-    CHECK(state.component_detail_scroll == 7);
+    CHECK(state.component_detail_selection == detail_count - 1);
+    CHECK(state.component_detail_scroll == maximum_detail_scroll);
     CHECK(state.detail_scroll == 0);
 
     state.view = inspector_ui::LIVE_COMPONENT_FIELD_DETAIL;
@@ -927,13 +981,18 @@ bool live_malformed_state_recovers_safely() {
     state.component_first_visible = UINT8_MAX;
     state.component_detail_selection = UINT8_MAX;
     state.component_detail_scroll = UINT8_MAX;
+    const uint8_t detail_count = inspection_presenter::component_detail_row_count(model, 0);
+    const uint8_t maximum_detail_scroll =
+        detail_count > inspector_ui::DETAIL_VISIBLE_LINES
+            ? static_cast<uint8_t>(detail_count - inspector_ui::DETAIL_VISIBLE_LINES)
+            : 0;
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_LEFT) ==
           inspector_ui::LIVE_EFFECT_NONE);
     CHECK(state.view == inspector_ui::LIVE_COMPONENT_DETAIL);
     CHECK(state.component_selection == 0);
     CHECK(state.component_first_visible == 0);
-    CHECK(state.component_detail_scroll == 7);
-    CHECK(state.component_detail_selection == 10);
+    CHECK(state.component_detail_scroll == maximum_detail_scroll);
+    CHECK(state.component_detail_selection == detail_count - 1);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ENTER,
                                         component_field_line_count(state, model)) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
@@ -997,6 +1056,9 @@ bool physical_arrow_mapping() {
     CHECK(inspector_ui::map_key('/') == inspector_ui::INPUT_RIGHT);
     CHECK(inspector_ui::map_key('\n') == inspector_ui::INPUT_ENTER);
     CHECK(inspector_ui::map_key(27) == inspector_ui::INPUT_ESCAPE);
+    CHECK(inspector_ui::map_key('4') == inspector_ui::INPUT_ESCAPE);
+    CHECK(inspector_ui::map_key('5') == inspector_ui::INPUT_DETAILS);
+    CHECK(inspector_ui::map_key('6') == inspector_ui::INPUT_ENTER);
     CHECK(inspector_ui::map_key('j') == inspector_ui::INPUT_DOWN);
     CHECK(inspector_ui::map_key('k') == inspector_ui::INPUT_UP);
     CHECK(inspector_ui::map_key('x') == inspector_ui::INPUT_NONE);
@@ -1203,6 +1265,7 @@ int main() {
     run_test("browser selection scrolling and bounds", browser_selection_scrolling_and_bounds);
     run_test("browser empty and issue reports", browser_empty_and_issue_reports);
     run_test("browser restore selection after rescan", browser_restore_selection_after_rescan);
+    run_test("shared catalog views filter and dispatch", shared_catalog_views_filter_and_dispatch);
     run_test("metadata presentation", metadata_presentation);
     run_test("live workflow lifecycle", live_workflow_lifecycle);
     run_test("live results navigation and detail", live_results_navigation_and_detail);

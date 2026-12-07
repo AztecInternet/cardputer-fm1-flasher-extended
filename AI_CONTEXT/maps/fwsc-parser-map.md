@@ -70,7 +70,7 @@ Includes: `stddef.h`, `stdint.h`, `fm1pkg_profile_registry.h`
 - L83: `const char *recognition_level_name(RecognitionLevel level);`
 - L84: `const char *inspection_status_name(InspectionStatus status);`
 
-### `src/fw_file.cpp` (692 lines)
+### `src/fw_file.cpp` (680 lines)
 Includes: `fw_file.h`, `ctype.h`, `stdio.h`, `string.h`
 - L7: `namespace fw {`
 - L15: `uint16_t crc16_update(uint16_t crc, const uint8_t *d, size_t n) {`
@@ -90,9 +90,8 @@ Includes: `fw_file.h`, `ctype.h`, `stdio.h`, `string.h`
 - L574: `bool inspect(Stream &stream, const char *filename, PackageInfo *out, char *err, size_t errlen) {`
 - L599: `bool read_flash_bytes(Stream &stream, const PackageInfo &pkg, uint32_t flash_addr, uint8_t *buf, size_t len) {`
 - L637: `bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, char *err, size_t errlen) {`
-- L680: `bool model_matches(const PackageInfo &pkg, bool is_fm1, bool is_smk37) {`
 
-### `src/fw_file.h` (176 lines)
+### `src/fw_file.h` (173 lines)
 Includes: `stddef.h`, `stdint.h`
 - L7: `namespace fw {`
 - L15: `struct Stream {`
@@ -115,7 +114,6 @@ Includes: `stddef.h`, `stdint.h`
 - L151: `bool looks_like_fwsc(Stream &stream);`
 - L167: `bool read_flash_bytes(Stream &stream, const PackageInfo &pkg, uint32_t flash_addr, uint8_t *buf, size_t len);`
 - L171: `bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, char *err, size_t errlen);`
-- L174: `bool model_matches(const PackageInfo &pkg, bool is_fm1, bool is_smk37);`
 
 ### `src/recognition.cpp` (528 lines)
 Includes: `recognition.h`, `ctype.h`, `stdio.h`, `string.h`

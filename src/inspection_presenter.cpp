@@ -93,27 +93,28 @@ Emphasis error_emphasis(inspection::ErrorCategory error) {
     return EMPHASIS_ERROR;
 }
 
-bool unsupported_component_summary(const inspection::Diagnostic &diagnostic,
-                                   char *output, size_t output_size) {
-    if (diagnostic.category != inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS ||
+bool opaque_component_summary(const inspection::Diagnostic &diagnostic,
+                              char *output, size_t output_size) {
+    if (diagnostic.category != inspection::DIAGNOSTIC_OPAQUE_COMPONENTS ||
         !diagnostic.has_declared_component_type) {
         return false;
     }
-    snprintf(output, output_size, "Component type %u: interpretation not implemented",
-             static_cast<unsigned>(diagnostic.declared_component_type));
+    snprintf(output, output_size, "%u opaque component%s; bytes preserved",
+             static_cast<unsigned>(diagnostic.affected_component_count),
+             diagnostic.affected_component_count == 1 ? "" : "s");
     return true;
 }
 
-bool unsupported_component_detail(const inspection::Diagnostic &diagnostic,
-                                  char *output, size_t output_size) {
-    if (!unsupported_component_summary(diagnostic, output, output_size)) return false;
+bool opaque_component_detail(const inspection::Diagnostic &diagnostic,
+                             char *output, size_t output_size) {
+    if (!opaque_component_summary(diagnostic, output, output_size)) return false;
     if (diagnostic.has_component_ordinal) {
         snprintf(output, output_size,
-                 "Table ordinal %u declares component type %u. Interpretation is not implemented.%s",
+                 "Table %u type %u is opaque to Inspector. Its bytes remain preserved and can be served by generic request-driven OTA after separate device preflight.%s",
                  static_cast<unsigned>(diagnostic.component_ordinal),
                  static_cast<unsigned>(diagnostic.declared_component_type),
                  diagnostic.affected_component_count > 1
-                     ? " Additional components also require unsupported semantic interpretation."
+                     ? " Other opaque components are preserved too."
                      : "");
     }
     return true;
@@ -132,7 +133,7 @@ const char *error_explanation(inspection::ErrorCategory error) {
         case inspection::ERROR_FILE_SIZE_CHANGED: return "The file size changed after catalog selection. Rescan before inspecting it again.";
         case inspection::ERROR_MALFORMED_HEADER: return "The supported-looking container failed header, table or bounds validation.";
         case inspection::ERROR_INTEGRITY_FAILED: return "A declared CRC or other supported integrity check failed.";
-        case inspection::ERROR_UNSUPPORTED_VARIANT: return "The format or component variant is recognised but not fully supported.";
+        case inspection::ERROR_UNSUPPORTED_VARIANT: return "The recognised container requires handling that this Inspector does not support.";
         case inspection::ERROR_TRUNCATED_SIGNATURE: return "Only a truncated format signature was present; format identity is not established.";
         case inspection::ERROR_CONFLICTING_EVIDENCE: return "Conflicting registered evidence prevents identity selection.";
         case inspection::ERROR_CANCELLED: return "Inspection was cancelled. No corruption or malformed-content claim is implied.";
@@ -154,9 +155,7 @@ const char *identity_explanation(const inspection::Result &result) {
         case inspection::OUTCOME_CORRUPTED:
             return "A declared integrity check failed. No firmware identity is published.";
         case inspection::OUTCOME_UNSUPPORTED:
-            return result.diagnostic.category == inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS
-                       ? "FWSC structure and declared CRCs were verified under implemented rules. Component semantics are not interpreted, release identity is not established, and compatibility is not evaluated."
-                   : result.detection == inspection::DETECTION_FM1PKG
+            return result.detection == inspection::DETECTION_FM1PKG
                        ? "FM1PKG container signature recognised; full package inspection is not supported yet."
                        : "Recognised content requires unsupported parser handling; no release identity is published.";
         case inspection::OUTCOME_CANCELLED:
@@ -226,10 +225,7 @@ bool file_row(const Model &model, uint8_t index, Row *out) {
         return true;
     }
     if (index == current++) {
-        char diagnostic[MAX_VALUE_LENGTH];
-        const char *value = unsupported_component_summary(result.diagnostic, diagnostic, sizeof(diagnostic))
-                                ? diagnostic : inspection::error_name(result.error);
-        set_row(out, "Error", value, error_emphasis(result.error));
+        set_row(out, "Error", inspection::error_name(result.error), error_emphasis(result.error));
         return true;
     }
     if (result.error_offset != inspection::NO_ERROR_OFFSET && index == current++) {
@@ -257,7 +253,7 @@ uint8_t identity_rows(const inspection::Result &result) {
     if (result.outcome == inspection::OUTCOME_EXACT_REGISTERED_RELEASE && result.release_id[0]) ++count;
     if (result.outcome == inspection::OUTCOME_EXACT_REGISTERED_RELEASE && result.profile_id[0]) ++count;
     if (result.format_identity[0]) ++count;
-    if (result.diagnostic.category == inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS) ++count;
+    if (result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS) ++count;
     return count;
 }
 
@@ -294,11 +290,11 @@ bool identity_row(const inspection::Result &result, uint8_t index, Row *out) {
         set_row(out, "Container identity", result.format_identity, EMPHASIS_MUTED);
         return true;
     }
-    if (result.diagnostic.category == inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS &&
+    if (result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS &&
         index == current++) {
         char detail[MAX_VALUE_LENGTH];
-        if (!unsupported_component_detail(result.diagnostic, detail, sizeof(detail))) return false;
-        set_row(out, "Limitation", detail, EMPHASIS_WARNING);
+        if (!opaque_component_detail(result.diagnostic, detail, sizeof(detail))) return false;
+        set_row(out, "Opaque components", detail, EMPHASIS_WARNING);
         return true;
     }
     if (index == current) {
@@ -336,10 +332,12 @@ bool parts_row(const Model &model, uint8_t index, Row *out) {
 
 bool safety_row(uint8_t index, Row *out) {
     static const char *const LABELS[] = {
-        "Install authority", "Compatibility", "Connected device", "Backup", "Preflight", "Writes",
+        "Install authority", "Device compatibility", "OTA preflight", "Direct flash",
+        "Install result", "Backup", "Writes",
     };
     static const char *const VALUES[] = {
-        "NONE", "NOT EVALUATED", "NOT CHECKED", "NOT PERFORMED", "NOT PERFORMED", "NO FIRMWARE WRITES PERFORMED",
+        "NONE", "NOT ESTABLISHED", "NOT PERFORMED", "NOT AUTHORISED",
+        "NOT GUARANTEED", "NOT PERFORMED", "NO FIRMWARE WRITES PERFORMED",
     };
     if (index >= sizeof(LABELS) / sizeof(LABELS[0])) return false;
     set_row(out, LABELS[index], VALUES[index], index == 0 ? EMPHASIS_ERROR : EMPHASIS_WARNING);
@@ -370,12 +368,6 @@ void copy_component_name(const inspection::ComponentRecord &component, char *out
     output[length] = 0;
 }
 
-const char *installation_meaning(const inspection::ComponentRecord &component) {
-    return component.declared_type == 101 || component.declared_type == 102
-               ? "NOT IMPLEMENTED OR ESTABLISHED"
-               : "NOT ESTABLISHED";
-}
-
 }  // namespace
 
 bool make_model(const inspection::Result &result, const SourceInfo &source, Model *out) {
@@ -400,7 +392,7 @@ uint8_t row_count(const Model &model, Section section) {
         case SECTION_FILE: return file_rows(model);
         case SECTION_IDENTITY: return identity_rows(*model.result);
         case SECTION_PARTS: return 2;
-        case SECTION_SAFETY: return 6;
+        case SECTION_SAFETY: return 7;
         default: return 0;
     }
 }
@@ -511,7 +503,18 @@ ComponentAccessStatus component_detail_row_at(const Model &model, uint8_t compon
                     component->crc_verified ? EMPHASIS_VERIFIED : EMPHASIS_WARNING);
             break;
         case 10:
-            set_row(out, "Installation meaning", installation_meaning(*component), EMPHASIS_WARNING);
+            set_row(out, "Inspector handling",
+                    component->direct_flash_supported
+                        ? "RECOGNISED FLASH COMPONENT"
+                        : "OPAQUE; BYTES PRESERVED",
+                    component->direct_flash_supported ? EMPHASIS_NORMAL : EMPHASIS_WARNING);
+            break;
+        case 11:
+            set_row(out, "Direct flash",
+                    component->direct_flash_supported
+                        ? "RECOGNISED; PREFLIGHT REQUIRED"
+                        : "UNSUPPORTED",
+                    EMPHASIS_WARNING);
             break;
         default:
             return COMPONENT_ACCESS_OUT_OF_RANGE;

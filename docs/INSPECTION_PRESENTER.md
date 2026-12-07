@@ -67,23 +67,20 @@ Only the caller-requested `Row` is formatted at a time.
   ordering, navigation contract or live Cardputer behavior. Component records
   are exposed only through the separate component-list/detail API for later UI
   integration.
-- **SAFETY** always reports authority `NONE`, compatibility `NOT EVALUATED`,
-  connected device `NOT CHECKED`, backup/preflight `NOT PERFORMED`, and no
-  firmware writes performed—even for an exact registered release.
+- **SAFETY** always reports installation authority `NONE`, device compatibility
+  `NOT ESTABLISHED`, OTA preflight `NOT PERFORMED`, direct flash `NOT AUTHORISED`,
+  installation result `NOT GUARANTEED`, backup `NOT PERFORMED`, and no firmware
+  writes performed—even for an exact registered release.
 
 FM1PKG remains a candidate signature with full package inspection not supported
 yet and integrity not verified.
 
-For a valid FWSC containing declared component type 101 or 102, FILE presents
-`Component type N: interpretation not implemented`. IDENTITY adds a bounded
-`Limitation` row containing the first affected zero-based table ordinal and
-declared type. When the diagnostic count is greater than one, the expanded text
-states that additional components are affected rather than implying the first
-entry is the only one. The IDENTITY meaning separately states that implemented
-container checks and declared CRCs passed, component semantics are not
-interpreted, release identity is not established, and compatibility is not
-evaluated. These four distinctions fit within the bounded `Meaning` row without
-source-value truncation and remain available in its Enter detail view.
+For a valid FWSC containing any opaque component, IDENTITY adds a bounded
+`Opaque components` row containing the first affected table ordinal/type and
+the total opaque count. It explains that the Inspector preserves the bytes and
+that generic request-driven OTA can serve them only after separate device
+preflight. The package keeps its recognition outcome; an opaque type alone does
+not produce `UNSUPPORTED` or `FAILED`.
 
 This wording does not call the FWSC invalid and does not label any component
 compatible, safe, installable or supported for flashing. The SAFETY section is
@@ -92,8 +89,8 @@ unchanged and installation authority remains `NONE`.
 ## Error wording
 
 The presenter primarily maps existing `inspection::ErrorCategory` values and
-uses the structured diagnostic only where it provides a narrower established
-reason, currently unsupported component semantics. Generic
+uses the structured diagnostic for the separate informational opaque-component
+assessment. Generic
 read, seek and short-read failures are presented as I/O failures, not firmware
 corruption. Cancellation never becomes malformed or corrupted. The generic
 malformed-header category is described as header, table or bounds validation
@@ -135,7 +132,7 @@ array is stored.
 
 ### Component detail
 
-Each valid component exposes 11 bounded rows:
+Each valid component exposes 12 bounded rows:
 
 1. human-readable component position (`N of count`);
 2. zero-based table ordinal;
@@ -147,13 +144,16 @@ Each valid component exposes 11 bounded rows:
 8. declared CRC16 as four-digit hexadecimal;
 9. calculated CRC16 as four-digit hexadecimal;
 10. CRC verification status;
-11. installation meaning limitation.
+11. Inspector handling (`RECOGNISED FLASH COMPONENT` or `OPAQUE; BYTES PRESERVED`);
+12. direct-flash support, separately labelled from Inspector recognition.
 
 Declared and calculated CRCs have separate labels. CRC verification states only
 that the parser's implemented declared check passed; it does not assign a role,
-destination, compatibility, order or installation authority. For declared type
-101 or 102, installation meaning is `NOT IMPLEMENTED OR ESTABLISHED`. Other
-types remain `NOT ESTABLISHED`; no type receives inferred semantics.
+destination, compatibility, order or installation authority. Opaque components
+show `OPAQUE; BYTES PRESERVED` and direct flash `UNSUPPORTED`. The legacy
+type-0 `flash.bin` fact is shown only as a recognised direct-flash component with
+preflight still required. No component row grants authority or predicts OTA
+installation success.
 
 When records are unavailable, the list count and detail-row count are zero and
 row requests return `COMPONENT_ACCESS_RECORDS_UNAVAILABLE` after clearing the

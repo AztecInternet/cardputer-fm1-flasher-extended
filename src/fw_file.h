@@ -170,7 +170,4 @@ bool read_flash_bytes(Stream &stream, const PackageInfo &pkg, uint32_t flash_add
 // and all attr==0x82 files (app.bin, cfg_tool.bin, etc.) pass their CRC16 checks.
 bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, char *err, size_t errlen);
 
-// Checks whether `pkg.model` is compatible with FM-1 or SMK-37.
-bool model_matches(const PackageInfo &pkg, bool is_fm1, bool is_smk37);
-
 }  // namespace fw

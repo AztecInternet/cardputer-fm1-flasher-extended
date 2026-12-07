@@ -357,6 +357,10 @@ host-directed write path.
 
 FM-1 Flasher Extended primarily serves the M-VAVE FM-1. Reusable artifact, recognition, recipe, preflight, flashing and recovery components exist to support approved firmware ecosystems safely.
 
+SMK-37 is not an active installation, rescue, backup-target or recovery target. Its known flash ID
+and calibration markers remain only as defensive evidence so the application can explicitly reject
+SMK-37 before destructive FM-1 operations. Unknown and ambiguous devices are rejected likewise.
+
 A new physical device, microcontroller family, flashing protocol or device-specific backend requires explicit project approval before implementation or inclusion in the roadmap.
 
 JIANT is only an example of unsupported firmware, not a dedicated architectural target.

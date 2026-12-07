@@ -120,7 +120,7 @@ bool recognise_firmware(fw::Stream &source, RegistryView registry,
         exact = &profile;
     }
     if (exact) {
-        if (!exact->offline_packaging_available || !structure_matches(exact->source, report->contents)) {
+        if (!structure_matches(exact->source, report->contents)) {
             if (!same_text(report->contents.identity, exact->source.expected_identity))
                 add_code(&report->discrepancies, REPORT_IDENTITY_MISMATCH);
             if (report->contents.logical_size != exact->source.expected_logical_size ||
@@ -195,7 +195,7 @@ const char *report_code_text(ReportCode code) {
         case REPORT_LOGICAL_LAYOUT_MATCH: return "logical and declared UFW sizes match";
         case REPORT_WOVEN_COUNT_MATCH: return "woven identity-block count matches";
         case REPORT_COMPONENT_LAYOUT_CRC_MATCH: return "ordered CRC-valid component layout matches";
-        case REPORT_EXACT_PROFILE_AVAILABLE: return "an exact reviewed offline packaging profile is available";
+        case REPORT_EXACT_PROFILE_AVAILABLE: return "an exact reviewed recognition profile is available";
         case REPORT_ARCHITECTURE_LAYOUT_MATCH: return "component names, types, indexes, offsets and lengths match reviewed architecture evidence";
         case REPORT_INSPECTION_ERROR: return "firmware inspection failed";
         case REPORT_SOURCE_NOT_EXACT: return "complete SHA-256 and/or byte length is not a registered exact release";

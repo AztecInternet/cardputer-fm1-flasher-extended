@@ -2,20 +2,6 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/fm1pkg_cardputer_linkage.cpp` (13 lines)
-Includes: `fm1pkg_cardputer_linkage.h`
-- L3: `namespace fm1pkg {`
-- L4: `namespace cardputer {`
-
-### `src/fm1pkg_cardputer_linkage.h` (28 lines)
-Includes: `fm1pkg_stream_builder.h`
-- L5: `namespace fm1pkg {`
-- L6: `namespace cardputer {`
-- L8: `using RegistryEntryPoint = portable::RegistryView (*)();`
-- L9: `using RecognitionEntryPoint = bool (*)(fw::Stream &, portable::RecognitionReport *,`
-- L11: `using BuilderEntryPoint = bool (*)(fw::Stream &, const portable::Profile &, ByteWriter *,`
-- L19: `struct LinkageIntegration {`
-
 ### `src/fm1pkg_io.cpp` (231 lines)
 Includes: `fm1pkg_io.h`, `stdio.h`, `string.h`
 - L6: `namespace fm1pkg {`
@@ -73,13 +59,13 @@ Includes: `stddef.h`, `stdint.h`, `fm1pkg_profile_registry.h`
 - L83: `const char *recognition_level_name(RecognitionLevel level);`
 - L84: `const char *inspection_status_name(InspectionStatus status);`
 
-### `src/fm1pkg_profile_registry.cpp` (231 lines)
+### `src/fm1pkg_profile_registry.cpp` (273 lines)
 Includes: `fm1pkg_profile_registry.h`, `string.h`
 - L5: `namespace fm1pkg {`
 - L6: `namespace portable {`
 - L10: `constexpr ArrayView<T> view(const T (&items)[N]) {`
-- L214: `RegistryView profile_registry() {`
-- L218: `const Profile *find_profile(const char *profile_id) {`
+- L256: `RegistryView profile_registry() {`
+- L260: `const Profile *find_profile(const char *profile_id) {`
 
 ### `src/fm1pkg_profile_registry.h` (121 lines)
 Includes: `stddef.h`, `stdint.h`, `fm1pkg_io.h`
@@ -142,38 +128,38 @@ Includes: `fm1pkg_profile_recognition.h`, `writer.h`
 - L12: `struct ApplicationWriterMapping {`
 - L31: `class WriterSourceAdapter {`
 
-### `tests/fm1pkg_test.cpp` (1515 lines)
-Includes: `fm1pkg.h`, `fm1pkg_cardputer_linkage.h`, `fm1pkg_import.h`, `stdio.h`, `string.h`, `string`, `vector`, `filesystem`, `limits`
-- L26: `struct TestComponent {`
-- L34: `void put16(std::vector<uint8_t> &data, size_t at, uint16_t value) {`
-- L39: `void put32(std::vector<uint8_t> &data, size_t at, uint32_t value) {`
-- L81: `struct Fixture {`
-- L100: `fm1pkg::MemoryStream stream(fwsc);`
-- L121: `class TrackingStream : public fw::Stream {`
-- L127: `bool read_at(uint32_t offset, uint8_t *buf, size_t length) override {`
-- L144: `class ShortByteWriter : public fm1pkg::ByteWriter {`
-- L146: `bool write(const uint8_t *, size_t length) override {`
-- L157: `class FailingPackageWriter : public fm1pkg::ByteWriter {`
-- L161: `bool write(const uint8_t *data, size_t length) override {`
-- L176: `fm1pkg::PackagingProfile fixture_registry_profile(Fixture &fixture);`
-- L178: `bool build_fixture(Fixture &fixture, std::vector<uint8_t> *encoded, fm1pkg::Package *package = nullptr) {`
-- L179: `fm1pkg::MemoryStream stream(fixture.fwsc);`
-- L193: `bool sha256_known_vector() {`
-- L200: `bool portable_streaming_range_extraction() {`
-- L202: `TrackingStream source(fixture.fwsc);`
-- L213: `fm1pkg::VectorByteWriter writer(&output);`
-- L234: `bool portable_streaming_zero_length_range() {`
-- L236: `fm1pkg::MemoryStream source(fixture.fwsc);`
-- L242: `fm1pkg::VectorByteWriter writer(&output);`
-- L256: `bool portable_streaming_range_validation() {`
-- L258: `fm1pkg::MemoryStream source(fixture.fwsc);`
-- L287: `bool portable_streaming_short_read_failure() {`
-- L289: `TrackingStream source(fixture.fwsc);`
-- L308: `bool portable_streaming_short_write_failure() {`
-- L310: `fm1pkg::MemoryStream source(fixture.fwsc);`
-- L328: `bool portable_streaming_is_deterministic() {`
-- L330: `fm1pkg::MemoryStream source(fixture.fwsc);`
-- L353: `bool exact_package_recognition() {`
+### `tests/fm1pkg_test.cpp` (1464 lines)
+Includes: `fm1pkg.h`, `fm1pkg_import.h`, `stdio.h`, `string.h`, `string`, `vector`, `filesystem`, `limits`
+- L25: `struct TestComponent {`
+- L33: `void put16(std::vector<uint8_t> &data, size_t at, uint16_t value) {`
+- L38: `void put32(std::vector<uint8_t> &data, size_t at, uint32_t value) {`
+- L80: `struct Fixture {`
+- L99: `fm1pkg::MemoryStream stream(fwsc);`
+- L120: `class TrackingStream : public fw::Stream {`
+- L126: `bool read_at(uint32_t offset, uint8_t *buf, size_t length) override {`
+- L143: `class ShortByteWriter : public fm1pkg::ByteWriter {`
+- L145: `bool write(const uint8_t *, size_t length) override {`
+- L156: `class FailingPackageWriter : public fm1pkg::ByteWriter {`
+- L160: `bool write(const uint8_t *data, size_t length) override {`
+- L175: `fm1pkg::PackagingProfile fixture_registry_profile(Fixture &fixture);`
+- L177: `bool build_fixture(Fixture &fixture, std::vector<uint8_t> *encoded, fm1pkg::Package *package = nullptr) {`
+- L178: `fm1pkg::MemoryStream stream(fixture.fwsc);`
+- L192: `bool sha256_known_vector() {`
+- L199: `bool portable_streaming_range_extraction() {`
+- L201: `TrackingStream source(fixture.fwsc);`
+- L212: `fm1pkg::VectorByteWriter writer(&output);`
+- L233: `bool portable_streaming_zero_length_range() {`
+- L235: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L241: `fm1pkg::VectorByteWriter writer(&output);`
+- L255: `bool portable_streaming_range_validation() {`
+- L257: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L286: `bool portable_streaming_short_read_failure() {`
+- L288: `TrackingStream source(fixture.fwsc);`
+- L307: `bool portable_streaming_short_write_failure() {`
+- L309: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L327: `bool portable_streaming_is_deterministic() {`
+- L329: `fm1pkg::MemoryStream source(fixture.fwsc);`
+- L352: `bool exact_package_recognition() {`
 
 ### `tests/fm1pkg_writer_source_test.cpp` (211 lines)
 Includes: `fm1pkg_writer_source.h`, `stdio.h`, `string.h`, `type_traits`

@@ -20,6 +20,7 @@ bool sd_mount() {
     if (sd_ok) {
         SD.mkdir("/fm1");
         SD.mkdir("/fm1/firmware");
+        SD.mkdir("/fm1/install-logs");
     }
     return sd_ok;
 }

@@ -214,7 +214,8 @@ bool component_records_equal(const inspection::ComponentRecord &left,
            left.calculated_crc16 == right.calculated_crc16 &&
            strcmp(left.name, right.name) == 0 &&
            left.table_ordinal == right.table_ordinal &&
-           left.crc_verified == right.crc_verified;
+           left.crc_verified == right.crc_verified &&
+           left.direct_flash_supported == right.direct_flash_supported;
 }
 
 bool component_records_match(const inspection::Result &left,
@@ -303,6 +304,7 @@ bool verified_component_records_are_owned_and_ordered() {
     CHECK(first.declared_crc16 == fw::crc16_update(0, first_data.data(), first_data.size()));
     CHECK(first.calculated_crc16 == first.declared_crc16);
     CHECK(first.crc_verified);
+    CHECK(!first.direct_flash_supported);
 
     const inspection::ComponentRecord &second = result.components[1];
     CHECK(second.table_ordinal == 1);
@@ -314,7 +316,14 @@ bool verified_component_records_are_owned_and_ordered() {
     CHECK(second.declared_crc16 == fw::crc16_update(0, second_data.data(), second_data.size()));
     CHECK(second.calculated_crc16 == second.declared_crc16);
     CHECK(second.crc_verified);
-    CHECK(result.outcome == inspection::OUTCOME_UNSUPPORTED);
+    CHECK(!second.direct_flash_supported);
+    CHECK(result.outcome == inspection::OUTCOME_UNKNOWN);
+    CHECK(result.status == inspection::STATUS_COMPLETE);
+    CHECK(result.error == inspection::ERROR_NONE);
+    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS);
+    CHECK(result.diagnostic.component_ordinal == 1);
+    CHECK(result.diagnostic.declared_component_type == 102);
+    CHECK(result.diagnostic.affected_component_count == 1);
     CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
     return true;
 }
@@ -349,11 +358,13 @@ bool recognition_levels() {
     CHECK(strcmp(result.profile_id, "test.family.1.0") == 0);
     CHECK(strcmp(result.release_id, "1.0") == 0);
     CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
-    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_NONE);
     CHECK(result.component_records_valid);
     CHECK(result.component_count == 2);
     CHECK(strcmp(result.components[0].name, "flash.bin") == 0);
     CHECK(strcmp(result.components[1].name, "ota.bin") == 0);
+    CHECK(result.components[0].direct_flash_supported);
+    CHECK(!result.components[1].direct_flash_supported);
+    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS);
 
     fm1pkg::portable::Profile layout = fixture.profile;
     layout.source.expected_sha256.bytes[0] ^= 1;
@@ -410,7 +421,7 @@ bool recognition_levels() {
     return true;
 }
 
-bool malformed_corrupted_and_unsupported() {
+bool malformed_corrupted_and_opaque() {
     auto corrupted = make_fwsc({{"flash.bin", 0, 0, std::vector<uint8_t>(0x5000, 0x44)}});
     corrupted.back() ^= 1;
     MemoryStream bad_crc(std::move(corrupted));
@@ -436,35 +447,41 @@ bool malformed_corrupted_and_unsupported() {
 
     MemoryStream extended(make_fwsc({{"extra.bin", 101, 0, std::vector<uint8_t>(64, 1)}}));
     CHECK(inspect_ok(extended, &result, {nullptr, 0}));
-    CHECK(result.outcome == inspection::OUTCOME_UNSUPPORTED);
-    CHECK(result.error == inspection::ERROR_UNSUPPORTED_VARIANT);
-    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS);
+    CHECK(result.outcome == inspection::OUTCOME_UNKNOWN);
+    CHECK(result.status == inspection::STATUS_COMPLETE);
+    CHECK(result.structure == inspection::STRUCTURE_VALID);
+    CHECK(result.integrity == inspection::INTEGRITY_VERIFIED);
+    CHECK(result.error == inspection::ERROR_NONE);
+    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS);
     CHECK(result.diagnostic.has_component_ordinal);
     CHECK(result.diagnostic.component_ordinal == 0);
     CHECK(result.diagnostic.has_declared_component_type);
     CHECK(result.diagnostic.declared_component_type == 101);
     CHECK(result.diagnostic.affected_component_count == 1);
-    CHECK(strstr(result.diagnostic.detail, "interpretation not implemented") != nullptr);
+    CHECK(strstr(result.diagnostic.detail, "opaque component") != nullptr);
     CHECK(result.component_records_valid);
     CHECK(result.component_count == 1);
     CHECK(result.components[0].declared_type == 101);
     CHECK(result.components[0].crc_verified);
+    CHECK(!result.components[0].direct_flash_supported);
     CHECK(result.installation_authority == inspection::INSTALLATION_AUTHORITY_NONE);
     return true;
 }
 
-bool precise_component_semantic_diagnostics() {
+bool opaque_component_diagnostics() {
     inspection::Result result;
 
     MemoryStream type102(make_fwsc({{"ordinary.bin", 77, 0, std::vector<uint8_t>(8, 1)},
                                     {"limited.bin", 102, 1, std::vector<uint8_t>(8, 2)}}));
     CHECK(inspect_ok(type102, &result, {nullptr, 0}));
-    CHECK(result.outcome == inspection::OUTCOME_UNSUPPORTED);
+    CHECK(result.outcome == inspection::OUTCOME_UNKNOWN);
+    CHECK(result.status == inspection::STATUS_COMPLETE);
     CHECK(result.structure == inspection::STRUCTURE_VALID);
     CHECK(result.integrity == inspection::INTEGRITY_VERIFIED);
     CHECK(result.diagnostic.component_ordinal == 1);
     CHECK(result.diagnostic.declared_component_type == 102);
     CHECK(result.diagnostic.affected_component_count == 1);
+    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS);
     CHECK(result.component_records_valid);
     CHECK(result.components[1].declared_type == 102);
 
@@ -475,7 +492,7 @@ bool precise_component_semantic_diagnostics() {
     CHECK(result.diagnostic.component_ordinal == 0);
     CHECK(result.diagnostic.declared_component_type == 101);
     CHECK(result.diagnostic.affected_component_count == 2);
-    CHECK(strstr(result.diagnostic.detail, "2 affected components") != nullptr);
+    CHECK(strstr(result.diagnostic.detail, "2 opaque components") != nullptr);
     CHECK(result.component_records_valid);
     CHECK(result.component_count == 3);
 
@@ -574,7 +591,7 @@ bool streaming_failures_and_cancellation() {
     ProfileFixture fixture;
     inspection::Result result;
     inspection::Options options;
-    result.diagnostic.category = inspection::DIAGNOSTIC_UNSUPPORTED_COMPONENT_SEMANTICS;
+    result.diagnostic.category = inspection::DIAGNOSTIC_OPAQUE_COMPONENTS;
     result.diagnostic.has_component_ordinal = true;
     result.diagnostic.component_ordinal = 7;
     result.diagnostic.has_declared_component_type = true;
@@ -702,6 +719,10 @@ bool repeated_inspections_clear_component_diagnostics() {
     inspection::Workspace workspace;
     MemoryStream limited(make_fwsc({{"limited.bin", 101, 0, std::vector<uint8_t>(32, 1)}}));
     CHECK(inspection::inspect(limited, {nullptr, 0}, &result, &workspace));
+    CHECK(result.outcome == inspection::OUTCOME_UNKNOWN);
+    CHECK(result.status == inspection::STATUS_COMPLETE);
+    CHECK(result.error == inspection::ERROR_NONE);
+    CHECK(result.diagnostic.category == inspection::DIAGNOSTIC_OPAQUE_COMPONENTS);
     CHECK(result.diagnostic.has_declared_component_type);
     CHECK(result.component_records_valid);
     CHECK(result.component_count == 1);
@@ -774,8 +795,8 @@ int main() {
     run("verified component records are owned and ordered", verified_component_records_are_owned_and_ordered);
     run("component record capacity is exact", component_record_capacity_is_exact);
     run("recognition levels", recognition_levels);
-    run("malformed corrupted and unsupported", malformed_corrupted_and_unsupported);
-    run("precise component semantic diagnostics", precise_component_semantic_diagnostics);
+    run("malformed corrupted and opaque", malformed_corrupted_and_opaque);
+    run("opaque component diagnostics", opaque_component_diagnostics);
     run("typed FWSC error classification", typed_fwsc_error_classification);
     run("streaming failures and cancellation", streaming_failures_and_cancellation);
     run("bounds repeatability and registry", bounds_repeatability_and_registry);

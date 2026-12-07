@@ -3,13 +3,16 @@
 #include "advanced.h"
 
 #include "advanced_ui.h"
+#include "battery_monitor.h"
+#include "battery_protection.h"
+#include "connected_device_ui.h"
 #include "engine.h"
 #include "flasher.h"
-#include "fm1_installation_ui.h"
 #include "help_ui.h"
-#include "hub.h"
 #include "inspector_fonts.h"
 #include "inspector_ui.h"
+#include "installation_log_viewer.h"
+#include "installation_log_ui.h"
 #include "modes.h"
 #include "sdcard.h"
 #include "uboot_host.h"
@@ -27,16 +30,17 @@ static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     char position[8];
+    const uint8_t count = advanced_ui::item_count(state.menu);
     snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
-             static_cast<unsigned>(advanced_ui::ITEM_COUNT));
-    ui_present::instrument_header("Advanced", position);
+             static_cast<unsigned>(count));
+    ui_present::instrument_header(advanced_ui::title(state.menu), position);
     for (uint8_t row = 0; row < advanced_ui::VISIBLE_ROWS; row++) {
         const uint8_t item = state.first_visible + row;
-        if (item >= advanced_ui::ITEM_COUNT) break;
+        if (item >= count) break;
         const int y = advanced_ui::LIST_Y + row * (advanced_ui::ROW_HEIGHT + advanced_ui::ROW_GAP);
         const bool selected = item == state.selection;
         ui_present::list_row(5, y, 230, advanced_ui::ROW_HEIGHT,
-                             advanced_ui::label(item), selected);
+                             advanced_ui::label(state.menu, item), selected);
         if (!selected) lcd.drawFastHLine(10, y + advanced_ui::ROW_HEIGHT - 1, 220,
                                         ui_present::COLOR_TEAL_DIVIDER);
     }
@@ -107,20 +111,6 @@ static void run_handoff() {
 }
 
 // Waits for one of the keys in `keys` (27 = ESC), keeping the session busy.
-static int choose(const char *keys) {
-    ui::wait_released();
-    uint32_t last_ping = millis();
-    for (;;) {
-        int k = ui::read_key();
-        if (k && strchr(keys, k)) return k;
-        delay(20);
-        if (millis() - last_ping > 1000) {
-            last_ping = millis();
-            if (!engine::keepalive()) return 0;
-        }
-    }
-}
-
 static void read_progress(uint32_t done, uint32_t total) {
     ui::status("Reading %3lu%%", (unsigned long)(done * 100 / total));
 }
@@ -128,40 +118,323 @@ static void compare_progress(uint32_t done, uint32_t total) {
     ui::status("Comparing %lu/%lu sectors", (unsigned long)done, (unsigned long)total);
 }
 static void write_progress(uint32_t done, uint32_t total) {
-    ui::status("Writing %lu/%lu sectors - keep it on", (unsigned long)done, (unsigned long)total);
+    if (battery_monitor::active_write_warning(millis()))
+        ui::status("LOW BATTERY - writing %lu/%lu", (unsigned long)done, (unsigned long)total);
+    else
+        ui::status("Writing %lu/%lu sectors - keep it on", (unsigned long)done, (unsigned long)total);
 }
 
-static bool backup(const jl::Info &info, char *path = nullptr, size_t n = 0, bool *smk = nullptr) {
-    bool ok = engine::backup(info, path, n, smk, read_progress);
+static bool backup(const jl::Info &info, char *path = nullptr, size_t n = 0, bool *smk37_marks = nullptr) {
+    bool ok = engine::backup(info, path, n, smk37_marks, read_progress);
     ui::status(ok ? "Backup done" : "Backup FAILED");
     return ok;
 }
 
-static void rescue(const jl::Info &info) {
+static bool service_connected_keepalive(uint32_t *last_ping) {
+    const uint32_t now = millis();
+    if (now - *last_ping <= 1000) return true;
+    *last_ping = now;
+    return engine::keepalive();
+}
+
+static int connected_label_width(uint8_t item, bool fm1_allowed) {
+    const connected_device_ui::Operation operation =
+        static_cast<connected_device_ui::Operation>(item);
+    const char *secondary = connected_device_ui::available(operation, fm1_allowed)
+                                ? connected_device_ui::classification(item) : "BLOCKED";
+    return connected_device_ui::ROW_WIDTH - connected_device_ui::LABEL_INSET -
+           ui_type::text_width(inspector_fonts::Barlow15, secondary) -
+           connected_device_ui::SECONDARY_GAP;
+}
+
+static void draw_connected_menu(const connected_device_ui::State &state, bool fm1_allowed,
+                                int selected_label_offset = 0) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    char position[8];
+    snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
+             static_cast<unsigned>(connected_device_ui::ITEM_COUNT));
+    ui_present::instrument_header("Connected Device", position);
+    for (uint8_t row = 0; row < connected_device_ui::VISIBLE_ROWS; ++row) {
+        const uint8_t item = state.first_visible + row;
+        if (item >= connected_device_ui::ITEM_COUNT) break;
+        const int y = connected_device_ui::LIST_Y +
+                      row * (connected_device_ui::ROW_HEIGHT + connected_device_ui::ROW_GAP);
+        const connected_device_ui::Operation operation =
+            static_cast<connected_device_ui::Operation>(item);
+        const char *classification = connected_device_ui::available(operation, fm1_allowed)
+                                         ? connected_device_ui::classification(item) : "BLOCKED";
+        const bool selected = item == state.selection;
+        ui_present::list_row(connected_device_ui::ROW_X, y,
+                             connected_device_ui::ROW_WIDTH,
+                             connected_device_ui::ROW_HEIGHT,
+                             connected_device_ui::label(item), selected,
+                             ui_present::ICON_NONE, classification);
+        const int label_width = connected_label_width(item, fm1_allowed);
+        if (selected && ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                            connected_device_ui::label(item)) > label_width) {
+            const int label_x = connected_device_ui::ROW_X + connected_device_ui::LABEL_INSET;
+            const ui_type::Rect clip = {
+                static_cast<int16_t>(label_x), static_cast<int16_t>(y),
+                static_cast<int16_t>(label_width),
+                inspector_fonts::BarlowMedium18.line_height,
+            };
+            lcd.fillRect(label_x, y, label_width, connected_device_ui::ROW_HEIGHT,
+                         ui_present::COLOR_INSTRUMENT_SELECTED);
+            ui_present::text(inspector_fonts::BarlowMedium18,
+                             label_x - selected_label_offset, y,
+                             connected_device_ui::label(item),
+                             ui_present::COLOR_SELECTED_TEXT,
+                             ui_present::COLOR_INSTRUMENT_SELECTED, 0, &clip);
+        }
+        if (!selected) lcd.drawFastHLine(10, y + connected_device_ui::ROW_HEIGHT - 1, 220,
+                                         ui_present::COLOR_TEAL_DIVIDER);
+    }
+    if (connected_device_ui::has_above(state)) {
+        lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
+    }
+    if (connected_device_ui::has_below(state)) {
+        lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
+    }
+    ui_present::instrument_action_bar({"BACK", "DETAILS", "OPEN"});
+    lcd.endWrite();
+}
+
+static void draw_connected_scrollbar(const connected_device_ui::TextViewport &viewport,
+                                     uint16_t line_count, uint8_t visible_lines,
+                                     int line_height) {
+    if (line_count <= visible_lines) return;
+    static constexpr int TRACK_X = 232;
+    static constexpr int TRACK_Y = connected_device_ui::BODY_Y;
+    static constexpr int TRACK_WIDTH = 3;
+    const int track_height = visible_lines * line_height;
+    const uint16_t maximum = connected_device_ui::maximum_scroll(line_count, visible_lines);
+    int thumb_height = track_height * visible_lines / line_count;
+    if (thumb_height < 8) thumb_height = 8;
+    const int travel = track_height - thumb_height;
+    const int thumb_y = TRACK_Y + (maximum ? travel * viewport.scroll / maximum : 0);
+    lcd.fillRect(TRACK_X, TRACK_Y, TRACK_WIDTH, track_height, ui_present::COLOR_TEAL_DIVIDER);
+    lcd.fillRect(TRACK_X, thumb_y, TRACK_WIDTH, thumb_height, ui_present::COLOR_PALE_ORANGE);
+}
+
+static void draw_connected_message(const char *title, const char *status,
+                                   const connected_device_ui::TextBody &body,
+                                   const connected_device_ui::TextViewport &viewport,
+                                   const contextual_ui::Actions &actions,
+                                   uint16_t body_color = ui_present::COLOR_PALE_TEAL,
+                                   const ui_type::Font &font = inspector_fonts::BarlowMedium18,
+                                   uint8_t visible_lines = connected_device_ui::MESSAGE_VISIBLE_LINES,
+                                   int line_height = connected_device_ui::MESSAGE_LINE_HEIGHT) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header(title, status);
+    const uint16_t line_count = connected_device_ui::wrapped_line_count(
+        font, body);
+    for (uint8_t row = 0; row < visible_lines; ++row) {
+        char line[connected_device_ui::BODY_LINE_CHARS];
+        if (!connected_device_ui::wrapped_line_at(
+                font, body, connected_device_ui::BODY_WIDTH,
+                static_cast<uint16_t>(viewport.scroll + row), line, sizeof line)) break;
+        ui_present::text(font, connected_device_ui::BODY_X,
+                         connected_device_ui::BODY_Y + row * line_height,
+                         line, body_color, ui_present::COLOR_DARK_TEAL);
+    }
+    draw_connected_scrollbar(viewport, line_count, visible_lines, line_height);
+    ui_present::instrument_action_bar(actions);
+    lcd.endWrite();
+}
+
+static bool wait_connected_message(const char *title, const char *status,
+                                   const char *line1, const char *line2, const char *line3,
+                                   bool console_details, bool keepalive = true) {
+    const connected_device_ui::TextBody body = connected_device_ui::text_body(line1, line2, line3);
+    const uint16_t line_count = connected_device_ui::wrapped_line_count(
+        inspector_fonts::BarlowMedium18, body);
+    connected_device_ui::TextViewport viewport;
+    draw_connected_message(title, status, body, viewport,
+                           {"BACK", console_details ? "DETAILS" : nullptr, "DONE"});
+    ui::wait_released();
+    uint32_t last_ping = millis();
+    for (;;) {
+        const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+        if (input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) {
+            if (connected_device_ui::scroll(&viewport,
+                    input == contextual_ui::INPUT_UP ? -1 : 1, line_count,
+                    connected_device_ui::MESSAGE_VISIBLE_LINES)) {
+                draw_connected_message(title, status, body, viewport,
+                                       {"BACK", console_details ? "DETAILS" : nullptr, "DONE"});
+            }
+            delay(15);
+            if (keepalive && !service_connected_keepalive(&last_ping)) return false;
+            continue;
+        }
+        if (input == contextual_ui::INPUT_ACTION_LEFT || input == contextual_ui::INPUT_BACK ||
+            input == contextual_ui::INPUT_ACTION_RIGHT || input == contextual_ui::INPUT_SELECT) {
+            ui::wait_released();
+            return true;
+        }
+        if (console_details && input == contextual_ui::INPUT_ACTION_CENTER) {
+            ui::show_console();
+            ui::wait_released();
+            while (!ui::read_key()) {
+                delay(15);
+                if (keepalive && !service_connected_keepalive(&last_ping)) return false;
+            }
+            draw_connected_message(title, status, body, viewport,
+                                   {"BACK", "DETAILS", "DONE"});
+            ui::wait_released();
+        }
+        delay(15);
+        if (keepalive && !service_connected_keepalive(&last_ping)) return false;
+    }
+}
+
+static bool show_wrapped_details(const char *title, const char *status,
+                                 const connected_device_ui::TextBody &body) {
+    const uint16_t line_count = connected_device_ui::wrapped_line_count(
+        inspector_fonts::Barlow15, body);
+    connected_device_ui::TextViewport viewport;
+    uint32_t last_ping = millis();
+    for (;;) {
+        draw_connected_message(title, status, body, viewport,
+                               {"BACK", nullptr, nullptr}, ui_present::COLOR_PALE_TEAL,
+                               inspector_fonts::Barlow15,
+                               connected_device_ui::BODY_VISIBLE_LINES,
+                               connected_device_ui::BODY_LINE_HEIGHT);
+        ui::wait_released();
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_ACTION_LEFT || input == contextual_ui::INPUT_BACK) return true;
+            if (input == contextual_ui::INPUT_UP &&
+                connected_device_ui::scroll(&viewport, -1, line_count)) break;
+            if (input == contextual_ui::INPUT_DOWN &&
+                connected_device_ui::scroll(&viewport, 1, line_count)) break;
+            delay(15);
+            if (!service_connected_keepalive(&last_ping)) return false;
+        }
+    }
+}
+
+static bool show_operation_help(connected_device_ui::Operation operation) {
+    const help_ui::HelpTopic &topic = connected_device_ui::help_topic(
+        operation < connected_device_ui::ITEM_COUNT ? static_cast<uint8_t>(operation) : 0);
+    const connected_device_ui::TextBody body = connected_device_ui::text_body(topic.body);
+    return show_wrapped_details(topic.title, "DETAILS", body);
+}
+
+static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {
+    return show_wrapped_details(snapshot.title, snapshot.status,
+                                connected_device_ui::detail_body(snapshot));
+}
+
+static bool confirm_connected_destructive(const char *title, const char *line1,
+                                          const char *line2, const char *line3,
+                                          connected_device_ui::Operation operation,
+                                          bool ready = true) {
+    connected_device_ui::ConfirmationState state;
+    const connected_device_ui::TextBody body = connected_device_ui::text_body(line1, line2, line3);
+    const uint16_t line_count = connected_device_ui::wrapped_line_count(
+        inspector_fonts::BarlowMedium18, body);
+    connected_device_ui::TextViewport viewport;
+    uint32_t last_ping = millis();
+    for (;;) {
+        const bool warning_read = connected_device_ui::at_end(
+            viewport, line_count, connected_device_ui::MESSAGE_VISIBLE_LINES);
+        const bool can_arm = ready && warning_read;
+        draw_connected_message(title, ready ? (state.armed ? "ARMED" : "WARNING") : "BLOCKED",
+                               body, viewport,
+                               {"BACK", "DETAILS", can_arm ? (state.armed ? "CONFIRM" : "ARM") : nullptr},
+                               ready ? ui_present::COLOR_WARNING : ui_present::COLOR_ERROR);
+        ui::wait_released();
+        connected_device_ui::confirmation_released(&state);
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) {
+                if (connected_device_ui::scroll(&viewport,
+                        input == contextual_ui::INPUT_UP ? -1 : 1, line_count,
+                        connected_device_ui::MESSAGE_VISIBLE_LINES)) break;
+                delay(15);
+                if (!service_connected_keepalive(&last_ping)) return false;
+                continue;
+            }
+            const connected_device_ui::ConfirmationEffect effect =
+                connected_device_ui::confirmation_transition(&state, input, can_arm);
+            if (effect == connected_device_ui::CONFIRM_BACK) return false;
+            if (effect == connected_device_ui::CONFIRM_DETAILS) {
+                if (!show_operation_help(operation)) return false;
+                break;
+            }
+            if (effect == connected_device_ui::CONFIRM_REDRAW) break;
+            if (effect == connected_device_ui::CONFIRM_EXECUTE) {
+                ui::wait_released();
+                return true;
+            }
+            delay(15);
+            if (!service_connected_keepalive(&last_ping)) return false;
+        }
+    }
+}
+
+static bool prepare_device_information(const jl::Info &info,
+                                       connected_device_ui::DetailSnapshot *snapshot) {
+    char model[128];
+    char flash[96];
+    char loader[96];
+    char identity[128];
+    snprintf(model, sizeof model, "Model: %s. Evidence: %s", unit.name, unit.why);
+    snprintf(flash, sizeof flash, "Flash %06lX %s", (unsigned long)info.flash_id,
+             engine::flash_chip_name(info.flash_id));
+    snprintf(loader, sizeof loader, "Key %04X  Loader %s", info.chip_key, info.loader);
+    if (info.has_unique_id) {
+        snprintf(identity, sizeof identity,
+                 "Device ID %02X%02X%02X%02X%02X%02X%02X%02X",
+                 info.unique_id[0], info.unique_id[1], info.unique_id[2], info.unique_id[3],
+                 info.unique_id[4], info.unique_id[5], info.unique_id[6], info.unique_id[7]);
+    } else {
+        snprintf(identity, sizeof identity, "USB identity %s %s", info.vendor, info.product);
+    }
+    return connected_device_ui::set_detail(
+        snapshot, connected_device_ui::OPERATION_INFORMATION,
+        "Device Information",
+        engine::fm1_operation_allowed(unit.model) ? "VERIFIED" : "READ ONLY",
+        model, flash, loader, identity);
+}
+
+enum RescueResult : uint8_t {
+    RESCUE_CANCELLED = 0,
+    RESCUE_BLOCKED,
+    RESCUE_UNCHANGED,
+    RESCUE_FAILED,
+    RESCUE_COMPLETE,
+};
+
+static RescueResult rescue(const jl::Info &info) {
     char err[128], bak[48];
     ui::clear_log();
     ui::console("Install rescue", TFT_ORANGE);
-    bool fm1 = unit.model == engine::MODEL_FM1, smk37 = unit.model == engine::MODEL_SMK37;
-    if (info.chip_key != 0x980F || !(fm1 || smk37)) {
-        ulog("Unknown unit (key %04X, flash %06lX):", info.chip_key, (unsigned long)info.flash_id);
-        ulog("no rescue image for it.");
-        return;
+    if (!engine::fm1_operation_allowed(unit.model)) {
+        ulog("Unsupported unit (key %04X, flash %06lX):", info.chip_key, (unsigned long)info.flash_id);
+        ulog(unit.model == engine::MODEL_SMK37 ? "SMK-37 is detected but not supported."
+                                              : "Only a verified FM-1 can be rescued.");
+        return RESCUE_BLOCKED;
     }
-    const writer::Image &img = writer::image(smk37 ? writer::SMK37 : writer::FM1);
+    const writer::Image &img = writer::image();
     if (!writer::image_ok(img, err, sizeof err)) {
         ulog("%s", err);
-        return;
+        return RESCUE_BLOCKED;
     }
     ulog("%s: m-bootloader 2.3 only. Everything", img.name);
     ulog("else up to 0xFEFFF is ERASED (the old");
     ulog("firmware, presets, settings); it then");
     ulog("waits in MIDI mode for a firmware.");
-    if (smk37) ulog("Kept: 0xC0000-0xC1FFF (calibration,");
-    ulog(smk37 ? "Bluetooth), 0xFF000-. Backup first." : "Kept: 0xFF000-. A backup comes first.");
-    ui::status("ENTER continue  ESC cancel");
-    if (choose("\n\x1b") != '\n') {
+    ulog("Kept: 0xFF000-. A backup comes first.");
+    if (!confirm_connected_destructive("Bootloader Rescue",
+                                       "Erases firmware, presets and settings.",
+                                       "A verified backup is attempted first.",
+                                       "Protected top flash remains preserved.",
+                                       connected_device_ui::OPERATION_RESCUE)) {
         ulog("Cancelled: nothing written.");
-        return;
+        return RESCUE_CANCELLED;
     }
     // A backup first, if there is a card. Without one the unit is usually
     // past saving anyway: the rescue may go on, once that is understood.
@@ -172,12 +445,12 @@ static void rescue(const jl::Info &info) {
             ulog("No valid backup: nothing written.");
             ulog("(Without a card the rescue can go on");
             ulog("with no backup.)");
-            return;
+            return RESCUE_BLOCKED;
         }
-        if (fm1 && smk_marks) {
+        if (!engine::backup_identity_safe(unit.model, smk_marks)) {
             ulog("SMK-37 calibration data found: this is");
             ulog("not an FM-1. Nothing written.");
-            return;
+            return RESCUE_BLOCKED;
         }
     } else {
         ui::clear_log();
@@ -186,22 +459,33 @@ static void rescue(const jl::Info &info) {
         ulog("holds now (firmware, settings, presets)");
         ulog("is lost for good if you go on.");
         ulog("Insert a card (FAT32) to keep a backup.");
-        ui::status("C continue, no backup  ESC cancel");
-        if (choose("c\x1b") != 'c') {
+        if (!confirm_connected_destructive("No Backup Available",
+                                           "No SD backup can be created.",
+                                           "Current firmware and settings may be lost.",
+                                           "Insert FAT32 SD to preserve a backup.",
+                                           connected_device_ui::OPERATION_RESCUE)) {
             ulog("Cancelled: nothing written.");
-            return;
+            return RESCUE_CANCELLED;
         }
         have_backup = sd_ready();  // a card went in meanwhile: back up after all
-        if (have_backup && !backup(info, bak, sizeof bak)) {
-            ulog("No valid backup: nothing written.");
-            return;
+        if (have_backup) {
+            bool smk_marks = false;
+            if (!backup(info, bak, sizeof bak, &smk_marks)) {
+                ulog("No valid backup: nothing written.");
+                return RESCUE_BLOCKED;
+            }
+            if (!engine::backup_identity_safe(unit.model, smk_marks)) {
+                ulog("SMK-37 calibration data found: this is");
+                ulog("not an FM-1. Nothing written.");
+                return RESCUE_BLOCKED;
+            }
         }
     }
     ui::status("Comparing the unit with the image...");
     writer::Plan plan;
     if (!writer::plan(img, &plan, compare_progress, err, sizeof err)) {
         ulog("Reading the unit failed: %s", err);
-        return;
+        return RESCUE_FAILED;
     }
     ui::clear_log();
     ui::console("Ready to write", TFT_ORANGE);
@@ -209,16 +493,26 @@ static void rescue(const jl::Info &info) {
     else ulog("%s rescue. NO BACKUP.", img.name);
     if (!plan.to_write && !plan.to_erase) {
         ulog("The unit already holds the image.");
-        return;
+        return RESCUE_UNCHANGED;
     }
     ulog("%lu sectors to write, %lu to erase,", (unsigned long)plan.to_write, (unsigned long)plan.to_erase);
     ulog("in %lu runs.", (unsigned long)plan.runs);
     ulog("Do not switch the unit off or unplug it");
     ulog("while writing.");
-    ui::status("W write now  ESC cancel");
-    if (choose("w\x1b") != 'w') {
+    ulog("Ensure FM-1 battery is sufficiently charged.");
+    char plan_line[64];
+    snprintf(plan_line, sizeof plan_line, "%lu write, %lu erase sectors",
+             (unsigned long)plan.to_write, (unsigned long)plan.to_erase);
+    if (!confirm_connected_destructive("Ready to Write", plan_line,
+                                       have_backup ? "Verified backup is available." : "NO BACKUP is available.",
+                                       "Do not disconnect or switch off.",
+                                       connected_device_ui::OPERATION_RESCUE)) {
         ulog("Cancelled: nothing written.");
-        return;
+        return RESCUE_CANCELLED;
+    }
+    if (!battery_protection::allow_start(battery_protection::OPERATION_DESTRUCTIVE_RECOVERY)) {
+        ulog("Cancelled: nothing written.");
+        return RESCUE_CANCELLED;
     }
     ui::clear_log();
     ui::console("Writing", TFT_YELLOW);
@@ -228,44 +522,138 @@ static void rescue(const jl::Info &info) {
         ulog("%s", err);
         ulog("Do NOT switch the unit off.");
         if (have_backup) ulog("Its backup: %s", bak);
-        ui::status("W retry  R restart unit  ESC end");
-        return;
+        return RESCUE_FAILED;
     }
     ui::console("Rescue installed", TFT_GREEN);
-    ulog("Done in %lu s. R restarts the unit.", (unsigned long)((millis() - t0) / 1000));
+    ulog("Done in %lu s. Restart Device boots the unit.",
+         (unsigned long)((millis() - t0) / 1000));
+    return RESCUE_COMPLETE;
 }
 
 static void connected_menu(const jl::Info &info) {
-    bool can_rescue = unit.model == engine::MODEL_FM1 || unit.model == engine::MODEL_SMK37;
+    const bool fm1_allowed = engine::fm1_operation_allowed(unit.model);
+    static connected_device_ui::DetailSnapshot information_detail;
+    static connected_device_ui::DetailSnapshot backup_detail;
+    information_detail = connected_device_ui::DetailSnapshot{};
+    backup_detail = connected_device_ui::DetailSnapshot{};
+    prepare_device_information(info, &information_detail);
+    connected_device_ui::State state = connected_device_ui::initial_state();
+    uint32_t marquee_started = millis();
+    int last_marquee_offset = -1;
+    draw_connected_menu(state, fm1_allowed);
+    ui::wait_released();
+    uint32_t last_ping = millis();
     for (;;) {
-        ui::status(can_rescue ? "ENTER backup W rescue R restart ESC end" : "ENTER backup  R restart unit  ESC end");
-        uint32_t last_ping = millis();
-        int k = 0;
-        while (!(k = ui::read_key())) {
-            delay(20);
-            if (millis() - last_ping > 1000) {  // keep the session busy
-                last_ping = millis();
-                if (!engine::keepalive()) {
-                    ulog("The unit was disconnected.");
+        connected_device_ui::Operation operation = connected_device_ui::OPERATION_NONE;
+        const connected_device_ui::Effect effect = connected_device_ui::transition(
+            &state, contextual_ui::map_key(ui::read_key()), &operation);
+        if (effect == connected_device_ui::EFFECT_REDRAW) {
+            marquee_started = millis();
+            last_marquee_offset = -1;
+            draw_connected_menu(state, fm1_allowed);
+        } else if (effect == connected_device_ui::EFFECT_DETAILS) {
+            const connected_device_ui::Operation selected =
+                static_cast<connected_device_ui::Operation>(state.selection);
+            const connected_device_ui::DetailSnapshot *snapshot =
+                connected_device_ui::detail_for_operation(
+                    selected, information_detail, backup_detail);
+            if (snapshot) {
+                if (!show_detail_snapshot(*snapshot)) return;
+            } else if (!show_operation_help(selected)) {
+                return;
+            }
+            marquee_started = millis();
+            last_marquee_offset = -1;
+            draw_connected_menu(state, fm1_allowed);
+            ui::wait_released();
+        } else if (effect == connected_device_ui::EFFECT_EXIT) {
+            ulog("Left in download mode.");
+            return;
+        } else if (effect == connected_device_ui::EFFECT_SELECT) {
+            if (!connected_device_ui::available(operation, fm1_allowed)) {
+                const char *reason = unit.model == engine::MODEL_SMK37
+                                         ? "SMK-37 is detected but unsupported."
+                                         : "A verified FM-1 is required.";
+                ulog("%s", reason);
+                if (!wait_connected_message("Operation Blocked", "BLOCKED", reason,
+                                            "Device identity failed closed.",
+                                            "Nothing was changed.", true)) return;
+            } else if (operation == connected_device_ui::OPERATION_INFORMATION) {
+                if (!show_detail_snapshot(information_detail)) return;
+            } else if (operation == connected_device_ui::OPERATION_BACKUP) {
+                ui::wait_released();
+                ui::clear_log();
+                ui::console("Flash Backup", TFT_YELLOW);
+                char path[48] = {};
+                const bool ok = backup(info, path, sizeof path);
+                char file[96] = {};
+                if (ok) snprintf(file, sizeof file, "Saved file: %s", path);
+                char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
+                ui::copy_log_text(diagnostics, sizeof diagnostics);
+                connected_device_ui::set_detail(
+                    &backup_detail, connected_device_ui::OPERATION_BACKUP,
+                    "Flash Backup", ok ? "COMPLETE" : "FAILED",
+                    ok ? "Verified backup saved to SD. Connected flash was not modified."
+                       : "Backup was not completed. No device write was attempted.",
+                    ok ? file : diagnostics,
+                    ok ? diagnostics : nullptr);
+                if (!show_detail_snapshot(backup_detail)) return;
+            } else if (operation == connected_device_ui::OPERATION_RESCUE) {
+                ui::wait_released();
+                const RescueResult result = rescue(info);
+                const char *status = result == RESCUE_COMPLETE ? "COMPLETE"
+                                     : result == RESCUE_UNCHANGED ? "NO CHANGE"
+                                     : result == RESCUE_CANCELLED ? "CANCELLED"
+                                     : result == RESCUE_BLOCKED ? "BLOCKED" : "FAILED";
+                const char *summary = result == RESCUE_COMPLETE ? "Bootloader rescue was installed."
+                                      : result == RESCUE_UNCHANGED ? "Device already held the rescue image."
+                                      : result == RESCUE_CANCELLED ? "Nothing was written."
+                                      : result == RESCUE_BLOCKED ? "Safety checks blocked the rescue."
+                                      : "Rescue did not complete.";
+                if (!wait_connected_message("Bootloader Rescue", status, summary,
+                                            result == RESCUE_COMPLETE
+                                                ? "Restart device to boot the installed loader."
+                                                : "Review Details before another attempt.",
+                                            "Protected-region policy remains enforced.", true)) return;
+            } else if (operation == connected_device_ui::OPERATION_RESTART) {
+                ui::wait_released();
+                char err[96];
+                const bool restarted = jl::restart(err, sizeof err);
+                if (restarted) ulog("Restarted: the unit boots its firmware.");
+                else ulog("Restart failed: %s", err);
+                if (restarted) {
+                    wait_connected_message("Restart Device", "SENT",
+                                           "Device restart command was sent.",
+                                           "The connected session is ending.",
+                                           "Cardputer USB host will restart safely.",
+                                           false, false);
+                } else if (!wait_connected_message(
+                               "Restart Device", "FAILED", "Device restart failed.", err,
+                               "Open Details for the diagnostic log.", true)) {
                     return;
                 }
+                return;
             }
-        }
-        if (k == '\n') {
-            backup(info);
+            marquee_started = millis();
+            last_marquee_offset = -1;
+            draw_connected_menu(state, fm1_allowed);
             ui::wait_released();
-            delay(1500);
-        } else if (k == 'w' && !can_rescue) {
-            ulog("No rescue image for an %s.", unit.name);
-        } else if (k == 'w') {
-            rescue(info);
-            delay(500);
-        } else if (k == 'r') {
-            char err[96];
-            ulog(jl::restart(err, sizeof err) ? "Restarted: the unit boots its firmware." : "Restart failed");
-            return;
-        } else if (k == 27) {
-            ulog("Left in download mode.");
+        }
+        const int label_width = connected_label_width(state.selection, fm1_allowed);
+        installation_log_viewer::State marquee_state =
+            installation_log_viewer::initial_state(marquee_started);
+        const int marquee_offset = installation_log_viewer::marquee_offset(
+            marquee_state, millis(),
+            ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                connected_device_ui::label(state.selection)),
+            label_width);
+        if (marquee_offset != last_marquee_offset) {
+            draw_connected_menu(state, fm1_allowed, marquee_offset);
+            last_marquee_offset = marquee_offset;
+        }
+        delay(15);
+        if (!service_connected_keepalive(&last_ping)) {
+            ulog("The unit was disconnected.");
             return;
         }
     }
@@ -365,6 +753,69 @@ static void run_midi_identity() {
     modes::restart_into(modes::ADVANCED);
 }
 
+static void run_pin_test() {
+    int hi, lo;
+    usbkey::pin_check(&hi, &lo);
+    bool ok = hi == 3 && lo == 0;
+    ui::clear_log();
+    ui::console(ok ? "Pin check OK" : "Pin check FAILED", ok ? TFT_GREEN : TFT_RED);
+    ulog("H%d L%d (expect H3 L0)", hi, lo);
+    ulog("Run with nothing plugged into USB-C.");
+    ui::status("Any key: back");
+    while (!ui::read_key()) delay(20);
+}
+
+static void run_pulse_test() {
+    ui::clear_log();
+    ui::console("Pulse test", TFT_YELLOW);
+    ulog("Measuring for 3 s, nothing plugged in.");
+    uint32_t n;
+    double period;
+    if (!usbkey::pulse_test(&n, &period)) {
+        ui::console("Pulse test FAILED", TFT_RED);
+        ulog("Could not start the pulse generator.");
+    } else {
+        double ppm = (period - 1000.0) * 1000.0;
+        bool ok = n > 2900 && n < 3100 && ppm > -500 && ppm < 500;
+        ui::console(ok ? "Pulse test OK" : "Pulse test CHECK", ok ? TFT_GREEN : TFT_ORANGE);
+        ulog("%lu edges, period %.3f us", (unsigned long)n, period);
+        ulog("error %+.0f ppm (USB FS allows 2500)", ppm);
+    }
+    ui::status("Any key: back");
+    while (!ui::read_key()) delay(20);
+}
+
+static void run_console_logs() {
+    uint8_t selected = 0;
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("Console & Logs");
+        ui_present::list_row(5, 34, 230, 28, "Recent Console", selected == 0);
+        ui_present::list_row(5, 67, 230, 28, "Installation Logs", selected == 1);
+        ui_present::instrument_action_bar({"BACK", nullptr, "OPEN"});
+        lcd.endWrite();
+        ui::wait_released();
+        for (;;) {
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) return;
+            if (input == contextual_ui::INPUT_UP && selected != 0) { selected = 0; break; }
+            if (input == contextual_ui::INPUT_DOWN && selected != 1) { selected = 1; break; }
+            if (input == contextual_ui::INPUT_SELECT || input == contextual_ui::INPUT_ACTION_RIGHT) {
+                if (selected == 0) {
+                    ui::show_console();
+                    ui::wait_released();
+                    while (!ui::read_key()) delay(20);
+                } else {
+                    installation_log_ui::run();
+                }
+                break;
+            }
+            delay(15);
+        }
+    }
+}
+
 static void end_session() {
     ui::status("Any key: restart the Cardputer");
     ui::wait_released();
@@ -382,11 +833,6 @@ void run() {
             delay(15);
             continue;
         }
-        if (k == 'd') {
-            ui::wait_released();
-            run_midi_identity();
-            return;
-        }
         uint8_t act = 0;
         const advanced_ui::Effect effect = advanced_ui::transition(&state, advanced_ui::map_key(k), &act);
         if (effect == advanced_ui::EFFECT_REDRAW) {
@@ -394,7 +840,7 @@ void run() {
             continue;
         }
         if (effect == advanced_ui::EFFECT_HELP) {
-            help_ui::run(advanced_ui::help_topic(state.selection));
+            help_ui::run(advanced_ui::help_topic(state.menu, state.selection));
             draw_adv_menu(state);
             continue;
         }
@@ -404,67 +850,39 @@ void run() {
         }
         if (effect != advanced_ui::EFFECT_SELECT) continue;
 
-        if (act == 0) {
+        if (act == advanced_ui::ACTION_USB_KEY) {
             ui::wait_released();
             run_session();
             end_session();
-        } else if (act == 1) {
+        } else if (act == advanced_ui::ACTION_USB_MIDI) {
             ui::wait_released();
             run_midi_session();
             end_session();
-        } else if (act == 2) {
+        } else if (act == advanced_ui::ACTION_RAW_SD_FLASH) {
             ui::wait_released();
             flasher::run();
             draw_adv_menu(state);
-        } else if (act == 3) {
-            ui::wait_released();
-            hub::run();
-            draw_adv_menu(state);
-        } else if (act == 4) {
-            ui::wait_released();
-            run_handoff();
-            end_session();
-        } else if (act == 5) {
-            int hi, lo;
-            usbkey::pin_check(&hi, &lo);
-            bool ok = hi == 3 && lo == 0;
-            ui::clear_log();
-            ui::console(ok ? "Pin check OK" : "Pin check FAILED", ok ? TFT_GREEN : TFT_RED);
-            ulog("H%d L%d (expect H3 L0)", hi, lo);
-            ulog("Run with nothing plugged into USB-C.");
-            ui::status("Any key: back");
-            while (!ui::read_key()) delay(20);
-            draw_adv_menu(state);
-        } else if (act == 6) {
-            ui::clear_log();
-            ui::console("Pulse test", TFT_YELLOW);
-            ulog("Measuring for 3 s, nothing plugged in.");
-            uint32_t n;
-            double period;
-            if (!usbkey::pulse_test(&n, &period)) {
-                ui::console("Pulse test FAILED", TFT_RED);
-                ulog("Could not start the pulse generator.");
-            } else {
-                double ppm = (period - 1000.0) * 1000.0;
-                bool ok = n > 2900 && n < 3100 && ppm > -500 && ppm < 500;
-                ui::console(ok ? "Pulse test OK" : "Pulse test CHECK", ok ? TFT_GREEN : TFT_ORANGE);
-                ulog("%lu edges, period %.3f us", (unsigned long)n, period);
-                ulog("error %+.0f ppm (USB FS allows 2500)", ppm);
-            }
-            ui::status("Any key: back");
-            while (!ui::read_key()) delay(20);
-            draw_adv_menu(state);
-        } else if (act == 7) {
+        } else if (act == advanced_ui::ACTION_FIRMWARE_INSPECTOR) {
             ui::wait_released();
             inspector_ui::run();
             draw_adv_menu(state);
-        } else if (act == 8) {
+        } else if (act == advanced_ui::ACTION_PC_HANDOFF) {
             ui::wait_released();
-            fm1_installation_ui::run();
-            draw_adv_menu(state);
-        } else if (act == 9) {
+            run_handoff();
+            end_session();
+        } else if (act == advanced_ui::ACTION_FM1_IDENTITY) {
             ui::wait_released();
+            run_midi_identity();
             return;
+        } else if (act == advanced_ui::ACTION_USB_PIN_TEST) {
+            run_pin_test();
+            draw_adv_menu(state);
+        } else if (act == advanced_ui::ACTION_USB_PULSE_TEST) {
+            run_pulse_test();
+            draw_adv_menu(state);
+        } else if (act == advanced_ui::ACTION_CONSOLE_LOGS) {
+            run_console_logs();
+            draw_adv_menu(state);
         }
     }
 }

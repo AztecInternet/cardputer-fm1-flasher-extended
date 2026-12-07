@@ -1,4 +1,4 @@
-//! Offline (scratch, not part of M-Flasher): an FM-1 or SMK-37 rescue image from a
+//! Offline (scratch, not part of M-Flasher): an FM-1 rescue image from a
 //! firmware package and an m-bootloader build, with M-Flasher's own rules:
 //! the package's flash.bin laid over erased flash (as `firmware
 //! --with-bootloader` would), then the bootloader installed into the boot
@@ -24,9 +24,10 @@ pub fn run(args: &[String]) -> i32 {
         let raw = std::fs::read(pkg_path).map_err(|e| e.to_string())?;
         let boot = std::fs::read(boot_path).map_err(|e| e.to_string())?;
         let pkg = Package::parse(&raw).map_err(|e| e.0)?;
+        if pkg.model() != "FM-1" { return Err(format!("unsupported rescue target: {}", pkg.model())); }
         println!("package {} (model {}), flash.bin {} bytes", pkg.identity, pkg.model(), pkg.flash.len());
         // the flash ID the unit's chip reports, for M-Flasher's model analysis
-        let flash_id = if pkg.model() == "FM-1" { 0x856014 } else { 0xEB6014 };
+        let flash_id = 0x856014;
         if let Err(e) = check_boot_area(&pkg.flash) {
             println!("note: the package's own boot area can't start a unit ({}); only its header, file table and chip-key record are used", e.0);
         }

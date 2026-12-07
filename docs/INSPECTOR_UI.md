@@ -69,6 +69,11 @@ landscape**. `main.cpp` selects rotation 0 and changes to rotation 1 only when
 the reported width is less than the height. No claim of pixel-perfect hardware
 output is made until physical validation.
 
+Permanent UI rule: no meaningful user-facing information may be permanently
+clipped or inaccessible. Every screen must provide measured wrapping, scrolling
+or another explicit way to read its complete content without reducing the
+established font sizes.
+
 Central layout constants in `src/inspector_ui.cpp` are:
 
 | Element | Geometry |
@@ -128,11 +133,11 @@ Component-list controls are:
 - Left/Right: no operation, so section changes cannot occur inside the browser.
 
 The Component Detail overview requests its four visible rows through
-`component_detail_row_at()` and selects across all 11 presenter-defined rows:
+`component_detail_row_at()` and selects across all 12 presenter-defined rows:
 component position, table ordinal, declared index/type/name, logical UFW offset,
-payload length, declared/calculated CRC16, CRC verification and installation
-meaning. The header retains the selected component number and selected field
-position. Up/Down moves the selected field and keeps it inside the four-row
+payload length, declared/calculated CRC16, CRC verification, Inspector handling
+and direct-flash support. The header retains the selected component number and
+selected field position. Up/Down moves the selected field and keeps it inside the four-row
 window, Enter opens the selected field, Esc returns to the component list, and
 Left/Right are no-ops.
 
@@ -150,13 +155,17 @@ Expanded content is limited by the existing presenter `Row` contract:
 `MAX_LABEL_LENGTH` and `MAX_VALUE_LENGTH` bound the available label and value.
 The UI does not claim access to source bytes already discarded by the presenter.
 Component-detail rows currently fit within those presenter buffers and retain
-their emphasis, CRC wording and installation limitation unchanged. No expanded
+their emphasis, CRC wording and authority boundaries. No expanded
 component text is taken from the ellipsized four-row overview.
 
-Types 101 and 102 remain browseable when the service publishes verified records.
-Their actual name, numeric type and CRC metadata are displayed, and the presenter
-wording `NOT IMPLEMENTED OR ESTABLISHED` is retained. The UI does not infer a
-firmware role, flash destination, compatibility, order, procedure or safety.
+Opaque components, including types 101 and 102, remain browseable when the
+service publishes verified records. Their actual name, numeric type and CRC
+metadata are displayed as verified table facts. The UI labels their Inspector
+handling `OPAQUE; BYTES PRESERVED` and their host-directed direct-flash operation
+`UNSUPPORTED`. This does not reject the package: generic request-driven OTA can
+preserve and serve opaque bytes after separate target/protocol preflight. The UI
+does not infer a firmware role, flash destination, device compatibility, order,
+procedure, authority or successful installation.
 
 Every new inspection result clears component selection, list offset, selected
 detail field, overview offset and expanded-text scroll. Failure and cancellation
@@ -248,11 +257,12 @@ alignment. Exact linked flash/RAM deltas require the external Cardputer build.
 
 ## Host tests
 
-`tests/inspector_ui_test.cpp` covers browser navigation and bounds, live section
-navigation, selection preservation, Enter detail, Esc return, verified
+`tests/inspector_ui_test.cpp` covers shared catalogue filtering and dispatch,
+browser navigation and bounds, file-detail and inspection actions, selection and
+scroll preservation, empty directories, live section navigation, Esc return, verified
 component-browser entry/unavailability, single and exact 32-component bounds,
 list selection/window scrolling, Enter expansion and exact content selection for
-all 11 detail rows, measured full-value wrapping, expanded scroll bounds, nested
+all 12 detail rows, measured full-value wrapping, expanded scroll bounds, nested
 Esc restoration, repeated boundary keys, malformed-state normalization, types 101/102,
 invalid-result recovery, reset on success/cancellation/malformed/read-failure/
 unsupported replacement, duplicate and long names, physical-arrow normalization,
@@ -275,8 +285,8 @@ The tests and Cardputer build were not run inside the coding environment.
 - Phase 4.7-F passed the externally reported 244 host tests and physical
   regression baseline. Phase 4.7-G host tests, Cardputer ADV build/resource
   measurements and physical expanded-field acceptance remain external.
-- The demonstration remains fixed fictional content and is never associated
-  with an SD selection.
+- Inspector remains read-only and presents live SD selections, including
+  unsupported and unknown files, without installation authority.
 - Physical Phase 4.7-G validation must confirm expanded-field readability,
   wrapping, footer fit, key ergonomics, scroll indicators, state restoration and
   flicker on the 240 × 135 Cardputer ADV display.
@@ -433,6 +443,11 @@ CXX=/usr/bin/clang++ sh tests/run_inspector_ui_tests.sh
 pio run -e cardputer-adv
 ```
 
+A successful Cardputer ADV build automatically copies the unmodified
+application image from `.pio/build/cardputer-adv/firmware.bin` to
+`~/Desktop/FM1-NINJA.bin`, verifies byte identity, and prints the destination
+and SHA-256. The merged `firmware.factory.bin` is not used for this export.
+
 These commands were not run in-session. Physical Cardputer ADV validation is
 still required for category-label fit, browser selection readability, metadata
 fallback, description clipping and bounds, footer fit, key ergonomics, help
@@ -460,4 +475,4 @@ The Barlow font generator must emit top-down bitmap rows matching the renderer. 
 
 Physical testing is required to confirm readability, correct orientation, keyboard ergonomics and successful M5Launcher startup.
 
-In the current PlatformIO configuration, `firmware.bin` is the application-only image and `firmware.factory.bin` is the combined image. Do not strip 64 KiB from the application image. Validate images before installation.
+In the current PlatformIO configuration, `firmware.bin` is the application-only image and `firmware.factory.bin` is the combined image. `FM1-NINJA.bin` is an automatically verified copy of `firmware.bin`. Do not strip 64 KiB from the application image. Validate images before installation.

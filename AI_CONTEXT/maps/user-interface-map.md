@@ -2,52 +2,124 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (472 lines)
-Includes: `advanced.h`, `advanced_ui.h`, `engine.h`, `flasher.h`, `fm1_installation_ui.h`, `help_ui.h`, `hub.h`, `inspector_fonts.h`, `inspector_ui.h`, `modes.h`
-- L22: `namespace advanced {`
-- L26: `static void draw_adv_menu(const advanced_ui::State &state) {`
-- L55: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L71: `static bool enter_download_mode() {`
-- L100: `static void run_handoff() {`
-- L110: `static int choose(const char *keys) {`
-- L124: `static void read_progress(uint32_t done, uint32_t total) {`
-- L127: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L130: `static void write_progress(uint32_t done, uint32_t total) {`
-- L140: `static void rescue(const jl::Info &info) {`
-- L238: `static void connected_menu(const jl::Info &info) {`
-- L274: `static void run_session() {`
-- L291: `static void run_midi_session() {`
-- L310: `static void run_midi_identity() {`
-- L368: `static void end_session() {`
-- L375: `void run() {`
+### `src/advanced.cpp` (890 lines)
+Includes: `advanced.h`, `advanced_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `engine.h`, `flasher.h`, `help_ui.h`, `inspector_fonts.h`, `inspector_ui.h`
+- L25: `namespace advanced {`
+- L29: `static void draw_adv_menu(const advanced_ui::State &state) {`
+- L59: `static bool key_poll(const usbkey::KeyStats *s) {`
+- L75: `static bool enter_download_mode() {`
+- L104: `static void run_handoff() {`
+- L114: `static void read_progress(uint32_t done, uint32_t total) {`
+- L117: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L120: `static void write_progress(uint32_t done, uint32_t total) {`
+- L133: `static bool service_connected_keepalive(uint32_t *last_ping) {`
+- L140: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
+- L318: `static bool show_operation_help(connected_device_ui::Operation operation) {`
+- L325: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
+- L403: `enum RescueResult : uint8_t {`
+- L411: `static RescueResult rescue(const jl::Info &info) {`
+- L533: `static void connected_menu(const jl::Info &info) {`
+- L662: `static void run_session() {`
+- L679: `static void run_midi_session() {`
+- L698: `static void run_midi_identity() {`
+- L756: `static void run_pin_test() {`
+- L768: `static void run_pulse_test() {`
+- L788: `static void run_console_logs() {`
+- L819: `static void end_session() {`
+- L826: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
 - L6: `void run();`
 
-### `src/advanced_ui.cpp` (159 lines)
+### `src/advanced_ui.cpp` (214 lines)
 Includes: `advanced_ui.h`, `ui_keys.h`
 - L5: `namespace advanced_ui {`
-- L68: `static void normalize(State *state) {`
-- L78: `static uint8_t shortcut_action(Input input) {`
-- L92: `State initial_state(int selection) {`
-- L99: `Input map_key(int key) {`
-- L119: `Effect transition(State *state, Input input, uint8_t *action) {`
-- L147: `bool selection_visible(const State &state) {`
+- L83: `static Action action_for(Menu menu, uint8_t item) {`
+- L90: `static void normalize(State *state) {`
+- L102: `static Action shortcut_action(Input input) {`
+- L116: `State initial_state(int selection) {`
+- L123: `Input map_key(int key) {`
+- L143: `Effect transition(State *state, Input input, uint8_t *action) {`
+- L186: `bool selection_visible(const State &state) {`
+- L194: `uint8_t item_count(Menu menu) {`
+- L200: `const char *label(Menu menu, uint8_t item) {`
+- L207: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item) {`
 
-### `src/advanced_ui.h` (55 lines)
+### `src/advanced_ui.h` (78 lines)
 Includes: `stdint.h`, `help_ui.h`
 - L7: `namespace advanced_ui {`
-- L16: `enum Input : uint8_t {`
-- L33: `enum Effect : uint8_t {`
-- L41: `struct State {`
-- L47: `Input map_key(int key);`
-- L48: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
-- L49: `bool selection_visible(const State &state);`
-- L50: `bool has_above(const State &state);`
-- L51: `bool has_below(const State &state);`
-- L52: `const char *label(uint8_t item);`
-- L53: `const help_ui::HelpTopic &help_topic(uint8_t item);`
+- L17: `enum Menu : uint8_t {`
+- L22: `enum Action : uint8_t {`
+- L36: `enum Input : uint8_t {`
+- L53: `enum Effect : uint8_t {`
+- L61: `struct State {`
+- L68: `Input map_key(int key);`
+- L69: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
+- L70: `bool selection_visible(const State &state);`
+- L71: `bool has_above(const State &state);`
+- L72: `bool has_below(const State &state);`
+- L73: `uint8_t item_count(Menu menu);`
+- L74: `const char *title(Menu menu);`
+- L75: `const char *label(Menu menu, uint8_t item);`
+- L76: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item);`
+
+### `src/battery_ui.cpp` (40 lines)
+Includes: `battery_ui.h`, `stdio.h`
+- L5: `namespace battery_ui {`
+- L7: `uint16_t fill_color(uint8_t percent) {`
+- L13: `uint8_t proportional_fill_width(uint8_t percent) {`
+- L19: `Visual visual(const battery_policy::Reading &reading) {`
+
+### `src/battery_ui.h` (50 lines)
+Includes: `stddef.h`, `stdint.h`, `battery_policy.h`
+- L8: `namespace battery_ui {`
+- L10: `constexpr uint16_t rgb565(uint8_t red, uint8_t green, uint8_t blue) {`
+- L22: `struct Box {`
+- L36: `struct Visual {`
+- L44: `uint16_t fill_color(uint8_t percent);`
+- L45: `uint8_t proportional_fill_width(uint8_t percent);`
+- L46: `Visual visual(const battery_policy::Reading &reading);`
+
+### `src/branding_ui.h` (18 lines)
+Includes: `stdint.h`
+- L5: `namespace branding_ui {`
+
+### `src/connected_device_ui.cpp` (249 lines)
+Includes: `connected_device_ui.h`, `string.h`
+- L5: `namespace connected_device_ui {`
+- L40: `void normalize(State *state) {`
+- L52: `State initial_state(int selection) {`
+- L85: `bool selection_visible(const State &state) {`
+- L92: `bool has_below(const State &state) {`
+- L98: `const char *classification(uint8_t item) {`
+- L104: `bool available(Operation operation, bool fm1_allowed) {`
+- L110: `const help_ui::HelpTopic &help_topic(uint8_t item) {`
+- L151: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {`
+- L205: `TextBody detail_body(const DetailSnapshot &snapshot) {`
+- L245: `void confirmation_released(ConfirmationState *state) {`
+
+### `src/connected_device_ui.h` (125 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `help_ui.h`, `ui_typography.h`
+- L9: `namespace connected_device_ui {`
+- L35: `enum Operation : uint8_t {`
+- L43: `enum Effect : uint8_t {`
+- L51: `struct State {`
+- L56: `enum ConfirmationEffect : uint8_t {`
+- L64: `struct ConfirmationState {`
+- L69: `struct TextBody {`
+- L74: `struct TextViewport {`
+- L78: `struct DetailSnapshot {`
+- L90: `bool selection_visible(const State &state);`
+- L91: `bool has_above(const State &state);`
+- L92: `bool has_below(const State &state);`
+- L93: `const char *label(uint8_t item);`
+- L94: `const char *classification(uint8_t item);`
+- L95: `bool destructive(Operation operation);`
+- L96: `bool available(Operation operation, bool fm1_allowed);`
+- L97: `const help_ui::HelpTopic &help_topic(uint8_t item);`
+- L116: `TextBody detail_body(const DetailSnapshot &snapshot);`
+- L123: `void confirmation_released(ConfirmationState *state);`
 
 ### `src/contextual_ui.cpp` (35 lines)
 Includes: `contextual_ui.h`, `ui_keys.h`
@@ -79,42 +151,43 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (791 lines)
-Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `firmware_dispatch.h`, `fm1_ota_preflight.h`
-- L27: `namespace fm1_installation_ui {`
-- L33: `struct PreparationDiagnostics {`
-- L38: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
-- L49: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
-- L65: `const char *reset_reason_name(esp_reset_reason_t reason) {`
-- L77: `bool preparation_cancel(void *) {`
-- L82: `void preparation_yield(void *) {`
-- L100: `void wait_back() {`
-- L105: `void show_file_details(const sdreadonly::CatalogEntry &entry) {`
-- L160: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L267: `struct DetailLines {`
-- L272: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L281: `void show_details(const char *title, const DetailLines &details) {`
-- L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L363: `fm1_ota_preflight::TargetReport identify_target() {`
-- L440: `struct ProgressUi {`
-- L446: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L469: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L480: `void draw_progress_screen(ProgressUi *state) {`
-- L510: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L538: `bool installation_cancel(void *context) {`
-- L567: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L635: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L717: `void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_mode) {`
-- L748: `void run() {`
-- L754: `void run_from_home() {`
-- L760: `void run_path(const char *path) {`
+### `src/fm1_installation_ui.cpp` (863 lines)
+Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
+- L31: `namespace fm1_installation_ui {`
+- L41: `struct PreparationDiagnostics {`
+- L47: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
+- L58: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
+- L74: `const char *reset_reason_name(esp_reset_reason_t reason) {`
+- L86: `bool preparation_cancel(void *) {`
+- L91: `void preparation_yield(void *) {`
+- L116: `void wait_back() {`
+- L121: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
+- L246: `struct DetailLines {`
+- L251: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L260: `void show_details(const char *title, const DetailLines &details) {`
+- L301: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L331: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L342: `fm1_ota_preflight::TargetReport identify_target() {`
+- L419: `struct ProgressUi {`
+- L428: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L451: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L462: `void draw_progress_screen(ProgressUi *state) {`
+- L495: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L554: `bool installation_cancel(void *context) {`
+- L583: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L651: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L816: `void run() {`
+- L822: `void run_from_home() {`
+- L828: `void run_path(const char *path) {`
+- L832: `void run_path(const char *path, Source source) {`
 
-### `src/fm1_installation_ui.h` (13 lines)
+### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
-- L6: `void run();`
-- L7: `void run_from_home();`
-- L11: `void run_path(const char *path);`
+- L5: `enum Source {`
+- L11: `void run();`
+- L12: `void run_from_home();`
+- L16: `void run_path(const char *path);`
+- L17: `void run_path(const char *path, Source source);`
 
 ### `src/help_ui.cpp` (224 lines)
 Includes: `help_ui.h`, `string.h`, `ui_keys.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
@@ -250,65 +323,79 @@ Includes: `inspector_fonts.h`
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 
-### `src/inspector_ui.cpp` (1183 lines)
+### `src/inspector_ui.cpp` (1105 lines)
 Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`, `ui_typography.h`
 - L9: `namespace inspector_ui {`
-- L13: `static bool is_firmware_hint(sdreadonly::ExtensionHint extension) {`
-- L31: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
-- L57: `static bool live_is_findings(LiveView view) {`
-- L61: `static void normalize_live(LiveState *state, const inspection_presenter::Model *model) {`
-- L153: `Input map_key(int key) {`
-- L166: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {`
-- L234: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path) {`
-- L253: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report) {`
-- L266: `const char *browser_category_name(BrowserCategory category) {`
-- L272: `const char *extension_hint_name(sdreadonly::ExtensionHint extension) {`
-- L281: `const char *source_directory_name(uint8_t root_index) {`
-- L286: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L318: `const char *file_metadata_status_name(FileMetadataStatus status) {`
-- L328: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
-- L532: `uint8_t live_selected_row(const LiveState &state) {`
-- L537: `uint8_t live_first_visible_row(const LiveState &state) {`
-- L574: `namespace inspector_ui {`
-- L608: `enum BrowseLoadStatus : uint8_t {`
-- L641: `static void begin_screen(const char *title, const char *indicator) {`
-- L651: `static void end_screen(const char *footer) {`
-- L657: `static void draw_row(int row, bool selected, const char *label, const char *value, uint16_t value_color = COLOR_PRIMARY) {`
-- L671: `static const char *issue_line(const sdreadonly::CatalogReport &report, uint8_t wanted) {`
-- L699: `static void draw_browser_status(BrowseLoadStatus status) {`
-- L710: `static void draw_browser(const BrowserState &state) {`
-- L773: `static uint16_t presenter_color(inspection_presenter::Emphasis emphasis) {`
-- L783: `static bool component_access_ok(inspection_presenter::ComponentAccessStatus status) {`
-- L808: `static void draw_file_metadata(const FileMetadata &metadata) {`
-- L820: `static void draw_inspection_running() {`
-- L831: `static void draw_live_results(const LiveState &state) {`
+- L22: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
+- L35: `static bool live_is_findings(LiveView view) {`
+- L39: `static void normalize_live(LiveState *state, const inspection_presenter::Model *model) {`
+- L131: `Input map_key(int key) {`
+- L147: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {`
+- L203: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path) {`
+- L216: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report) {`
+- L229: `const char *browser_category_name(BrowserCategory category) {`
+- L235: `const char *extension_hint_name(sdreadonly::ExtensionHint extension) {`
+- L244: `const char *source_directory_name(uint8_t root_index) {`
+- L248: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L269: `const char *file_metadata_status_name(FileMetadataStatus status) {`
+- L279: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
+- L483: `uint8_t live_selected_row(const LiveState &state) {`
+- L488: `uint8_t live_first_visible_row(const LiveState &state) {`
+- L525: `namespace inspector_ui {`
+- L559: `enum BrowseLoadStatus : uint8_t {`
+- L592: `static void begin_screen(const char *title, const char *indicator) {`
+- L602: `static void end_screen(const char *footer) {`
+- L608: `static void draw_row(int row, bool selected, const char *label, const char *value, uint16_t value_color = COLOR_PRIMARY) {`
+- L622: `static const char *issue_line(const sdreadonly::CatalogReport &report, uint8_t wanted) {`
+- L650: `static void draw_browser_status(BrowseLoadStatus status) {`
+- L661: `static void draw_browser(const BrowserState &state) {`
+- L686: `static uint16_t presenter_color(inspection_presenter::Emphasis emphasis) {`
+- L696: `static bool component_access_ok(inspection_presenter::ComponentAccessStatus status) {`
+- L721: `static void draw_file_metadata(const FileMetadata &metadata) {`
+- L733: `static void draw_inspection_running() {`
+- L744: `static void draw_live_results(const LiveState &state) {`
+- L771: `static bool selected_expanded_row(const LiveState &state, inspection_presenter::Row *out) {`
 
-### `src/inspector_ui.h` (141 lines)
-Includes: `stddef.h`, `stdint.h`, `inspection_presenter.h`, `sd_readonly_core.h`, `ui_typography.h`
-- L15: `namespace inspector_ui {`
-- L20: `enum Input : uint8_t {`
-- L31: `enum BrowserCategory : uint8_t {`
-- L38: `enum BrowserEffect : uint8_t {`
-- L46: `struct BrowserState {`
-- L53: `enum FileMetadataStatus : uint8_t {`
-- L59: `struct FileMetadata {`
-- L70: `enum LiveView : uint8_t {`
-- L83: `enum LiveEffect : uint8_t {`
-- L91: `struct LiveState {`
-- L104: `Input map_key(int key);`
-- L105: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog);`
-- L110: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path);`
-- L111: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report);`
-- L112: `const char *browser_category_name(BrowserCategory category);`
-- L113: `const char *extension_hint_name(sdreadonly::ExtensionHint extension);`
-- L114: `const char *source_directory_name(uint8_t root_index);`
-- L115: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
-- L118: `const char *file_metadata_status_name(FileMetadataStatus status);`
-- L119: `LiveState initial_live_state();`
-- L120: `void live_inspection_finished(LiveState *state, const inspection::Result &result);`
-- L123: `uint8_t live_selected_row(const LiveState &state);`
-- L124: `uint8_t live_first_visible_row(const LiveState &state);`
-- L138: `void run();`
+### `src/inspector_ui.h` (143 lines)
+Includes: `stddef.h`, `stdint.h`, `inspection_presenter.h`, `sd_firmware_browser_ui.h`, `sd_readonly_core.h`, `ui_typography.h`
+- L16: `namespace inspector_ui {`
+- L21: `enum Input : uint8_t {`
+- L33: `enum BrowserCategory : uint8_t {`
+- L40: `enum BrowserEffect : uint8_t {`
+- L49: `struct BrowserState {`
+- L55: `enum FileMetadataStatus : uint8_t {`
+- L61: `struct FileMetadata {`
+- L72: `enum LiveView : uint8_t {`
+- L85: `enum LiveEffect : uint8_t {`
+- L93: `struct LiveState {`
+- L106: `Input map_key(int key);`
+- L107: `uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog);`
+- L112: `void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path);`
+- L113: `uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report);`
+- L114: `const char *browser_category_name(BrowserCategory category);`
+- L115: `const char *extension_hint_name(sdreadonly::ExtensionHint extension);`
+- L116: `const char *source_directory_name(uint8_t root_index);`
+- L117: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+- L120: `const char *file_metadata_status_name(FileMetadataStatus status);`
+- L121: `LiveState initial_live_state();`
+- L122: `void live_inspection_finished(LiveState *state, const inspection::Result &result);`
+- L125: `uint8_t live_selected_row(const LiveState &state);`
+- L126: `uint8_t live_first_visible_row(const LiveState &state);`
+- L140: `void run();`
+
+### `src/installation_log_ui.cpp` (268 lines)
+Includes: `installation_log_ui.h`, `M5Cardputer.h`, `SD.h`, `stdio.h`, `contextual_ui.h`, `installation_log.h`, `installation_log_sd.h`, `installation_log_viewer.h`, `inspector_fonts.h`, `ui.h`
+- L15: `namespace installation_log_ui {`
+- L29: `void draw_list(const installation_log_sd::Catalog &catalog, uint8_t selected, uint8_t first) {`
+- L53: `uint32_t count_lines(File &file) {`
+- L64: `bool read_line(File &file, uint32_t wanted, char out[VIEW_LINE_CHARS]) {`
+- L83: `uint16_t segment_count(File &file, uint32_t line) {`
+- L171: `void view(const installation_log_sd::Entry &entry) {`
+- L229: `void run() {`
+
+### `src/installation_log_ui.h` (7 lines)
+- L3: `namespace installation_log_ui {`
+- L5: `void run();`
 
 ### `src/installation_ui.cpp` (265 lines)
 Includes: `installation_ui.h`, `stdio.h`
@@ -357,27 +444,42 @@ Includes: `rescue_ui.h`
 - L17: `int map_soft_key(int key, const Actions &actions);`
 - L18: `const char *label_for_key(int key);`
 
-### `src/sd_firmware_browser_ui.cpp` (88 lines)
-Includes: `sd_firmware_browser_ui.h`
-- L3: `namespace sd_firmware_browser_ui {`
-- L7: `void normalize(State *state, uint16_t item_count) {`
-- L23: `State initial_state(uint16_t item_count, uint16_t selection) {`
-- L55: `bool selection_visible(const State &state, uint16_t item_count) {`
-- L60: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
-- L81: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+### `src/sd_firmware_browser_ui.cpp` (281 lines)
+Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
+- L6: `namespace sd_firmware_browser_ui {`
+- L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
+- L27: `State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {`
+- L59: `bool selection_visible(const State &state, uint16_t item_count, uint8_t visible_rows) {`
+- L64: `uint16_t item_count(const CatalogView &view) {`
+- L73: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index_out) {`
+- L86: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index) {`
+- L91: `State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {`
+- L104: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
+- L108: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
+- L128: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L132: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
+- L149: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L156: `const char *source_directory_name(uint8_t root_index) {`
+- L161: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L187: `namespace sd_firmware_browser_ui {`
+- L222: `void show_file_details(const sdreadonly::CatalogEntry &selected, const char *title) {`
 
-### `src/sd_firmware_browser_ui.h` (49 lines)
+### `src/sd_firmware_browser_ui.h` (76 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
 - L8: `namespace sd_firmware_browser_ui {`
 - L18: `enum Effect : uint8_t {`
 - L26: `struct State {`
-- L31: `enum DetailEffect : uint8_t {`
-- L37: `struct DetailState {`
-- L44: `bool selection_visible(const State &state, uint16_t item_count);`
-- L45: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
-- L46: `uint16_t maximum_detail_scroll(uint16_t line_count);`
-- L47: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L31: `struct CatalogView {`
+- L36: `enum DetailEffect : uint8_t {`
+- L42: `struct DetailState {`
+- L52: `uint16_t item_count(const CatalogView &view);`
+- L53: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
+- L54: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
+- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
+- L65: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L66: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L67: `const char *source_directory_name(uint8_t root_index);`
+- L68: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
 
 ### `src/search_ui.cpp` (34 lines)
 Includes: `search_ui.h`, `string.h`
@@ -393,31 +495,31 @@ Includes: `stddef.h`, `stdint.h`
 - L21: `State initial_state(char *text, size_t capacity);`
 - L22: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape);`
 
-### `src/ui.cpp` (458 lines)
-Includes: `ui.h`, `algorithm`, `memory`, `stdarg.h`, `utility/Adafruit_TCA8418/Adafruit_TCA8418.h`, `utility/Keyboard/KeyboardReader/KeyboardReader.h`, `fm1pkg_cardputer_linkage.h`, `help_ui.h`, `home_ui.h`, `firmware_source_ui.h`
-- L26: `class AdvPolledKeyboardReader : public KeyboardReader {`
-- L28: `void begin() override {`
-- L34: `void update() override {`
-- L82: `void _try_init() {`
+### `src/ui.cpp` (463 lines)
+Includes: `ui.h`, `algorithm`, `memory`, `stdarg.h`, `utility/Adafruit_TCA8418/Adafruit_TCA8418.h`, `utility/Keyboard/KeyboardReader/KeyboardReader.h`, `help_ui.h`, `home_ui.h`, `firmware_source_ui.h`, `inspector_fonts.h`
+- L25: `class AdvPolledKeyboardReader : public KeyboardReader {`
+- L27: `void begin() override {`
+- L33: `void update() override {`
+- L81: `void _try_init() {`
 - L104: `static void draw_console() {`
-- L127: `static void report_fm1pkg_linkage() {`
-- L150: `void ulog(const char *fmt, ...) {`
-- L172: `namespace ui {`
-- L174: `void console(const char *title, uint16_t color) {`
-- L181: `void status(const char *fmt, ...) {`
-- L191: `void show_console() {`
-- L202: `void init_keyboard() {`
-- L212: `int read_key() {`
-- L236: `void wait_released() {`
-- L248: `bool any_key_cancel() {`
-- L308: `void note(uint16_t color, const char *text) {`
-- L318: `void progress(uint32_t done, uint32_t total) {`
-- L335: `void spinner() {`
-- L350: `int home_menu(int initial_sel) {`
-- L400: `int firmware_source_menu(int initial_sel) {`
-- L439: `void settings_screen() {`
+- L127: `void ulog(const char *fmt, ...) {`
+- L151: `namespace ui {`
+- L153: `void console(const char *title, uint16_t color) {`
+- L160: `void status(const char *fmt, ...) {`
+- L170: `void show_console() {`
+- L178: `bool copy_log_text(char *output, size_t output_size) {`
+- L212: `void init_keyboard() {`
+- L222: `int read_key() {`
+- L247: `void wait_released() {`
+- L259: `bool any_key_cancel() {`
+- L319: `void note(uint16_t color, const char *text) {`
+- L329: `void progress(uint32_t done, uint32_t total) {`
+- L346: `void spinner() {`
+- L361: `int home_menu(int initial_sel) {`
+- L405: `int firmware_source_menu(int initial_sel) {`
+- L444: `void settings_screen() {`
 
-### `src/ui.h` (61 lines)
+### `src/ui.h` (62 lines)
 Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`, `contextual_ui.h`
 - L18: `void ulog(const char *fmt, ...);`
 - L20: `namespace ui {`
@@ -430,42 +532,49 @@ Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`, `contextual_ui.h`
 - L43: `void console(const char *title, uint16_t color);`
 - L44: `void status(const char *fmt, ...);`
 - L45: `void clear_log();`
-- L55: `void note(uint16_t color, const char *text);`
-- L57: `void progress(uint32_t done, uint32_t total);`
-- L59: `void spinner();`
+- L47: `bool copy_log_text(char *output, size_t output_size);`
+- L56: `void note(uint16_t color, const char *text);`
+- L58: `void progress(uint32_t done, uint32_t total);`
+- L60: `void spinner();`
 
 ### `src/ui_keys.h` (23 lines)
 - L3: `namespace ui_key {`
 - L14: `constexpr int normalize_cardputer_arrow(bool fn, char character) {`
 
-### `src/ui_presentation.cpp` (212 lines)
-Includes: `ui_presentation.h`, `inspector_fonts.h`, `ui.h`
-- L8: `namespace ui_present {`
-- L22: `static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {`
-- L95: `void header(const char *title, const char *status, uint16_t status_color) {`
-- L102: `void instrument_header(const char *title, const char *status) {`
-- L111: `void footer(const char *hint) {`
-- L116: `void card(int x, int y, int width, int height, bool selected) {`
-- L156: `void instrument_body_line(int y, const char *value, uint16_t color) {`
-- L161: `void action_bar(const contextual_ui::Actions &actions) {`
-- L178: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
-- L196: `void instrument_input_bar(const char *left, const char *right) {`
+### `src/ui_presentation.cpp` (292 lines)
+Includes: `ui_presentation.h`, `stdio.h`, `battery_monitor.h`, `battery_policy.h`, `battery_ui.h`, `branding_ui.h`, `inspector_fonts.h`, `ui.h`
+- L14: `namespace ui_present {`
+- L34: `static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {`
+- L81: `static void draw_battery(uint16_t background) {`
+- L112: `static void draw_brand_emblem(uint16_t foreground, uint16_t background) {`
+- L164: `void header(const char *title, const char *status, uint16_t status_color) {`
+- L168: `void instrument_header(const char *title, const char *status) {`
+- L172: `void branded_instrument_header() {`
+- L184: `void service_header_battery(uint32_t now_ms) {`
+- L191: `void footer(const char *hint) {`
+- L196: `void card(int x, int y, int width, int height, bool selected) {`
+- L236: `void instrument_body_line(int y, const char *value, uint16_t color) {`
+- L241: `void action_bar(const contextual_ui::Actions &actions) {`
+- L258: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
+- L276: `void instrument_input_bar(const char *left, const char *right) {`
 
-### `src/ui_presentation.h` (70 lines)
+### `src/ui_presentation.h` (72 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `ui_typography.h`
 - L8: `namespace ui_present {`
 - L10: `constexpr uint16_t rgb565(uint8_t red, uint8_t green, uint8_t blue) {`
 - L36: `enum ListIcon : uint8_t {`
 - L56: `void header(const char *title, const char *status, uint16_t status_color);`
 - L57: `void instrument_header(const char *title, const char *status = nullptr);`
-- L58: `void footer(const char *hint);`
-- L59: `void card(int x, int y, int width, int height, bool selected);`
-- L64: `void action_bar(const contextual_ui::Actions &actions);`
-- L65: `void instrument_action_bar(const contextual_ui::Actions &actions);`
-- L66: `void instrument_input_bar(const char *left, const char *right);`
-- L67: `void instrument_body_line(int y, const char *value, uint16_t color = COLOR_PALE_ORANGE);`
+- L58: `void branded_instrument_header();`
+- L59: `void service_header_battery(uint32_t now_ms);`
+- L60: `void footer(const char *hint);`
+- L61: `void card(int x, int y, int width, int height, bool selected);`
+- L66: `void action_bar(const contextual_ui::Actions &actions);`
+- L67: `void instrument_action_bar(const contextual_ui::Actions &actions);`
+- L68: `void instrument_input_bar(const char *left, const char *right);`
+- L69: `void instrument_body_line(int y, const char *value, uint16_t color = COLOR_PALE_ORANGE);`
 
-### `src/ui_typography.cpp` (192 lines)
+### `src/ui_typography.cpp` (193 lines)
 Includes: `ui_typography.h`, `string.h`
 - L5: `namespace ui_type {`
 - L7: `const Glyph *glyph(const Font &font, char character) {`
@@ -473,7 +582,7 @@ Includes: `ui_typography.h`, `string.h`
 - L31: `int text_width(const Font &font, const char *text, int letter_spacing) {`
 - L47: `uint16_t blend_rgb565(uint16_t foreground, uint16_t background, uint8_t coverage) {`
 - L63: `static bool contains(const Rect &rect, int16_t x, int16_t y) {`
-- L162: `uint16_t wrapped_line_count(const Font &font, const char *text, int maximum_width, int letter_spacing) {`
+- L163: `uint16_t wrapped_line_count(const Font &font, const char *text, int maximum_width, int letter_spacing) {`
 
 ### `src/ui_typography.h` (72 lines)
 Includes: `stddef.h`, `stdint.h`
@@ -488,25 +597,56 @@ Includes: `stddef.h`, `stdint.h`
 - L51: `int kerning(const Font &font, char left, char right);`
 - L53: `uint16_t blend_rgb565(uint16_t foreground, uint16_t background, uint8_t coverage);`
 
-### `tests/advanced_ui_test.cpp` (239 lines)
+### `tests/advanced_ui_test.cpp` (317 lines)
 Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L35: `bool entries_and_order() {`
-- L44: `bool initial_selection_and_bounds() {`
-- L59: `bool navigation_and_scrolling() {`
-- L77: `bool input_mapping_and_left_right_noop() {`
-- L97: `bool selection_and_action_mapping() {`
-- L107: `bool retained_shortcuts() {`
-- L108: `struct Shortcut { int key; uint8_t action; };`
-- L125: `bool help_and_inspector_shortcut_change() {`
-- L139: `bool help_topics() {`
-- L166: `bool help_close_and_state_restoration() {`
-- L177: `bool exit_and_no_accidental_dispatch() {`
-- L187: `bool measured_text_fit() {`
-- L203: `bool home_help_regression() {`
-- L212: `void run_test(const char *name, bool (*test)()) {`
-- L224: `int main() {`
+- L56: `bool initial_selection_and_bounds() {`
+- L72: `bool navigation_and_scrolling() {`
+- L100: `bool input_mapping_and_left_right_noop() {`
+- L120: `bool selection_and_action_mapping() {`
+- L150: `bool retained_shortcuts() {`
+- L151: `struct Shortcut { int key; uint8_t action; };`
+- L173: `bool help_and_inspector_shortcut_change() {`
+- L187: `bool help_topics() {`
+- L228: `bool help_close_and_state_restoration() {`
+- L241: `bool exit_and_no_accidental_dispatch() {`
+- L259: `bool measured_text_fit() {`
+- L281: `bool home_help_regression() {`
+- L290: `void run_test(const char *name, bool (*test)()) {`
+- L302: `int main() {`
+
+### `tests/battery_ui_test.cpp` (92 lines)
+Includes: `battery_policy.h`, `battery_ui.h`, `stdio.h`, `string.h`
+- L14: `bool colour_threshold_boundaries() {`
+- L28: `bool fill_is_proportional_and_low_charge_visible() {`
+- L37: `bool unknown_is_explicit_and_never_zero() {`
+- L49: `bool charging_marker_stays_inside_header_and_gauge() {`
+- L64: `bool visual_redesign_does_not_change_safety_policy() {`
+- L76: `void run(const char *name, bool (*test)()) {`
+- L83: `int main() {`
+
+### `tests/connected_device_ui_test.cpp` (453 lines)
+Includes: `connected_device_ui.h`, `inspector_fonts.h`, `installation_log_viewer.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
+- L26: `struct has_execute : std::false_type {};`
+- L28: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L35: `bool entries_and_safety_classification() {`
+- L53: `bool navigation_scrolling_and_bounds() {`
+- L78: `bool contextual_actions_and_operation_mapping() {`
+- L96: `bool details_exit_and_active_operation_boundary() {`
+- L112: `bool invalid_selection_fails_closed() {`
+- L130: `bool destructive_confirmation_requires_release_and_second_press() {`
+- L150: `bool blocked_and_cancelled_confirmation_never_dispatches() {`
+- L170: `bool typography_and_help_are_bounded() {`
+- L214: `bool measured_body_wrapping_preserves_long_values() {`
+- L260: `bool viewport_boundaries_and_destructive_access_gate() {`
+- L300: `bool selected_entry_marquee_is_bounded() {`
+- L309: `bool information_details_are_stable_across_repeated_entry() {`
+- L344: `bool backup_details_replace_help_and_remain_stable() {`
+- L396: `bool detail_snapshots_fail_closed_on_truncation_or_mismatch() {`
+- L418: `void run(const char *name, bool (*test)()) {`
+- L430: `int main() {`
 
 ### `tests/help_ui_test.cpp` (215 lines)
 Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
@@ -528,19 +668,20 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (244 lines)
-Includes: `contextual_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `stdio.h`, `string.h`
-- L21: `bool visual_constants_fit_screen() {`
-- L48: `bool action_labels_fit_without_shrinking() {`
-- L72: `bool centralized_key_mapping() {`
-- L88: `bool home_navigation_and_actions() {`
-- L111: `bool firmware_source_navigation_and_dispatch() {`
-- L129: `bool sd_browser_scrolls_and_dispatches() {`
-- L156: `bool medium_typography_and_wrapping() {`
-- L189: `bool file_details_navigation_is_read_only() {`
-- L213: `bool navigation_never_dispatches() {`
-- L225: `void run_test(const char *name, bool (*test)()) {`
-- L232: `int main() {`
+### `tests/home_ui_test.cpp` (262 lines)
+Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
+- L23: `bool visual_constants_fit_screen() {`
+- L50: `bool action_labels_fit_without_shrinking() {`
+- L74: `bool branded_header_geometry_and_title_fit() {`
+- L89: `bool centralized_key_mapping() {`
+- L105: `bool home_navigation_and_actions() {`
+- L128: `bool firmware_source_navigation_and_dispatch() {`
+- L146: `bool sd_browser_scrolls_and_dispatches() {`
+- L173: `bool medium_typography_and_wrapping() {`
+- L206: `bool file_details_navigation_is_read_only() {`
+- L230: `bool navigation_never_dispatches() {`
+- L242: `void run_test(const char *name, bool (*test)()) {`
+- L249: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
@@ -559,7 +700,7 @@ Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_font
 - L233: `void run_test(const char *name, bool (*test)()) {`
 - L245: `int main() {`
 
-### `tests/inspector_ui_test.cpp` (1231 lines)
+### `tests/inspector_ui_test.cpp` (1294 lines)
 Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`, `string`, `utility`, `vector`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -573,24 +714,24 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L70: `sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries) {`
 - L80: `bool browser_categories_and_mixed_extensions() {`
 - L102: `bool browser_selection_scrolling_and_bounds() {`
-- L134: `bool browser_empty_and_issue_reports() {`
-- L172: `bool browser_restore_selection_after_rescan() {`
-- L189: `bool metadata_presentation() {`
-- L222: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
-- L243: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
-- L272: `bool live_workflow_lifecycle() {`
-- L295: `bool live_results_navigation_and_detail() {`
-- L337: `bool live_failure_cancel_and_repeat_reset() {`
-- L367: `bool live_component_browser_entry_and_unavailable() {`
-- L405: `bool live_component_list_navigation_and_scrolling() {`
-- L452: `bool live_component_detail_navigation_and_restore() {`
-- L532: `bool live_component_fields_expand_and_restore() {`
-- L606: `bool live_component_field_wrapping_and_scroll_bounds() {`
-- L660: `bool live_component_field_invalid_state_fails_closed() {`
-- L721: `bool live_component_reset_and_invalid_recovery() {`
-- L789: `bool live_component_replacement_lifecycle_matrix() {`
-- L798: `struct Replacement {`
-- L902: `bool live_malformed_state_recovers_safely() {`
+- L137: `bool browser_empty_and_issue_reports() {`
+- L175: `bool browser_restore_selection_after_rescan() {`
+- L196: `bool shared_catalog_views_filter_and_dispatch() {`
+- L216: `bool metadata_presentation() {`
+- L249: `inspection_presenter::Model make_live_model(inspection::Result *result) {`
+- L270: `void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {`
+- L299: `bool live_workflow_lifecycle() {`
+- L322: `bool live_results_navigation_and_detail() {`
+- L364: `bool live_failure_cancel_and_repeat_reset() {`
+- L394: `bool live_component_browser_entry_and_unavailable() {`
+- L432: `bool live_component_list_navigation_and_scrolling() {`
+- L481: `bool live_component_detail_navigation_and_restore() {`
+- L577: `bool live_component_fields_expand_and_restore() {`
+- L655: `bool live_component_field_wrapping_and_scroll_bounds() {`
+- L709: `bool live_component_field_invalid_state_fails_closed() {`
+- L775: `bool live_component_reset_and_invalid_recovery() {`
+- L843: `bool live_component_replacement_lifecycle_matrix() {`
+- L852: `struct Replacement {`
 
 ### `tests/installation_ui_test.cpp` (216 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
@@ -604,11 +745,11 @@ Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_
 - L199: `void run(const char *name, bool (*test)()) {`
 - L206: `int main() {`
 
-### `tests/rescue_ui_test.cpp` (122 lines)
+### `tests/rescue_ui_test.cpp` (123 lines)
 Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`
 - L23: `bool soft_keys_only_dispatch_available_actions() {`
 - L37: `bool legacy_confirmation_keys_are_preserved() {`
 - L46: `bool action_labels_fit() {`
 - L60: `bool rescue_body_geometry_preserves_safety_text() {`
-- L103: `void run_test(const char *name, bool (*test)()) {`
-- L115: `int main() {`
+- L104: `void run_test(const char *name, bool (*test)()) {`
+- L116: `int main() {`

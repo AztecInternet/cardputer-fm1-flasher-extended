@@ -1047,7 +1047,7 @@ static void show_detail(const HubEntry &e) {
     wifi_off();
     // The downloaded FWSC enters the same automatic validation, target check,
     // confirmation and request-driven OTA workflow used by SD selection.
-    flasher::flash_path(path);
+    flasher::flash_path(path, flasher::SOURCE_FIRMWARE_HUB);
 }
 
 static void browse_category(CatId cat) {

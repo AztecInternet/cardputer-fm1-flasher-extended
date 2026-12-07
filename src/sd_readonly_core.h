@@ -154,7 +154,6 @@ static constexpr FilterMask FILTER_UFW = EXTENSION_UFW;
 static constexpr FilterMask FILTER_BIN = EXTENSION_BIN;
 static constexpr FilterMask FILTER_OTHER = EXTENSION_OTHER;
 static constexpr FilterMask FILTER_INSPECTOR = FILTER_FWSC | FILTER_UFW | FILTER_BIN | FILTER_OTHER;
-static constexpr FilterMask FILTER_SD_FLASH = FILTER_FWSC | FILTER_BIN;
 
 enum class DirectoryStatus : uint8_t {
     OK = 0,

@@ -10,44 +10,22 @@ namespace inspector_ui {
 
 namespace {
 
-static bool is_firmware_hint(sdreadonly::ExtensionHint extension) {
-    return extension == sdreadonly::EXTENSION_FWSC || extension == sdreadonly::EXTENSION_UFW ||
-           extension == sdreadonly::EXTENSION_BIN;
-}
-
-static uint16_t category_index_to_catalog(BrowserCategory category, const sdreadonly::FirmwareCatalog &catalog,
-                                          uint16_t category_index) {
-    uint16_t found = 0;
-    for (uint16_t i = 0; i < catalog.count(); ++i) {
-        const bool firmware = is_firmware_hint(catalog.entry(i).extension);
-        if ((category == BROWSER_FIRMWARE && firmware) || (category == BROWSER_OTHER_FILES && !firmware)) {
-            if (found == category_index) return i;
-            ++found;
-        }
-    }
-    return UINT16_MAX;
+static sd_firmware_browser_ui::CatalogView browser_view(
+    BrowserCategory category, const sdreadonly::FirmwareCatalog &catalog) {
+    return {&catalog,
+            static_cast<sdreadonly::FilterMask>(category == BROWSER_OTHER_FILES
+                                                    ? sdreadonly::FILTER_OTHER
+                                                    : sdreadonly::FILTER_FWSC | sdreadonly::FILTER_UFW |
+                                                          sdreadonly::FILTER_BIN)};
 }
 
 static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {
+    if (!state) return;
     if (static_cast<uint8_t>(state->category) >= BROWSER_CATEGORY_COUNT) state->category = BROWSER_FIRMWARE;
     for (uint8_t category = 0; category < 2; ++category) {
-        BrowserState probe = *state;
-        probe.category = static_cast<BrowserCategory>(category);
-        const uint16_t count = browser_item_count(probe, catalog);
-        if (count == 0) {
-            state->selection[category] = 0;
-            state->first_visible[category] = 0;
-            continue;
-        }
-        if (state->selection[category] >= count) state->selection[category] = count - 1;
-        if (state->selection[category] < state->first_visible[category]) {
-            state->first_visible[category] = state->selection[category];
-        }
-        if (state->selection[category] >= state->first_visible[category] + BROWSER_VISIBLE_ROWS) {
-            state->first_visible[category] = state->selection[category] - BROWSER_VISIBLE_ROWS + 1;
-        }
-        const uint16_t maximum_first = count > BROWSER_VISIBLE_ROWS ? count - BROWSER_VISIBLE_ROWS : 0;
-        if (state->first_visible[category] > maximum_first) state->first_visible[category] = maximum_first;
+        const auto view = browser_view(static_cast<BrowserCategory>(category), catalog);
+        sd_firmware_browser_ui::transition(&state->files[category], view,
+                                           contextual_ui::INPUT_NONE);
     }
     const uint8_t issue_lines = catalog_issue_line_count(catalog.report());
     const uint8_t maximum_issue_scroll = issue_lines > DETAIL_VISIBLE_LINES ? issue_lines - DETAIL_VISIBLE_LINES : 0;
@@ -160,30 +138,24 @@ Input map_key(int key) {
     if (key == '\n') return INPUT_ENTER;
     if (key == 27) return INPUT_ESCAPE;
     if (key == 'r') return INPUT_RESCAN;
+    if (key == '4') return INPUT_ESCAPE;
+    if (key == '5') return INPUT_DETAILS;
+    if (key == '6') return INPUT_ENTER;
     return INPUT_NONE;
 }
 
 uint16_t browser_item_count(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {
     if (state.category == BROWSER_SCAN_ISSUES) return 0;
-    uint16_t count = 0;
-    for (uint16_t i = 0; i < catalog.count(); ++i) {
-        const bool firmware = is_firmware_hint(catalog.entry(i).extension);
-        if ((state.category == BROWSER_FIRMWARE && firmware) ||
-            (state.category == BROWSER_OTHER_FILES && !firmware)) ++count;
-    }
-    return count;
+    return sd_firmware_browser_ui::item_count(browser_view(state.category, catalog));
 }
 
 bool browser_selected_catalog_index(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog,
                                     uint16_t *catalog_index) {
     if (!catalog_index || state.category == BROWSER_SCAN_ISSUES) return false;
     const uint8_t category = static_cast<uint8_t>(state.category);
-    const uint16_t count = browser_item_count(state, catalog);
-    if (category >= 2 || count == 0 || state.selection[category] >= count) return false;
-    const uint16_t index = category_index_to_catalog(state.category, catalog, state.selection[category]);
-    if (index == UINT16_MAX) return false;
-    *catalog_index = index;
-    return true;
+    return category < 2 && sd_firmware_browser_ui::catalog_index(
+                               browser_view(state.category, catalog),
+                               state.files[category].selection, catalog_index);
 }
 
 BrowserEffect browser_transition(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, Input input,
@@ -214,40 +186,31 @@ BrowserEffect browser_transition(BrowserState *state, const sdreadonly::Firmware
         return BROWSER_EFFECT_NONE;
     }
     const uint8_t category = static_cast<uint8_t>(state->category);
-    const uint16_t count = browser_item_count(*state, catalog);
-    if (input == INPUT_UP && state->selection[category] > 0) {
-        --state->selection[category];
-        normalize_browser(state, catalog);
-        return BROWSER_EFFECT_REDRAW;
-    }
-    if (input == INPUT_DOWN && state->selection[category] + 1 < count) {
-        ++state->selection[category];
-        normalize_browser(state, catalog);
-        return BROWSER_EFFECT_REDRAW;
-    }
-    if (input == INPUT_ENTER && browser_selected_catalog_index(*state, catalog, selected_catalog_index)) {
-        return BROWSER_EFFECT_SELECT;
-    }
+    contextual_ui::Input shared_input = contextual_ui::INPUT_NONE;
+    if (input == INPUT_UP) shared_input = contextual_ui::INPUT_UP;
+    else if (input == INPUT_DOWN) shared_input = contextual_ui::INPUT_DOWN;
+    else if (input == INPUT_ENTER) shared_input = contextual_ui::INPUT_SELECT;
+    else if (input == INPUT_DETAILS) shared_input = contextual_ui::INPUT_ACTION_CENTER;
+    const auto effect = sd_firmware_browser_ui::transition(
+        &state->files[category], browser_view(state->category, catalog), shared_input,
+        selected_catalog_index);
+    if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) return BROWSER_EFFECT_REDRAW;
+    if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) return BROWSER_EFFECT_DETAILS;
+    if (effect == sd_firmware_browser_ui::EFFECT_SELECT) return BROWSER_EFFECT_SELECT;
     return BROWSER_EFFECT_NONE;
 }
 
 void browser_restore_selection(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog, const char *path) {
     if (!state) return;
-    if (path && path[0]) {
-        for (uint16_t i = 0; i < catalog.count(); ++i) {
-            if (strcmp(catalog.entry(i).path, path) != 0) continue;
-            const BrowserCategory category = is_firmware_hint(catalog.entry(i).extension) ? BROWSER_FIRMWARE
-                                                                                          : BROWSER_OTHER_FILES;
-            uint16_t ordinal = 0;
-            for (uint16_t j = 0; j < i; ++j) {
-                if (is_firmware_hint(catalog.entry(j).extension) == (category == BROWSER_FIRMWARE)) ++ordinal;
-            }
-            state->selection[static_cast<uint8_t>(category)] = ordinal;
-            state->category = category;
-            break;
-        }
+    if (sd_firmware_browser_ui::restore_path(&state->files[BROWSER_FIRMWARE],
+                                             browser_view(BROWSER_FIRMWARE, catalog), path)) {
+        state->category = BROWSER_FIRMWARE;
+    } else if (sd_firmware_browser_ui::restore_path(&state->files[BROWSER_OTHER_FILES],
+                                                    browser_view(BROWSER_OTHER_FILES, catalog), path)) {
+        state->category = BROWSER_OTHER_FILES;
+    } else {
+        normalize_browser(state, catalog);
     }
-    normalize_browser(state, catalog);
 }
 
 uint8_t catalog_issue_line_count(const sdreadonly::CatalogReport &report) {
@@ -279,23 +242,11 @@ const char *extension_hint_name(sdreadonly::ExtensionHint extension) {
 }
 
 const char *source_directory_name(uint8_t root_index) {
-    static const char *const ROOTS[] = {"/fm1/firmware", "/fm1", "/"};
-    return root_index < sizeof(ROOTS) / sizeof(ROOTS[0]) ? ROOTS[root_index] : "Unknown";
+    return sd_firmware_browser_ui::source_directory_name(root_index);
 }
 
 void format_file_size(uint32_t bytes, char *output, size_t output_size) {
-    if (!output || output_size == 0) return;
-    if (bytes < 1024) {
-        snprintf(output, output_size, "%lu B", static_cast<unsigned long>(bytes));
-    } else if (bytes < 1024u * 1024u) {
-        const uint32_t tenths = (bytes * 10u + 512u) / 1024u;
-        snprintf(output, output_size, "%lu.%lu KiB", static_cast<unsigned long>(tenths / 10u),
-                 static_cast<unsigned long>(tenths % 10u));
-    } else {
-        const uint32_t tenths = (bytes / 1024u * 10u + 512u) / 1024u;
-        snprintf(output, output_size, "%lu.%lu MiB", static_cast<unsigned long>(tenths / 10u),
-                 static_cast<unsigned long>(tenths % 10u));
-    }
+    sd_firmware_browser_ui::format_file_size(bytes, output, output_size);
 }
 
 bool make_file_metadata(const sdreadonly::CatalogEntry &entry, bool file_available, uint32_t current_size,
@@ -708,66 +659,28 @@ static void draw_browser_status(BrowseLoadStatus status) {
 }
 
 static void draw_browser(const BrowserState &state) {
-    char indicator[16];
-    if (state.category == BROWSER_SCAN_ISSUES) {
-        snprintf(indicator, sizeof indicator, "%u issues",
-                 static_cast<unsigned>(catalog_issue_line_count(catalog.report())));
-    } else {
-        const uint16_t count = browser_item_count(state, catalog);
+    if (state.category != BROWSER_SCAN_ISSUES) {
         const uint8_t category = static_cast<uint8_t>(state.category);
-        snprintf(indicator, sizeof indicator, "%u/%u",
-                 static_cast<unsigned>(count ? state.selection[category] + 1 : 0), static_cast<unsigned>(count));
+        sd_firmware_browser_ui::draw_browser(
+            browser_category_name(state.category), browser_view(state.category, catalog),
+            state.files[category], {"BACK", "DETAILS", "INSPECT"},
+            state.category == BROWSER_FIRMWARE ? "No firmware files" : "No other files");
+        return;
     }
+
+    char indicator[16];
+    snprintf(indicator, sizeof indicator, "%u issues",
+             static_cast<unsigned>(catalog_issue_line_count(catalog.report())));
     begin_screen(browser_category_name(state.category), indicator);
-    if (state.category == BROWSER_SCAN_ISSUES) {
-        const uint8_t count = catalog_issue_line_count(catalog.report());
-        for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
-            const uint8_t line = state.issue_scroll + row;
-            if (line >= count) break;
-            fitted_text(inspector_fonts::Barlow15, 9, ROW_FIRST_Y + row * ROW_H, 222,
-                        issue_line(catalog.report(), line), line == 0 && catalog.report().capacity_exhausted
-                                                             ? COLOR_WARNING : COLOR_PRIMARY);
-        }
-        end_screen(";/. SCROLL  ,/ TAB  R  ESC");
-        return;
+    const uint8_t count = catalog_issue_line_count(catalog.report());
+    for (uint8_t row = 0; row < DETAIL_VISIBLE_LINES; ++row) {
+        const uint8_t line = state.issue_scroll + row;
+        if (line >= count) break;
+        fitted_text(inspector_fonts::Barlow15, 9, ROW_FIRST_Y + row * ROW_H, 222,
+                    issue_line(catalog.report(), line), line == 0 && catalog.report().capacity_exhausted
+                                                         ? COLOR_WARNING : COLOR_PRIMARY);
     }
-
-    const uint8_t category = static_cast<uint8_t>(state.category);
-    const uint16_t count = browser_item_count(state, catalog);
-    if (count == 0) {
-        fitted_text(inspector_fonts::Barlow18, 10, 36, 220,
-                    state.category == BROWSER_FIRMWARE ? "No firmware files" : "No other files", COLOR_MUTED);
-        fitted_text(inspector_fonts::Barlow15, 10, 66, 220, "Use , or / to change category", COLOR_PRIMARY);
-        if (catalog.report().over_size_limit || catalog.report().overlong_paths || catalog.report().capacity_exhausted) {
-            fitted_text(inspector_fonts::Barlow15, 10, 86, 220, "See Scan Issues for skipped files", COLOR_WARNING);
-        }
-        end_screen(",/ TAB   R RESCAN   ESC");
-        return;
-    }
-
-    for (uint8_t row = 0; row < BROWSER_VISIBLE_ROWS; ++row) {
-        const uint16_t ordinal = state.first_visible[category] + row;
-        if (ordinal >= count) break;
-        const uint16_t index = category_index_to_catalog(state.category, catalog, ordinal);
-        if (index == UINT16_MAX) break;
-        const sdreadonly::CatalogEntry &entry = catalog.entry(index);
-        const bool selected = ordinal == state.selection[category];
-        const int y = ROW_FIRST_Y + row * ROW_H;
-        const uint16_t background = selected ? COLOR_SELECTED : COLOR_BG;
-        if (selected) {
-            lcd.fillRect(ROW_X, y - 1, ROW_W, ROW_H - 1, background);
-            lcd.fillRect(ROW_X, y - 1, 2, ROW_H - 1, COLOR_ACCENT);
-        }
-        char size_text[16];
-        format_file_size(entry.size, size_text, sizeof size_text);
-        const int size_width = ui_type::text_width(inspector_fonts::Barlow15, size_text, 0);
-        fitted_text(inspector_fonts::Barlow15, 11, y, 210 - size_width, entry.name,
-                    selected ? COLOR_PRIMARY : COLOR_MUTED, background);
-        text(inspector_fonts::Barlow15, 232 - size_width, y, size_text,
-             selected ? COLOR_PRIMARY : COLOR_MUTED, background);
-        if (!selected) lcd.drawFastHLine(11, y + ROW_H - 2, 218, COLOR_PANEL);
-    }
-    end_screen(";UP .DOWN ENTER ,/ TAB R ESC");
+    end_screen(";/. SCROLL  ,/ TAB  R  ESC");
 }
 
 static uint16_t presenter_color(inspection_presenter::Emphasis emphasis) {
@@ -1157,6 +1070,15 @@ static void run_browser() {
             load_status = rescan_browser();
             if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
             else draw_browser_status(load_status);
+            continue;
+        }
+        if (effect == BROWSER_EFFECT_DETAILS) {
+            const sdreadonly::CatalogEntry selected_entry = catalog.entry(selected);
+            snprintf(selected_path, sizeof selected_path, "%s", selected_entry.path);
+            ui::wait_released();
+            sd_firmware_browser_ui::show_file_details(selected_entry);
+            draw_browser(browser_state);
+            ui::wait_released();
             continue;
         }
         if (effect == BROWSER_EFFECT_SELECT) {

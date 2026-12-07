@@ -47,11 +47,13 @@ validated; the roadmap status should not be silently overridden.
   `engine::connect_midi()` support powered-off USB-key and powered-on USB-MIDI
   entry into the JieLi ROM download mode.
 - The ROM device must enumerate as USB `4C4A:8057` before the loader starts.
-- `engine::identify_unit()` classifies FM-1 and SMK-37 from chip key, known JEDEC
-  IDs and SMK-37 calibration markers. Known IDs in this code are `0x856014` and
-  `0xB36014` for FM-1 and `0xEB6014` for SMK-37.
-- Identification can return `MODEL_UNKNOWN`. Unlike guided rescue, the live SD
-  flasher does not explicitly reject that result before continuing.
+- `engine::identify_unit()` classifies FM-1, defensively detected SMK-37 and
+  unknown devices from chip key, known JEDEC IDs and SMK-37 calibration markers.
+  Known IDs in this code are `0x856014` and `0xB36014` for FM-1 and `0xEB6014`
+  for defensive SMK-37 rejection.
+- Identification can return `MODEL_UNKNOWN`. Rescue and raw direct installation
+  now require `MODEL_FM1`; SMK-37 and unknown devices are rejected before write
+  planning or confirmation.
 
 These are confirmed code rules, not a claim that every legitimate hardware
 revision has been identified or physically tested.
@@ -79,7 +81,7 @@ The live flasher creates one `writer::Source` with:
 - `lo = 0x04000`;
 - `hi` derived from the selected `flash.bin` or application `.bin`, capped at
   `0xFF000`;
-- an SMK-37-only protected range `0xC0000..0xC2000`;
+- no device-specific internal keep interval for the FM-1 application image;
 - a sector reader that maps a flash address into the selected single image.
 
 `writer::plan_source()` compares 4 KiB sectors and records changed runs.
@@ -170,16 +172,14 @@ hardware compatibility or live multi-part execution.
 
 ## 4. Compatibility and safety gaps
 
-- **Unknown device:** `flasher.cpp` records `MODEL_UNKNOWN` but does not reject
-  it. The resulting source receives neither FM-1-specific proof nor SMK-37's
-  additional protected interval.
+- **Device gate:** after connection, the live raw flasher rejects `MODEL_UNKNOWN`
+  and the defensively detected `MODEL_SMK37` before app-key verification,
+  mandatory backup, write planning or confirmation. A full FM-1 backup also scans
+  for late SMK-37 calibration evidence and revokes write authority if found.
 - **Unknown firmware:** an unrecognized FWSC model is logged as a custom ID and
   may continue if the chip-key/application CRC checks pass. Raw `.bin` acceptance
   is based on size/alignment before the same app-area check. Neither establishes
   family, version, target layout or install authority.
-- **Limited model check:** `fw::model_matches()` recognizes only listed package
-  model strings. A clear FM-1/SMK-37 cross-model case is rejected, but other
-  mismatches fall through to the custom-ID path.
 - **No production recognition:** `recognition::production_registry()` is empty.
   `flash.bin`, `ota.bin`, type 100, a filename, size or catalog label are not
   sufficient identities.

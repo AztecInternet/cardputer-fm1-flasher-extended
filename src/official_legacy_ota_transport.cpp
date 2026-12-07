@@ -167,7 +167,9 @@ Result Adapter::start(official_legacy_ota::Session *session,
                       const official_legacy_ota::Selection &selection,
                       uint32_t device_timeout_ms,
                       official_legacy_ota::ProgressCallback progress,
-                      void *progress_context) {
+                      void *progress_context,
+                      EventCallback events,
+                      void *event_context) {
     if (session_ || link_.connected()) close();
     else {
         action_ = official_legacy_ota::Action{};
@@ -175,6 +177,8 @@ Result Adapter::start(official_legacy_ota::Session *session,
         waiting_reconnect_ = false;
     }
     if (!session || device_timeout_ms == 0) return RESULT_INVALID_ARGUMENT;
+    events_ = events;
+    event_context_ = event_context;
     session_ = session;
     const IoResult opened = link_.open(device_timeout_ms);
     if (opened != IO_OK) return io_failure(opened);
@@ -192,13 +196,21 @@ void Adapter::close() {
     action_ = official_legacy_ota::Action{};
     decoder_.reset();
     waiting_reconnect_ = false;
+    events_ = nullptr;
+    event_context_ = nullptr;
+}
+
+void Adapter::notify(Event event) {
+    if (events_) events_(event_context_, event, link_.now_ms());
 }
 
 Result Adapter::send_frame(const uint8_t *sysex, size_t length) {
     uint8_t usb_midi[MAX_USB_MIDI_BYTES];
     size_t usb_length = 0;
-    if (!packetize(sysex, length, usb_midi, sizeof usb_midi, &usb_length))
+    if (!packetize(sysex, length, usb_midi, sizeof usb_midi, &usb_length)) {
+        notify(EVENT_MALFORMED_TRANSFER);
         return RESULT_MALFORMED;
+    }
     size_t sent = 0;
     while (sent < usb_length) {
         if (link_.cancelled()) return io_failure(IO_CANCELLED);
@@ -229,6 +241,7 @@ Result Adapter::process_action() {
             return RESULT_RUNNING;
         }
         case official_legacy_ota::ACTION_CLOSE_AND_WAIT_RECONNECT:
+            notify(EVENT_USB_DISCONNECT_EXPECTED);
             link_.close();
             decoder_.reset();
             waiting_reconnect_ = true;
@@ -262,6 +275,7 @@ Result Adapter::pump() {
             const IoResult opened = link_.open(IO_SLICE_MS);
             if (opened == IO_OK) {
                 waiting_reconnect_ = false;
+                notify(EVENT_USB_RECONNECTED);
                 if (!session_->reconnected(link_.now_ms(), &action_)) {
                     close();
                     return RESULT_SESSION_FAILED;
@@ -293,6 +307,7 @@ Result Adapter::pump() {
         if (read != IO_OK) return io_failure(read);
         if (received == 0 || received > sizeof input) return io_failure(IO_FAILED);
         if (received % 4 != 0) {
+            notify(EVENT_MALFORMED_TRANSFER);
             close();
             return RESULT_MALFORMED;
         }
@@ -300,6 +315,7 @@ Result Adapter::pump() {
         for (size_t at = 0; at < received; at += 4) {
             const DecodeResult decoded = decoder_.consume(input + at);
             if (decoded == DECODE_MALFORMED || decoded == DECODE_OVERSIZED) {
+                notify(EVENT_MALFORMED_TRANSFER);
                 close();
                 return RESULT_MALFORMED;
             }
@@ -330,6 +346,7 @@ Result Adapter::pump() {
 
 Result Adapter::disconnected() {
     const uint32_t now_ms = link_.now_ms();
+    notify(EVENT_USB_DISCONNECTED);
     link_.close();
     decoder_.reset();
     action_ = official_legacy_ota::Action{};
@@ -344,6 +361,9 @@ Result Adapter::disconnected() {
 
 Result Adapter::io_failure(IoResult result) {
     const bool active = session_ && session_->activated();
+    if (result == IO_TIMED_OUT) notify(EVENT_IO_TIMEOUT);
+    else if (result == IO_DISCONNECTED) notify(EVENT_USB_DISCONNECTED);
+    else if (result == IO_FAILED) notify(EVENT_IO_FAILED);
     close();
     switch (result) {
         case IO_TIMED_OUT: return RESULT_TIMED_OUT;
@@ -366,6 +386,18 @@ const char *result_text(Result result) {
         case RESULT_MALFORMED: return "malformed USB-MIDI SysEx transfer";
         case RESULT_IO_FAILED: return "USB-MIDI transport failed";
         default: return "invalid transport argument";
+    }
+}
+
+const char *event_text(Event event) {
+    switch (event) {
+        case EVENT_USB_DISCONNECT_EXPECTED: return "USB disconnect requested for OTA stage transition";
+        case EVENT_USB_DISCONNECTED: return "USB device disconnected";
+        case EVENT_USB_RECONNECTED: return "USB device reconnected";
+        case EVENT_IO_TIMEOUT: return "USB-MIDI I/O timed out";
+        case EVENT_IO_FAILED: return "USB-MIDI I/O failed";
+        case EVENT_MALFORMED_TRANSFER: return "malformed USB-MIDI transfer observed";
+        default: return "transport event";
     }
 }
 

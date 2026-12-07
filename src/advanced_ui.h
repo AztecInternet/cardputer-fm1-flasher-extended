@@ -6,12 +6,32 @@
 
 namespace advanced_ui {
 
-static constexpr uint8_t ITEM_COUNT = 10;
+static constexpr uint8_t ADVANCED_ITEM_COUNT = 6;
+static constexpr uint8_t DIAGNOSTIC_ITEM_COUNT = 4;
 static constexpr uint8_t VISIBLE_ROWS = 3;
 static constexpr int LIST_Y = 27;
 static constexpr int ROW_HEIGHT = 25;
 static constexpr int ROW_GAP = 2;
 static constexpr int LABEL_WIDTH = 216;
+
+enum Menu : uint8_t {
+    MENU_ADVANCED = 0,
+    MENU_DIAGNOSTICS,
+};
+
+enum Action : uint8_t {
+    ACTION_NONE = 0,
+    ACTION_USB_KEY,
+    ACTION_USB_MIDI,
+    ACTION_RAW_SD_FLASH,
+    ACTION_FIRMWARE_INSPECTOR,
+    ACTION_PC_HANDOFF,
+    ACTION_DIAGNOSTICS,
+    ACTION_FM1_IDENTITY,
+    ACTION_USB_PIN_TEST,
+    ACTION_USB_PULSE_TEST,
+    ACTION_CONSOLE_LOGS,
+};
 
 enum Input : uint8_t {
     INPUT_NONE = 0,
@@ -24,10 +44,10 @@ enum Input : uint8_t {
     INPUT_EXIT,
     INPUT_SHORTCUT_MIDI,
     INPUT_SHORTCUT_SD,
-    INPUT_SHORTCUT_HUB,
     INPUT_SHORTCUT_HANDOFF,
     INPUT_SHORTCUT_PIN,
     INPUT_SHORTCUT_PULSE,
+    INPUT_SHORTCUT_IDENTITY,
 };
 
 enum Effect : uint8_t {
@@ -41,6 +61,7 @@ enum Effect : uint8_t {
 struct State {
     uint8_t selection = 0;
     uint8_t first_visible = 0;
+    Menu menu = MENU_ADVANCED;
 };
 
 State initial_state(int selection = 0);
@@ -49,7 +70,9 @@ Effect transition(State *state, Input input, uint8_t *action = nullptr);
 bool selection_visible(const State &state);
 bool has_above(const State &state);
 bool has_below(const State &state);
-const char *label(uint8_t item);
-const help_ui::HelpTopic &help_topic(uint8_t item);
+uint8_t item_count(Menu menu);
+const char *title(Menu menu);
+const char *label(Menu menu, uint8_t item);
+const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item);
 
 }  // namespace advanced_ui

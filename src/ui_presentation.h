@@ -55,6 +55,8 @@ void text_center(const ui_type::Font &font, int center, int y, const char *value
                  uint16_t background = COLOR_BG, int spacing = 0);
 void header(const char *title, const char *status, uint16_t status_color);
 void instrument_header(const char *title, const char *status = nullptr);
+void branded_instrument_header();
+void service_header_battery(uint32_t now_ms);
 void footer(const char *hint);
 void card(int x, int y, int width, int height, bool selected);
 void list_row(int x, int y, int width, int height, const char *label, bool selected,

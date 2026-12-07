@@ -21,7 +21,8 @@ official_legacy_ota_transport::Result run_locked_usb_transport(
     const official_legacy_ota::SessionConfig &config,
     const official_legacy_ota::Selection &selection,
     uint32_t device_timeout_ms, Cancel cancel, void *cancel_context,
-    official_legacy_ota::ProgressCallback progress, void *progress_context);
+    official_legacy_ota::ProgressCallback progress, void *progress_context,
+    official_legacy_ota_transport::EventCallback events, void *event_context);
 
 bool enabled() { return HARDWARE_EXECUTION_ENABLED; }
 
@@ -31,7 +32,8 @@ official_legacy_ota_transport::Result run(
     const official_legacy_ota::SessionConfig &config,
     const official_legacy_ota::Selection &selection,
     uint32_t device_timeout_ms, Cancel cancel, void *cancel_context,
-    official_legacy_ota::ProgressCallback progress, void *progress_context) {
+    official_legacy_ota::ProgressCallback progress, void *progress_context,
+    official_legacy_ota_transport::EventCallback events, void *event_context) {
     if constexpr (!HARDWARE_EXECUTION_ENABLED) {
         (void)session;
         (void)package;
@@ -42,11 +44,13 @@ official_legacy_ota_transport::Result run(
         (void)cancel_context;
         (void)progress;
         (void)progress_context;
+        (void)events;
+        (void)event_context;
         return official_legacy_ota_transport::RESULT_INVALID_ARGUMENT;
     } else {
         return run_locked_usb_transport(session, package, config, selection,
                                         device_timeout_ms, cancel, cancel_context,
-                                        progress, progress_context);
+                                        progress, progress_context, events, event_context);
     }
 }
 
