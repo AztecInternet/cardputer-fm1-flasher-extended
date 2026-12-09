@@ -96,6 +96,21 @@ Includes: `connected_device_ui.h`, `inspector_fonts.h`, `installation_log_viewer
 - L418: `void run(const char *name, bool (*test)()) {`
 - L430: `int main() {`
 
+### `tests/connected_session_test.cpp` (147 lines)
+Includes: `connected_session.h`, `initializer_list`, `stdio.h`
+- L19: `bool key_and_midi_share_lifecycle() {`
+- L39: `bool cancellation_and_failure_require_cleanup() {`
+- L57: `bool unidentified_rejected_and_unsupported_restricted() {`
+- L81: `bool restart_disconnect_and_normal_exit_are_terminal() {`
+- L97: `bool cleanup_prevents_stale_state_between_connections() {`
+- L125: `void run(const char *name, bool (*test)()) {`
+- L137: `int main() {`
+
+### `tests/development_build_test.cpp` (37 lines)
+Includes: `development_build.h`, `ctype.h`, `stdio.h`, `string.h`
+- L9: `bool identifier_has_task_revision_format() {`
+- L24: `int main() {`
+
 ### `tests/device_safety_test.cpp` (100 lines)
 Includes: `engine_identity.h`, `writer.h`, `stdio.h`, `string.h`
 - L22: `bool fm1_variants_are_authorized() {`
@@ -270,20 +285,20 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (262 lines)
-Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
-- L23: `bool visual_constants_fit_screen() {`
-- L50: `bool action_labels_fit_without_shrinking() {`
-- L74: `bool branded_header_geometry_and_title_fit() {`
-- L89: `bool centralized_key_mapping() {`
-- L105: `bool home_navigation_and_actions() {`
-- L128: `bool firmware_source_navigation_and_dispatch() {`
-- L146: `bool sd_browser_scrolls_and_dispatches() {`
-- L173: `bool medium_typography_and_wrapping() {`
-- L206: `bool file_details_navigation_is_read_only() {`
-- L230: `bool navigation_never_dispatches() {`
-- L242: `void run_test(const char *name, bool (*test)()) {`
-- L249: `int main() {`
+### `tests/home_ui_test.cpp` (275 lines)
+Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
+- L24: `bool visual_constants_fit_screen() {`
+- L51: `bool action_labels_fit_without_shrinking() {`
+- L75: `bool branded_header_geometry_and_title_fit() {`
+- L102: `bool centralized_key_mapping() {`
+- L118: `bool home_navigation_and_actions() {`
+- L141: `bool firmware_source_navigation_and_dispatch() {`
+- L159: `bool sd_browser_scrolls_and_dispatches() {`
+- L186: `bool medium_typography_and_wrapping() {`
+- L219: `bool file_details_navigation_is_read_only() {`
+- L243: `bool navigation_never_dispatches() {`
+- L255: `void run_test(const char *name, bool (*test)()) {`
+- L262: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`

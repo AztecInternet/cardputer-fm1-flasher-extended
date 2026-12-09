@@ -417,4 +417,9 @@ bool restart(char *err, size_t errlen) {
     return true;
 }
 
+void reset_session() {
+    cur = nullptr;
+    running_at = 0;
+}
+
 }  // namespace jl

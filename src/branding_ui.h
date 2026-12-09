@@ -14,5 +14,8 @@ static constexpr int16_t TITLE_X = 28;
 static constexpr int16_t TITLE_Y = 1;
 static constexpr int16_t TITLE_RIGHT = 166;
 static constexpr int16_t TITLE_WIDTH = TITLE_RIGHT - TITLE_X;
+static constexpr int16_t BUILD_GAP = 5;
+static constexpr int16_t BUILD_Y = 3;
+static constexpr int16_t BUILD_RIGHT = 165;
 
 }  // namespace branding_ui

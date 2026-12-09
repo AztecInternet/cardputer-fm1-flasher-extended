@@ -40,5 +40,8 @@ bool program(uint32_t addr, const uint8_t *data, uint32_t n, char *err, size_t e
 bool ping();
 // Leaves download mode: the unit boots its application.
 bool restart(char *err, size_t errlen);
+// Forgets pointers and loader metadata owned by the completed high-level
+// session. This does not send a command or alter the USB transport.
+void reset_session();
 
 }  // namespace jl

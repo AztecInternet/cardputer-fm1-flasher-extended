@@ -124,7 +124,12 @@ static void sd_tick() {
 }
 
 static bool key_poll(const usbkey::KeyStats *) {
-    ui::spinner();
+    static uint32_t last_yield;
+    uint32_t now = millis();
+    if (now - last_yield > 500) {
+        last_yield = now;
+        vTaskDelay(1);
+    }
     // ESC and the displayed left soft key cancel; previous step keys do not.
     M5Cardputer.update();
     auto &kb = M5Cardputer.Keyboard;

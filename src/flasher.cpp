@@ -49,13 +49,11 @@ static void scan_sd() {
     sdreadonly::scan_firmware_catalog(&catalog, options);
 }
 
-static bool key_poll(const usbkey::KeyStats *s) {
-    static uint32_t last_draw;
+static bool key_poll(const usbkey::KeyStats *) {
+    static uint32_t last_yield;
     uint32_t now = millis();
-    if (now - last_draw > 500) {
-        last_draw = now;
-        ui::status("%lu pkt %lus %s", (unsigned long)s->packets, (unsigned long)((now - 0) / 1000),
-                   s->alive ? "alive" : "-");
+    if (now - last_yield > 500) {
+        last_yield = now;
         vTaskDelay(1);
     }
     return ui::any_key_cancel();

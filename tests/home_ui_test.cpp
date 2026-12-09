@@ -1,6 +1,7 @@
 #include "contextual_ui.h"
 #include "battery_ui.h"
 #include "branding_ui.h"
+#include "development_build.h"
 #include "firmware_source_ui.h"
 #include "home_ui.h"
 #include "inspector_fonts.h"
@@ -82,6 +83,18 @@ bool branded_header_geometry_and_title_fit() {
     CHECK(branding_ui::EMBLEM_CUTOUT_RADIUS > 0);
     CHECK(ui_type::text_width(inspector_fonts::Barlow18,
                               branding_ui::TITLE, 0) <= branding_ui::TITLE_WIDTH);
+    const int title_right = branding_ui::TITLE_X +
+                            ui_type::text_width(inspector_fonts::Barlow18,
+                                                branding_ui::TITLE, 0);
+    const int build_x = title_right + branding_ui::BUILD_GAP;
+    CHECK(strcmp(development_build::IDENTIFIER, "8.2-r1") == 0);
+    CHECK(build_x > title_right);
+    CHECK(build_x + ui_type::text_width(inspector_fonts::Barlow15,
+                                        development_build::IDENTIFIER, 0) <=
+          branding_ui::BUILD_RIGHT);
+    CHECK(branding_ui::BUILD_RIGHT < battery_ui::REGION_X);
+    CHECK(branding_ui::BUILD_Y + inspector_fonts::Barlow15.line_height <=
+          contextual_ui::HEADER_HEIGHT);
     CHECK(branding_ui::TITLE_RIGHT < battery_ui::REGION_X);
     return true;
 }

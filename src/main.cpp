@@ -13,6 +13,7 @@
 #include <nvs_flash.h>
 
 #include "advanced.h"
+#include "development_build.h"
 #include "guided.h"
 #include "modes.h"
 #include "sdcard.h"
@@ -42,7 +43,8 @@ void setup() {
     if (sd_mount()) {
         File f = SD.open("/fm1/log.txt", FILE_APPEND);
         if (f) {
-            f.printf("\n--- boot, synth rescue %s\n", APP_VERSION);
+            f.printf("\n--- boot, synth rescue %s, development %s\n",
+                     APP_VERSION, development_build::IDENTIFIER);
             f.close();
         }
     }

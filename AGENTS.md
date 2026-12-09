@@ -72,6 +72,14 @@ synthetic tests with completed capability or physical validation.
 
 - Codex implements only the assigned task, then provides a concise completion
   report.
+- Every implementation task must update the central development build identifier
+  using the format `TASK-rREVISION`. New tasks start at `r1`; corrections to an
+  implemented task increment its revision. Recompiling unchanged source does not
+  change the identifier.
+- Every implementation report must state the development build identifier.
+- The development build identifier describes implemented source code only. It
+  does not claim successful testing, compilation or physical hardware validation.
+- Keep public release versioning separate from the development build identifier.
 - Do not commit, push, switch branches or rewrite unrelated files without
   explicit instruction.
 - The user owns product requirements and final approval of appearance, usability

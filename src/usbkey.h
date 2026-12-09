@@ -5,9 +5,27 @@
 
 namespace usbkey {
 
+// Raw ESP32-S3 hardware state around GPIO acquisition (no I/O in key loop).
+struct BusSnapshot {
+    uint32_t rtc_usb, serial_jtag, gpio_enable;
+};
+struct BusAcquisition {
+    BusSnapshot before, after;
+    int32_t gpio_config_result;
+};
+BusAcquisition last_bus_acquisition();
+BusAcquisition last_pulse_test_acquisition();
+int32_t last_pulse_test_error();
+
 struct KeyStats {
     uint32_t packets, false_acks;
     bool alive;  // the data line answered a probe: a powered unit is attached
+    // Diagnostic measurements: packet start-to-start interval, not pulse width.
+    uint32_t max_packet_interval_cycles;
+    uint32_t max_poll_cycles;
+    uint32_t max_ack_wait_cycles;
+    uint32_t clock_cycles_per_us;
+    BusAcquisition acquisition;
 };
 
 enum KeyResult { ANSWER_ACK, ANSWER_DP, DP_HIGH_AT_START, TIMEOUT, CANCELLED };

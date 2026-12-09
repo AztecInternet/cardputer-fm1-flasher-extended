@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/flasher.cpp` (409 lines)
+### `src/flasher.cpp` (407 lines)
 Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`
 - L20: `namespace flasher {`
 - L25: `struct SdStream : fw::Stream {`
@@ -10,17 +10,17 @@ Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `battery_monitor.
 - L33: `void close() {`
 - L36: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
 - L43: `static void scan_sd() {`
-- L52: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L66: `static void read_progress(uint32_t done, uint32_t total) {`
-- L69: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L72: `static void write_progress(uint32_t done, uint32_t total) {`
-- L79: `static int wait_choice(const char *keys) {`
-- L93: `struct FlashSourceCtx {`
-- L98: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L107: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
-- L317: `void flash_path(const char *path) {`
-- L321: `void flash_path(const char *path, FirmwareSource source) {`
-- L351: `void run() {`
+- L52: `static bool key_poll(const usbkey::KeyStats *) {`
+- L64: `static void read_progress(uint32_t done, uint32_t total) {`
+- L67: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L70: `static void write_progress(uint32_t done, uint32_t total) {`
+- L77: `static int wait_choice(const char *keys) {`
+- L91: `struct FlashSourceCtx {`
+- L96: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L105: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
+- L315: `void flash_path(const char *path) {`
+- L319: `void flash_path(const char *path, FirmwareSource source) {`
+- L349: `void run() {`
 
 ### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`

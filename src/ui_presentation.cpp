@@ -8,6 +8,7 @@
 #include "battery_policy.h"
 #include "battery_ui.h"
 #include "branding_ui.h"
+#include "development_build.h"
 #include "inspector_fonts.h"
 #include "ui.h"
 
@@ -173,9 +174,15 @@ void branded_instrument_header() {
     battery_monitor::refresh(millis());
     lcd.fillRect(0, 0, SCREEN_WIDTH, HEADER_HEIGHT, COLOR_DARK_ORANGE);
     draw_brand_emblem(COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
+    const int title_width = ui_type::text_width(inspector_fonts::Barlow18,
+                                                branding_ui::TITLE, 0);
     fitted_text(inspector_fonts::Barlow18, branding_ui::TITLE_X,
                 branding_ui::TITLE_Y, branding_ui::TITLE_WIDTH,
                 branding_ui::TITLE, COLOR_BAR_TEXT, COLOR_DARK_ORANGE);
+    const int build_x = branding_ui::TITLE_X + title_width + branding_ui::BUILD_GAP;
+    fitted_text(inspector_fonts::Barlow15, build_x, branding_ui::BUILD_Y,
+                branding_ui::BUILD_RIGHT - build_x,
+                development_build::IDENTIFIER, COLOR_PALE_TEAL, COLOR_DARK_ORANGE);
     draw_battery(COLOR_DARK_ORANGE);
     header_visible = true;
     header_background = COLOR_DARK_ORANGE;

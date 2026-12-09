@@ -13,6 +13,18 @@ if env.IsIntegrationDump():
 
 
 OUTPUT_NAME = "FM1-NINJA.bin"
+IDENTIFIER_HEADER = Path(env.subst("$PROJECT_DIR")) / "src" / "development_build.h"
+
+
+def development_identifier():
+    prefix = '#define FM1_DEVELOPMENT_BUILD_IDENTIFIER "'
+    for line in IDENTIFIER_HEADER.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(prefix) and stripped.endswith('"'):
+            identifier = stripped[len(prefix):-1]
+            if identifier:
+                return identifier
+    raise RuntimeError("FM-1 NINJA development build identifier is missing")
 
 
 def sha256(path):
@@ -37,6 +49,7 @@ def files_equal(first, second):
 
 
 def export_application_binary(target, source, env):
+    identifier = development_identifier()
     firmware = Path(env.subst("$BUILD_DIR/${PROGNAME}.bin"))
     if not firmware.is_file() or firmware.stat().st_size == 0:
         raise RuntimeError(
@@ -73,6 +86,7 @@ def export_application_binary(target, source, env):
 
         print(f"FM-1 NINJA binary: {destination}")
         print(f"FM-1 NINJA SHA-256: {destination_hash}")
+        print(f"FM-1 NINJA development build: {identifier}")
     finally:
         if temporary_path is not None:
             try:

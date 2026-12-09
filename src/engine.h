@@ -28,6 +28,9 @@ enum ConnectResult { CONN_OK, CONN_HOST_ERROR, CONN_NO_DEVICE, CONN_NOT_ROM, CON
 ConnectResult connect(jl::Info *info, char *err, size_t errlen);
 // Connects to an already-powered-on unit via USB-MIDI soft key (or UBOOT directly).
 ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen);
+// Clears high-level identity and loader context between connection attempts.
+// Physical USB handle cleanup remains the caller's restart responsibility.
+void reset_session();
 
 const char *flash_chip_name(uint32_t flash_id);
 inline bool is_new_fm1_flash(uint32_t flash_id) { return flash_id == 0xB36014; }

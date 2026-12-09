@@ -2,31 +2,31 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (890 lines)
-Includes: `advanced.h`, `advanced_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `engine.h`, `flasher.h`, `help_ui.h`, `inspector_fonts.h`, `inspector_ui.h`
-- L25: `namespace advanced {`
-- L29: `static void draw_adv_menu(const advanced_ui::State &state) {`
-- L59: `static bool key_poll(const usbkey::KeyStats *s) {`
-- L75: `static bool enter_download_mode() {`
-- L104: `static void run_handoff() {`
-- L114: `static void read_progress(uint32_t done, uint32_t total) {`
-- L117: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L120: `static void write_progress(uint32_t done, uint32_t total) {`
-- L133: `static bool service_connected_keepalive(uint32_t *last_ping) {`
-- L140: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
-- L318: `static bool show_operation_help(connected_device_ui::Operation operation) {`
-- L325: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
-- L403: `enum RescueResult : uint8_t {`
-- L411: `static RescueResult rescue(const jl::Info &info) {`
-- L533: `static void connected_menu(const jl::Info &info) {`
-- L662: `static void run_session() {`
-- L679: `static void run_midi_session() {`
-- L698: `static void run_midi_identity() {`
-- L756: `static void run_pin_test() {`
-- L768: `static void run_pulse_test() {`
-- L788: `static void run_console_logs() {`
-- L819: `static void end_session() {`
-- L826: `void run() {`
+### `src/advanced.cpp` (956 lines)
+Includes: `advanced.h`, `advanced_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `flasher.h`
+- L28: `namespace advanced {`
+- L32: `static void draw_adv_menu(const advanced_ui::State &state) {`
+- L63: `static bool key_poll(const usbkey::KeyStats *) {`
+- L77: `static bool enter_download_mode() {`
+- L105: `static void run_handoff() {`
+- L115: `static void read_progress(uint32_t done, uint32_t total) {`
+- L118: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L121: `static void write_progress(uint32_t done, uint32_t total) {`
+- L134: `static bool service_connected_keepalive(uint32_t *last_ping) {`
+- L141: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
+- L319: `static bool show_operation_help(connected_device_ui::Operation operation) {`
+- L326: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
+- L404: `enum RescueResult : uint8_t {`
+- L412: `static RescueResult rescue(const jl::Info &info) {`
+- L665: `static bool prepare_midi_connection() {`
+- L680: `static void run_connected_session(connected_session::Method method) {`
+- L736: `static void run_midi_identity() {`
+- L794: `static void run_pin_test() {`
+- L806: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
+- L830: `static void run_pulse_test() {`
+- L853: `static void run_console_logs() {`
+- L884: `static void end_session() {`
+- L892: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -81,7 +81,7 @@ Includes: `stddef.h`, `stdint.h`, `battery_policy.h`
 - L45: `uint8_t proportional_fill_width(uint8_t percent);`
 - L46: `Visual visual(const battery_policy::Reading &reading);`
 
-### `src/branding_ui.h` (18 lines)
+### `src/branding_ui.h` (21 lines)
 Includes: `stdint.h`
 - L5: `namespace branding_ui {`
 
@@ -541,22 +541,22 @@ Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`, `contextual_ui.h`
 - L3: `namespace ui_key {`
 - L14: `constexpr int normalize_cardputer_arrow(bool fn, char character) {`
 
-### `src/ui_presentation.cpp` (292 lines)
-Includes: `ui_presentation.h`, `stdio.h`, `battery_monitor.h`, `battery_policy.h`, `battery_ui.h`, `branding_ui.h`, `inspector_fonts.h`, `ui.h`
-- L14: `namespace ui_present {`
-- L34: `static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {`
-- L81: `static void draw_battery(uint16_t background) {`
-- L112: `static void draw_brand_emblem(uint16_t foreground, uint16_t background) {`
-- L164: `void header(const char *title, const char *status, uint16_t status_color) {`
-- L168: `void instrument_header(const char *title, const char *status) {`
-- L172: `void branded_instrument_header() {`
-- L184: `void service_header_battery(uint32_t now_ms) {`
-- L191: `void footer(const char *hint) {`
-- L196: `void card(int x, int y, int width, int height, bool selected) {`
-- L236: `void instrument_body_line(int y, const char *value, uint16_t color) {`
-- L241: `void action_bar(const contextual_ui::Actions &actions) {`
-- L258: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
-- L276: `void instrument_input_bar(const char *left, const char *right) {`
+### `src/ui_presentation.cpp` (299 lines)
+Includes: `ui_presentation.h`, `stdio.h`, `battery_monitor.h`, `battery_policy.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `inspector_fonts.h`, `ui.h`
+- L15: `namespace ui_present {`
+- L35: `static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {`
+- L82: `static void draw_battery(uint16_t background) {`
+- L113: `static void draw_brand_emblem(uint16_t foreground, uint16_t background) {`
+- L165: `void header(const char *title, const char *status, uint16_t status_color) {`
+- L169: `void instrument_header(const char *title, const char *status) {`
+- L173: `void branded_instrument_header() {`
+- L191: `void service_header_battery(uint32_t now_ms) {`
+- L198: `void footer(const char *hint) {`
+- L203: `void card(int x, int y, int width, int height, bool selected) {`
+- L243: `void instrument_body_line(int y, const char *value, uint16_t color) {`
+- L248: `void action_bar(const contextual_ui::Actions &actions) {`
+- L265: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
+- L283: `void instrument_input_bar(const char *left, const char *right) {`
 
 ### `src/ui_presentation.h` (72 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `ui_typography.h`
@@ -668,20 +668,20 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (262 lines)
-Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
-- L23: `bool visual_constants_fit_screen() {`
-- L50: `bool action_labels_fit_without_shrinking() {`
-- L74: `bool branded_header_geometry_and_title_fit() {`
-- L89: `bool centralized_key_mapping() {`
-- L105: `bool home_navigation_and_actions() {`
-- L128: `bool firmware_source_navigation_and_dispatch() {`
-- L146: `bool sd_browser_scrolls_and_dispatches() {`
-- L173: `bool medium_typography_and_wrapping() {`
-- L206: `bool file_details_navigation_is_read_only() {`
-- L230: `bool navigation_never_dispatches() {`
-- L242: `void run_test(const char *name, bool (*test)()) {`
-- L249: `int main() {`
+### `tests/home_ui_test.cpp` (275 lines)
+Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
+- L24: `bool visual_constants_fit_screen() {`
+- L51: `bool action_labels_fit_without_shrinking() {`
+- L75: `bool branded_header_geometry_and_title_fit() {`
+- L102: `bool centralized_key_mapping() {`
+- L118: `bool home_navigation_and_actions() {`
+- L141: `bool firmware_source_navigation_and_dispatch() {`
+- L159: `bool sd_browser_scrolls_and_dispatches() {`
+- L186: `bool medium_typography_and_wrapping() {`
+- L219: `bool file_details_navigation_is_read_only() {`
+- L243: `bool navigation_never_dispatches() {`
+- L255: `void run_test(const char *name, bool (*test)()) {`
+- L262: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`

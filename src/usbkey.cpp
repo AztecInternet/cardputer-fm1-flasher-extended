@@ -22,6 +22,10 @@
 #include <esp_timer.h>
 #include <hal/usb_serial_jtag_ll.h>
 #include <soc/gpio_reg.h>
+#include <soc/gpio_sig_map.h>
+#include <soc/rtc_cntl_reg.h>
+#include <soc/usb_serial_jtag_reg.h>
+#include <esp_rom_gpio.h>
 
 namespace usbkey {
 
@@ -56,26 +60,62 @@ static inline void wait_until(uint32_t deadline) {
 bool dp() { return REG_READ(GPIO_IN_REG) & DP_MASK; }
 static inline bool dm() { return REG_READ(GPIO_IN_REG) & DM_MASK; }
 
-// Detach the USB Serial/JTAG PHY (and its 1.5 kOhm D+ pull-up) from the pins.
+static BusAcquisition bus_acquisition;
+static BusAcquisition pulse_test_acquisition;
+static int32_t pulse_test_error;
+
+static BusSnapshot bus_snapshot() {
+    return {REG_READ(RTC_CNTL_USB_CONF_REG),
+            REG_READ(USB_SERIAL_JTAG_CONF0_REG),
+            REG_READ(GPIO_ENABLE_REG)};
+}
+BusAcquisition last_bus_acquisition() { return bus_acquisition; }
+BusAcquisition last_pulse_test_acquisition() { return pulse_test_acquisition; }
+int32_t last_pulse_test_error() { return pulse_test_error; }
+
+// 8.2.1-r1: restore the S3's normal internal-PHY routing, then detach the
+// Serial/JTAG pads. The RTC selection can survive a software restart.
+// This is a GPIO acquisition boundary, not a live USB-host shutdown routine.
+// Reference: Arduino ESP32 usb_switch_to_cdc_jtag() and S3 RTC USB_CONF.
+// No eFuse changes, no OTG reset while a host task could be running.
+static void select_serial_phy() {
+    usb_serial_jtag_ll_phy_enable_pad(false);
+    REG_CLR_BIT(RTC_CNTL_USB_CONF_REG,
+                RTC_CNTL_SW_HW_USB_PHY_SEL | RTC_CNTL_SW_USB_PHY_SEL |
+                RTC_CNTL_USB_PAD_ENABLE | RTC_CNTL_USB_PAD_ENABLE_OVERRIDE |
+                RTC_CNTL_USB_PAD_PULL_OVERRIDE | RTC_CNTL_USB_TX_EN_OVERRIDE);
+    REG_CLR_BIT(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_PHY_SEL);
+}
+
 static void usb_phy_detach() {
+    select_serial_phy();
     usb_serial_jtag_pull_override_vals_t off = {};
     usb_serial_jtag_ll_phy_enable_pull_override(&off);
     usb_serial_jtag_ll_phy_enable_pad(false);
 }
 
 void bus_init() {
+    bus_acquisition.before = bus_snapshot();
+    // Release before changing ownership; never briefly drive stale output data.
+    REG_WRITE(GPIO_ENABLE_W1TC_REG, DP_MASK | DM_MASK);
+    REG_WRITE(GPIO_OUT_W1TC_REG, DP_MASK | DM_MASK);
+    usb_phy_detach();
     gpio_config_t io = {};
     io.pin_bit_mask = DP_MASK | DM_MASK;
-    io.mode = GPIO_MODE_INPUT_OUTPUT;
+    io.mode = GPIO_MODE_INPUT;
     io.pull_down_en = GPIO_PULLDOWN_ENABLE;
     io.pull_up_en = GPIO_PULLUP_DISABLE;
     io.intr_type = GPIO_INTR_DISABLE;
-    gpio_config(&io);
-    usb_phy_detach();
+    bus_acquisition.gpio_config_result = gpio_config(&io);
+    // Explicitly reconnect ordinary GPIO output to both pads. key_packet()
+    // controls the output-enable registers itself; RMT takes D+ only later.
+    esp_rom_gpio_connect_out_signal(PIN_DP, SIG_GPIO_OUT_IDX, false, false);
+    esp_rom_gpio_connect_out_signal(PIN_DM, SIG_GPIO_OUT_IDX, false, false);
     gpio_set_drive_capability(PIN_DP, GPIO_DRIVE_CAP_0);
     gpio_set_drive_capability(PIN_DM, GPIO_DRIVE_CAP_0);
     REG_WRITE(GPIO_OUT_W1TC_REG, DP_MASK | DM_MASK);
     REG_WRITE(GPIO_ENABLE_W1TC_REG, DP_MASK | DM_MASK);
+    bus_acquisition.after = bus_snapshot();
 }
 
 void bus_float() {
@@ -92,6 +132,7 @@ static void bus_release() {
 
 void restore_usb_serial() {
     bus_float();
+    select_serial_phy();
     usb_serial_jtag_ll_phy_disable_pull_override();
     usb_serial_jtag_ll_phy_enable_pad(true);
 }
@@ -178,20 +219,33 @@ static bool wait_dp_high(uint32_t timeout_ms) {
 
 KeyResult send_key(KeyStats *s, uint32_t timeout_ms, bool (*poll)(const KeyStats *)) {
     *s = {};
+    s->clock_cycles_per_us = cycles_per_us;
     bus_init();
+    s->acquisition = last_bus_acquisition();
     delay(5);
     if (dp()) return DP_HIGH_AT_START;
     uint32_t start = millis(), last_poll = start;
+    uint32_t previous_slot = 0;
     for (;;) {
         uint32_t slot = cycles();
         key_packet();
+        if (s->packets != 0) {
+            const uint32_t interval = slot - previous_slot;
+            if (interval > s->max_packet_interval_cycles)
+                s->max_packet_interval_cycles = interval;
+        }
+        previous_slot = slot;
         s->packets++;
         wait_until(slot + KEY_SLOT_US * cycles_per_us);
 
         int g = gap_sense(&s->alive);
         if (g == 2) return ANSWER_DP;
         if (g == 1) {
-            if (wait_dp_high(DP_HIGH_TIMEOUT_MS)) return ANSWER_ACK;
+            const uint32_t ack_start = cycles();
+            const bool ack_high = wait_dp_high(DP_HIGH_TIMEOUT_MS);
+            const uint32_t ack_cycles = cycles() - ack_start;
+            if (ack_cycles > s->max_ack_wait_cycles) s->max_ack_wait_cycles = ack_cycles;
+            if (ack_high) return ANSWER_ACK;
             s->false_acks++;  // D- low but no D+ pull-up: not an ACK
             s->alive = false;
         }
@@ -202,7 +256,11 @@ KeyResult send_key(KeyStats *s, uint32_t timeout_ms, bool (*poll)(const KeyStats
         }
         if (now - last_poll >= 100) {
             last_poll = now;
-            if (poll(s)) {
+            const uint32_t poll_start = cycles();
+            const bool cancelled = poll(s);
+            const uint32_t poll_cycles = cycles() - poll_start;
+            if (poll_cycles > s->max_poll_cycles) s->max_poll_cycles = poll_cycles;
+            if (cancelled) {
                 restore_usb_serial();
                 return CANCELLED;
             }
@@ -319,21 +377,35 @@ static void IRAM_ATTR on_falling_edge(void *) {
 
 bool pulse_test(uint32_t *edges, double *period_us) {
     bus_init();
+    pulse_test_acquisition = last_bus_acquisition();
+    pulse_test_error = 0;
     *edges = 0;
     *period_us = 0;
     if (!pulses_start(true)) {
+        pulse_test_error = -1;  // RMT start failed
         pulses_stop();
+        restore_usb_serial();
         return false;
     }
     edge_count = 0;
     esp_err_t err = gpio_install_isr_service(0);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+    if (err == ESP_ERR_INVALID_STATE) err = ESP_OK;  // already installed
+    bool handler_added = false;
+    if (err == ESP_OK) err = gpio_set_intr_type(PIN_DP, GPIO_INTR_NEGEDGE);
+    if (err == ESP_OK) {
+        err = gpio_isr_handler_add(PIN_DP, on_falling_edge, nullptr);
+        handler_added = err == ESP_OK;
+    }
+    if (err == ESP_OK) err = gpio_intr_enable(PIN_DP);
+    if (err != ESP_OK) {
+        pulse_test_error = err;
+        gpio_intr_disable(PIN_DP);
+        if (handler_added) gpio_isr_handler_remove(PIN_DP);
+        gpio_set_intr_type(PIN_DP, GPIO_INTR_DISABLE);
         pulses_stop();
+        restore_usb_serial();
         return false;
     }
-    gpio_set_intr_type(PIN_DP, GPIO_INTR_NEGEDGE);
-    gpio_isr_handler_add(PIN_DP, on_falling_edge, nullptr);
-    gpio_intr_enable(PIN_DP);
     delay(3000);
     gpio_intr_disable(PIN_DP);
     gpio_isr_handler_remove(PIN_DP);

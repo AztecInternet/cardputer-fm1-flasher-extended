@@ -1,4 +1,6 @@
 #include "engine.h"
+#include "usbkey_diagnostic.h"
+#include "development_build.h"
 
 #include <Arduino.h>
 #include <string.h>
@@ -13,12 +15,102 @@ static constexpr uint32_t CHUNK = 16384;
 static uint8_t chunk_buf[CHUNK];
 Unit unit;
 
+// Diagnostic-only RAM record. SD I/O is deferred to the Advanced caller.
+struct UsbKeyDiagnostic {
+    bool active;
+    uint32_t started_ms, key_ms;
+    bool key_returned;
+    usbkey::KeyResult key_result;
+    usbkey::KeyStats stats;
+    bool calibrated;
+    usbkey::PulseResult pulse;
+    bool host_attempted, host_started, host_waited, found;
+    uint16_t vid, pid;
+    bool loader_attempted;
+    ConnectResult loader_result;
+};
+static UsbKeyDiagnostic key_diag;
+
+void usbkey_diagnostic_begin() {
+    key_diag = {};
+    key_diag.active = true;
+    key_diag.started_ms = millis();
+}
+
+static const char *key_result_name(usbkey::KeyResult r) {
+    switch (r) {
+        case usbkey::ANSWER_ACK: return "ANSWER_ACK";
+        case usbkey::ANSWER_DP: return "ANSWER_DP";
+        case usbkey::DP_HIGH_AT_START: return "DP_HIGH_AT_START";
+        case usbkey::TIMEOUT: return "TIMEOUT";
+        case usbkey::CANCELLED: return "CANCELLED";
+        default: return "UNKNOWN";
+    }
+}
+
+static unsigned long diag_us(uint32_t count, uint32_t clock) {
+    return clock ? static_cast<unsigned long>(count / clock) : 0;
+}
+
+bool usbkey_diagnostic_save(const char *outcome) {
+    if (!key_diag.active) return false;
+    key_diag.active = false;
+    const auto &d = key_diag;
+    const auto &k = d.stats;
+    const auto &p = d.pulse;
+    char record[1536];
+    const int n = snprintf(record, sizeof record,
+        "\n--- FM1 USB KEY DIAG %s ---\n"
+        "uptime_start_ms=%lu total_ms=%lu outcome=%s\n"
+        "key=%s key_ms=%lu packets=%lu false_acks=%lu line_alive=%u\n"
+        "clock_cycles_per_us=%lu max_packet_interval_us=%lu max_poll_us=%lu max_ack_wait_us=%lu\n"
+        "gpio_before rtc=%08lX usj=%08lX enable=%08lX\n"
+        "gpio_after rtc=%08lX usj=%08lX enable=%08lX config_result=%ld\n"
+        "cal_attempted=%u pulse_ms=%lld drop_ms=%lld cancelled=%u rmt_error=%u\n"
+        "host_attempted=%u host_started=%u host_waited=%u host_found=%u vid_pid=%04X:%04X\n"
+        "loader_attempted=%u loader_result=%d\n",
+        development_build::IDENTIFIER,
+        (unsigned long)d.started_ms, (unsigned long)(millis() - d.started_ms), outcome,
+        d.key_returned ? key_result_name(d.key_result) : "NOT_RUN",
+        (unsigned long)d.key_ms, (unsigned long)k.packets, (unsigned long)k.false_acks,
+        (unsigned)k.alive, (unsigned long)k.clock_cycles_per_us,
+        diag_us(k.max_packet_interval_cycles, k.clock_cycles_per_us),
+        diag_us(k.max_poll_cycles, k.clock_cycles_per_us),
+        diag_us(k.max_ack_wait_cycles, k.clock_cycles_per_us),
+        (unsigned long)k.acquisition.before.rtc_usb,
+        (unsigned long)k.acquisition.before.serial_jtag,
+        (unsigned long)k.acquisition.before.gpio_enable,
+        (unsigned long)k.acquisition.after.rtc_usb,
+        (unsigned long)k.acquisition.after.serial_jtag,
+        (unsigned long)k.acquisition.after.gpio_enable,
+        (long)k.acquisition.gpio_config_result,
+        (unsigned)d.calibrated, (long long)(d.calibrated ? p.pulse_ms : -1),
+        (long long)(d.calibrated ? p.drop_ms : -1), (unsigned)p.cancelled, (unsigned)p.rmt_error,
+        (unsigned)d.host_attempted, (unsigned)d.host_started, (unsigned)d.host_waited,
+        (unsigned)d.found, (unsigned)d.vid, (unsigned)d.pid,
+        (unsigned)d.loader_attempted, d.loader_attempted ? (int)d.loader_result : -1);
+    if (n <= 0 || n >= (int)sizeof record || !sd_ready()) return false;
+    if (!SD.exists("/fm1") && !SD.mkdir("/fm1")) return false;
+    File f = SD.open("/fm1/usbkey-diagnostics.txt", FILE_APPEND);
+    if (!f) return false;
+    const bool ok = f.write(reinterpret_cast<const uint8_t *>(record), (size_t)n) == (size_t)n;
+    f.close();
+    return ok;
+}
+
 // ---------------------------------------------------------------------------
 // Download mode
 
 EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey::KeyStats *ks) {
     ulog("Sending the key; switch the unit ON.");
+    const uint32_t key_begin = millis();
     usbkey::KeyResult kr = usbkey::send_key(ks, timeout_ms, h.poll);
+    if (key_diag.active) {
+        key_diag.key_returned = true;
+        key_diag.key_result = kr;
+        key_diag.stats = *ks;
+        key_diag.key_ms = millis() - key_begin;
+    }
     switch (kr) {
         case usbkey::DP_HIGH_AT_START:
             ulog("D+ is high: the unit is already on.");
@@ -37,6 +129,10 @@ EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey
          (unsigned long)ks->packets, (unsigned long)ks->false_acks);
     if (h.answered) h.answered(kr == usbkey::ANSWER_ACK);
     usbkey::PulseResult pr = usbkey::calibrate(h.cancel);
+    if (key_diag.active) {
+        key_diag.calibrated = true;
+        key_diag.pulse = pr;
+    }
     if (pr.rmt_error) {
         usbkey::restore_usb_serial();
         ulog("Could not start the pulse generator.");
@@ -98,41 +194,31 @@ static ConnectResult finish_connect(jl::Info *info, char *err, size_t errlen) {
     return CONN_OK;
 }
 
-ConnectResult connect(jl::Info *info, char *err, size_t errlen) {
+static ConnectResult connect_common(bool midi, jl::Info *info, char *err, size_t errlen) {
     usbkey::bus_float();
-    if (!host::start()) {
+    const bool diag = !midi && key_diag.active;
+    if (diag) key_diag.host_attempted = true;
+    const bool started = host::start();
+    if (diag) key_diag.host_started = started;
+    if (!started) {
         snprintf(err, errlen, "could not start the USB host");
         ulog("%s", err);
         return CONN_HOST_ERROR;
     }
     uint16_t vid = 0, pid = 0;
-    if (!host::wait_device(12000, &vid, &pid, ulog, err, errlen)) {
+    const bool found = midi ? host::wait_or_softkey(12000, &vid, &pid, ulog, err, errlen)
+                            : host::wait_device(12000, &vid, &pid, ulog, err, errlen);
+    if (diag) {
+        key_diag.host_waited = true;
+        key_diag.found = found;
+        key_diag.vid = vid;
+        key_diag.pid = pid;
+    }
+    if (!found) {
         ulog("%s", err);
-        if (vid) {
+        if (!midi && vid) {
             ulog("Device %04X:%04X: not the download mode", vid, pid);
-            return CONN_NOT_ROM;
         }
-        return CONN_NO_DEVICE;
-    }
-    ulog("USB device %04X:%04X", vid, pid);
-    if (vid != 0x4C4A || pid != 0x8057) {
-        snprintf(err, errlen, "%04X:%04X is not the download mode", vid, pid);
-        ulog("%s", err);
-        return CONN_NOT_ROM;
-    }
-    return finish_connect(info, err, errlen);
-}
-
-ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {
-    usbkey::bus_float();
-    if (!host::start()) {
-        snprintf(err, errlen, "could not start the USB host");
-        ulog("%s", err);
-        return CONN_HOST_ERROR;
-    }
-    uint16_t vid = 0, pid = 0;
-    if (!host::wait_or_softkey(12000, &vid, &pid, ulog, err, errlen)) {
-        ulog("%s", err);
         return vid ? CONN_NOT_ROM : CONN_NO_DEVICE;
     }
     ulog("USB device %04X:%04X", vid, pid);
@@ -141,7 +227,25 @@ ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {
         ulog("%s", err);
         return CONN_NOT_ROM;
     }
-    return finish_connect(info, err, errlen);
+    const ConnectResult result = finish_connect(info, err, errlen);
+    if (diag) {
+        key_diag.loader_attempted = true;
+        key_diag.loader_result = result;
+    }
+    return result;
+}
+
+ConnectResult connect(jl::Info *info, char *err, size_t errlen) {
+    return connect_common(false, info, err, errlen);
+}
+
+ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {
+    return connect_common(true, info, err, errlen);
+}
+
+void reset_session() {
+    unit = {MODEL_UNKNOWN, "unknown unit", "no active connection"};
+    jl::reset_session();
 }
 
 bool keepalive() { return jl::ping() || host::connected(); }

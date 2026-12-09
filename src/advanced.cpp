@@ -6,7 +6,10 @@
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "connected_device_ui.h"
+#include "connected_session.h"
 #include "engine.h"
+#include "usbkey_diagnostic.h"
+#include "development_build.h"
 #include "flasher.h"
 #include "help_ui.h"
 #include "inspector_fonts.h"
@@ -54,15 +57,14 @@ static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.endWrite();
 }
 
-static uint32_t key_start_ms;
-
-static bool key_poll(const usbkey::KeyStats *s) {
-    static uint32_t last_draw;
+// 8.2.1-r2: keep display drawing outside the time-sensitive key loop.
+// Retain the existing yield cadence and keyboard/G0 cancellation so the
+// only experimental change is removal of the live status redraw.
+static bool key_poll(const usbkey::KeyStats *) {
+    static uint32_t last_yield;
     uint32_t now = millis();
-    if (now - last_draw > 500) {
-        last_draw = now;
-        ui::status("%lu packets %lus line %s", (unsigned long)s->packets,
-                   (unsigned long)((now - key_start_ms) / 1000), s->alive ? "alive" : "-");
+    if (now - last_yield > 500) {
+        last_yield = now;
         vTaskDelay(1);
     }
     return ui::any_key_cancel();
@@ -77,7 +79,6 @@ static bool enter_download_mode() {
     ui::console("Sending key", TFT_YELLOW);
     ulog("Switch the unit ON now.");
     ulog("Any key or G0 cancels.");
-    key_start_ms = millis();
     usbkey::KeyStats ks;
     engine::EnterResult r = engine::enter_download_mode({key_poll, calibrating, g0_cancel}, KEY_TIMEOUT_MS, &ks);
     switch (r) {
@@ -530,13 +531,10 @@ static RescueResult rescue(const jl::Info &info) {
     return RESCUE_COMPLETE;
 }
 
-static void connected_menu(const jl::Info &info) {
-    const bool fm1_allowed = engine::fm1_operation_allowed(unit.model);
-    static connected_device_ui::DetailSnapshot information_detail;
-    static connected_device_ui::DetailSnapshot backup_detail;
-    information_detail = connected_device_ui::DetailSnapshot{};
-    backup_detail = connected_device_ui::DetailSnapshot{};
-    prepare_device_information(info, &information_detail);
+static connected_session::EndReason connected_menu(
+        const jl::Info &info, connected_session::State *session) {
+    const bool fm1_allowed = connected_session::fm1_operations_allowed(*session);
+    prepare_device_information(info, &session->information_detail);
     connected_device_ui::State state = connected_device_ui::initial_state();
     uint32_t marquee_started = millis();
     int last_marquee_offset = -1;
@@ -556,11 +554,11 @@ static void connected_menu(const jl::Info &info) {
                 static_cast<connected_device_ui::Operation>(state.selection);
             const connected_device_ui::DetailSnapshot *snapshot =
                 connected_device_ui::detail_for_operation(
-                    selected, information_detail, backup_detail);
+                    selected, session->information_detail, session->backup_detail);
             if (snapshot) {
-                if (!show_detail_snapshot(*snapshot)) return;
+                if (!show_detail_snapshot(*snapshot)) return connected_session::END_DISCONNECTED;
             } else if (!show_operation_help(selected)) {
-                return;
+                return connected_session::END_DISCONNECTED;
             }
             marquee_started = millis();
             last_marquee_offset = -1;
@@ -568,7 +566,7 @@ static void connected_menu(const jl::Info &info) {
             ui::wait_released();
         } else if (effect == connected_device_ui::EFFECT_EXIT) {
             ulog("Left in download mode.");
-            return;
+            return connected_session::END_USER_EXIT;
         } else if (effect == connected_device_ui::EFFECT_SELECT) {
             if (!connected_device_ui::available(operation, fm1_allowed)) {
                 const char *reason = unit.model == engine::MODEL_SMK37
@@ -577,9 +575,11 @@ static void connected_menu(const jl::Info &info) {
                 ulog("%s", reason);
                 if (!wait_connected_message("Operation Blocked", "BLOCKED", reason,
                                             "Device identity failed closed.",
-                                            "Nothing was changed.", true)) return;
+                                            "Nothing was changed.", true))
+                    return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_INFORMATION) {
-                if (!show_detail_snapshot(information_detail)) return;
+                if (!show_detail_snapshot(session->information_detail))
+                    return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_BACKUP) {
                 ui::wait_released();
                 ui::clear_log();
@@ -591,13 +591,14 @@ static void connected_menu(const jl::Info &info) {
                 char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
                 ui::copy_log_text(diagnostics, sizeof diagnostics);
                 connected_device_ui::set_detail(
-                    &backup_detail, connected_device_ui::OPERATION_BACKUP,
+                    &session->backup_detail, connected_device_ui::OPERATION_BACKUP,
                     "Flash Backup", ok ? "COMPLETE" : "FAILED",
                     ok ? "Verified backup saved to SD. Connected flash was not modified."
                        : "Backup was not completed. No device write was attempted.",
                     ok ? file : diagnostics,
                     ok ? diagnostics : nullptr);
-                if (!show_detail_snapshot(backup_detail)) return;
+                if (!show_detail_snapshot(session->backup_detail))
+                    return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_RESCUE) {
                 ui::wait_released();
                 const RescueResult result = rescue(info);
@@ -614,7 +615,8 @@ static void connected_menu(const jl::Info &info) {
                                             result == RESCUE_COMPLETE
                                                 ? "Restart device to boot the installed loader."
                                                 : "Review Details before another attempt.",
-                                            "Protected-region policy remains enforced.", true)) return;
+                                            "Protected-region policy remains enforced.", true))
+                    return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_RESTART) {
                 ui::wait_released();
                 char err[96];
@@ -630,9 +632,10 @@ static void connected_menu(const jl::Info &info) {
                 } else if (!wait_connected_message(
                                "Restart Device", "FAILED", "Device restart failed.", err,
                                "Open Details for the diagnostic log.", true)) {
-                    return;
+                    return connected_session::END_DISCONNECTED;
                 }
-                return;
+                return restarted ? connected_session::END_RESTART_SENT
+                                 : connected_session::END_USER_EXIT;
             }
             marquee_started = millis();
             last_marquee_offset = -1;
@@ -654,45 +657,80 @@ static void connected_menu(const jl::Info &info) {
         delay(15);
         if (!service_connected_keepalive(&last_ping)) {
             ulog("The unit was disconnected.");
-            return;
+            return connected_session::END_DISCONNECTED;
         }
     }
 }
 
-static void run_session() {
-    if (!enter_download_mode()) return;
-    ui::status("Connecting...");
-    jl::Info info;
-    char err[96];
-    engine::ConnectResult c = engine::connect(&info, err, sizeof err);
-    if (c != engine::CONN_OK) {
-        ui::console(c == engine::CONN_LOADER_FAILED ? "Loader failed" : "No connection", TFT_RED);
-        ulog("%s", err);
-        return;
-    }
-    ui::console("Connected", TFT_GREEN);
-    ulog("Unit: %s (%s)", unit.name, unit.why);
-    ulog("Flash: %06lX %s", (unsigned long)info.flash_id, engine::flash_chip_name(info.flash_id));
-    connected_menu(info);
-}
-
-static void run_midi_session() {
+static bool prepare_midi_connection() {
     ui::clear_log();
     ui::console("MIDI Soft-Key", TFT_YELLOW);
     ulog("Connect powered-on unit via USB-C.");
     ui::status("Sending MIDI soft key...");
-    jl::Info info;
-    char err[96];
-    engine::ConnectResult c = engine::connect_midi(&info, err, sizeof err);
-    if (c != engine::CONN_OK) {
-        ui::console(c == engine::CONN_LOADER_FAILED ? "Loader failed" : "MIDI failed", TFT_RED);
-        ulog("%s", err);
+    return true;
+}
+
+static void close_connected_session(connected_session::State *session,
+                                    connected_session::EndReason reason) {
+    connected_session::finish(session, reason);
+    engine::reset_session();
+    connected_session::cleanup(session);
+}
+
+static void run_connected_session(connected_session::Method method) {
+    // Detail snapshots are deliberately static: together they are several KiB,
+    // and begin()/cleanup() still guarantee a fresh bounded session each time.
+    static connected_session::State session;
+    connected_session::begin(&session, method);
+    engine::reset_session();
+    const bool diagnostic = method == connected_session::METHOD_USB_KEY;
+    if (diagnostic) engine::usbkey_diagnostic_begin();
+    const bool prepared = method == connected_session::METHOD_USB_KEY
+                              ? enter_download_mode()
+                              : prepare_midi_connection();
+    if (!connected_session::preparation_finished(&session, prepared)) {
+        if (diagnostic && !engine::usbkey_diagnostic_save("PREPARATION_NOT_COMPLETED"))
+            ulog("USB key diagnostic SD save failed.");
+        close_connected_session(&session, connected_session::END_CANCELLED);
         return;
     }
+    if (method == connected_session::METHOD_USB_KEY) ui::status("Connecting...");
+    jl::Info info = {};
+    char err[96];
+    const engine::ConnectResult c = method == connected_session::METHOD_USB_KEY
+                                        ? engine::connect(&info, err, sizeof err)
+                                        : engine::connect_midi(&info, err, sizeof err);
+    if (diagnostic && c != engine::CONN_OK) {
+        if (!engine::usbkey_diagnostic_save(c == engine::CONN_NOT_ROM ? "NOT_ROM" :
+                c == engine::CONN_NO_DEVICE ? "NO_DEVICE" :
+                c == engine::CONN_HOST_ERROR ? "HOST_ERROR" : "LOADER_FAILED"))
+            ulog("USB key diagnostic SD save failed.");
+    }
+    if (c != engine::CONN_OK) {
+        ui::console(c == engine::CONN_LOADER_FAILED
+                        ? "Loader failed"
+                        : method == connected_session::METHOD_USB_MIDI ? "MIDI failed"
+                                                                       : "No connection",
+                    TFT_RED);
+        ulog("%s", err);
+        close_connected_session(&session, connected_session::END_CONNECTION_FAILED);
+        return;
+    }
+    if (!connected_session::connection_finished(&session, unit.model)) {
+        if (diagnostic && !engine::usbkey_diagnostic_save("IDENTITY_REJECTED"))
+            ulog("USB key diagnostic SD save failed.");
+        ui::console("Device rejected", TFT_RED);
+        ulog("Unidentified device: %s (%s).", unit.name, unit.why);
+        ulog("No connected-device operation was made available.");
+        close_connected_session(&session, connected_session::END_UNIDENTIFIED_DEVICE);
+        return;
+    }
+    if (diagnostic && !engine::usbkey_diagnostic_save("CONNECTED"))
+        ulog("USB key diagnostic SD save failed.");
     ui::console("Connected", TFT_GREEN);
     ulog("Unit: %s (%s)", unit.name, unit.why);
     ulog("Flash: %06lX %s", (unsigned long)info.flash_id, engine::flash_chip_name(info.flash_id));
-    connected_menu(info);
+    close_connected_session(&session, connected_menu(info, &session));
 }
 
 static void run_midi_identity() {
@@ -765,22 +803,49 @@ static void run_pin_test() {
     while (!ui::read_key()) delay(20);
 }
 
+static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {
+    const auto a = usbkey::last_pulse_test_acquisition();
+    char record[512];
+    const int n = snprintf(record, sizeof record,
+        "\n--- FM1 USB PULSE TEST %s ---\n"
+        "uptime_ms=%lu measured=%u edges=%lu period_us=%.3f error=%ld\n"
+        "gpio_before rtc=%08lX usj=%08lX enable=%08lX\n"
+        "gpio_after rtc=%08lX usj=%08lX enable=%08lX config_result=%ld\n",
+        development_build::IDENTIFIER, (unsigned long)millis(),
+        (unsigned)measured, (unsigned long)edges, period,
+        (long)usbkey::last_pulse_test_error(),
+        (unsigned long)a.before.rtc_usb, (unsigned long)a.before.serial_jtag,
+        (unsigned long)a.before.gpio_enable, (unsigned long)a.after.rtc_usb,
+        (unsigned long)a.after.serial_jtag, (unsigned long)a.after.gpio_enable,
+        (long)a.gpio_config_result);
+    if (n <= 0 || n >= (int)sizeof record || !sd_ready()) return false;
+    if (!SD.exists("/fm1") && !SD.mkdir("/fm1")) return false;
+    File f = SD.open("/fm1/usbkey-diagnostics.txt", FILE_APPEND);
+    if (!f) return false;
+    const bool ok = f.write(reinterpret_cast<const uint8_t *>(record), (size_t)n) == (size_t)n;
+    f.close();
+    return ok;
+}
+
 static void run_pulse_test() {
     ui::clear_log();
     ui::console("Pulse test", TFT_YELLOW);
     ulog("Measuring for 3 s, nothing plugged in.");
-    uint32_t n;
-    double period;
-    if (!usbkey::pulse_test(&n, &period)) {
+    uint32_t n = 0;
+    double period = 0;
+    const bool measured = usbkey::pulse_test(&n, &period);
+    if (!measured) {
         ui::console("Pulse test FAILED", TFT_RED);
-        ulog("Could not start the pulse generator.");
+        ulog("Pulse test setup error: %ld", (long)usbkey::last_pulse_test_error());
     } else {
         double ppm = (period - 1000.0) * 1000.0;
         bool ok = n > 2900 && n < 3100 && ppm > -500 && ppm < 500;
         ui::console(ok ? "Pulse test OK" : "Pulse test CHECK", ok ? TFT_GREEN : TFT_ORANGE);
         ulog("%lu edges, period %.3f us", (unsigned long)n, period);
-        ulog("error %+.0f ppm (USB FS allows 2500)", ppm);
+        if (n >= 2) ulog("error %+.0f ppm (USB FS allows 2500)", ppm);
+        else ulog("No usable pulse measurement.");
     }
+    if (!save_pulse_diagnostic(measured, n, period)) ulog("Pulse diagnostic SD save failed.");
     ui::status("Any key: back");
     while (!ui::read_key()) delay(20);
 }
@@ -817,6 +882,7 @@ static void run_console_logs() {
 }
 
 static void end_session() {
+    engine::reset_session();
     ui::status("Any key: restart the Cardputer");
     ui::wait_released();
     while (!ui::read_key()) delay(20);
@@ -852,11 +918,11 @@ void run() {
 
         if (act == advanced_ui::ACTION_USB_KEY) {
             ui::wait_released();
-            run_session();
+            run_connected_session(connected_session::METHOD_USB_KEY);
             end_session();
         } else if (act == advanced_ui::ACTION_USB_MIDI) {
             ui::wait_released();
-            run_midi_session();
+            run_connected_session(connected_session::METHOD_USB_MIDI);
             end_session();
         } else if (act == advanced_ui::ACTION_RAW_SD_FLASH) {
             ui::wait_released();
