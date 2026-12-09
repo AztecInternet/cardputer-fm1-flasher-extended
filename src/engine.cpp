@@ -261,8 +261,8 @@ static const char *model_hint(uint32_t jedec, bool trimdat, bool trimcopy) {
 }
 
 // Reads the whole flash into path; returns its CRC32 (and the model marks).
-static bool read_to_file(const char *path, uint32_t *crc, bool *trimdat, bool *trimcopy, Progress progress,
-                         uint32_t pass) {
+static bool read_to_file(const char *path, uint32_t *crc, bool *trimdat, bool *trimcopy,
+                         Progress progress, BackupProgress backup_progress, uint32_t pass) {
     File f = SD.open(path, FILE_WRITE);
     if (!f) {
         ulog("Cannot create %s", path);
@@ -287,13 +287,14 @@ static bool read_to_file(const char *path, uint32_t *crc, bool *trimdat, bool *t
         if (a <= 0xFF000 && 0xFF000 + 8 <= a + CHUNK) *trimcopy = memcmp(chunk_buf + (0xFF000 - a), "TRIMCOPY", 8) == 0;
         // reading is most of the work; a second pass (rare) starts the bar again
         if (progress) progress(a + CHUNK, FLASH_SIZE + FLASH_SIZE / 8);
+        if (backup_progress) backup_progress(BACKUP_READING_AND_SAVING, a + CHUNK, FLASH_SIZE);
     }
     f.close();
     ulog("Read 1 MiB in %lu ms (pass %lu)", (unsigned long)(millis() - t0), (unsigned long)pass);
     return true;
 }
 
-static bool file_crc(const char *path, uint32_t *crc) {
+static bool file_crc(const char *path, uint32_t *crc, BackupProgress progress) {
     File f = SD.open(path, FILE_READ);
     if (!f || f.size() != FLASH_SIZE) return false;
     *crc = 0;
@@ -303,12 +304,15 @@ static bool file_crc(const char *path, uint32_t *crc) {
             return false;
         }
         *crc = jl::crc32_update(*crc, chunk_buf, CHUNK);
+        if (progress) progress(BACKUP_VERIFYING_SD, a + CHUNK, FLASH_SIZE);
     }
     f.close();
     return true;
 }
 
-bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_marks, Progress progress) {
+static bool backup_common(const jl::Info &info, char *out_path, size_t pathlen,
+                          bool *smk37_marks, Progress progress,
+                          BackupProgress backup_progress) {
     if (!sd_ready()) {
         ulog("No SD card: insert one (FAT32), try again.");
         return false;
@@ -329,7 +333,7 @@ bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_ma
     uint32_t crc = 0;
     bool ok = false;
     for (uint32_t pass = 1; pass <= 2 && !ok; pass++) {
-        if (!read_to_file(path, &crc, &trimdat, &trimcopy, progress, pass)) return false;
+        if (!read_to_file(path, &crc, &trimdat, &trimcopy, progress, backup_progress, pass)) return false;
         ok = crc == chip_crc;
         if (!ok) ulog("Pass %lu: CRC %08lX, chip says %08lX", (unsigned long)pass, (unsigned long)crc, (unsigned long)chip_crc);
     }
@@ -338,7 +342,7 @@ bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_ma
         return false;
     }
     uint32_t back;
-    if (!file_crc(path, &back) || back != chip_crc) {
+    if (!file_crc(path, &back, backup_progress) || back != chip_crc) {
         ulog("Read back from SD does not match: NOT valid.");
         return false;
     }
@@ -363,6 +367,16 @@ bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_ma
     ulog("OK: CRC32 %08lX matches the chip.", (unsigned long)chip_crc);
     ulog("Unit: %s", model_hint(info.flash_id, trimdat, trimcopy));
     return true;
+}
+
+bool backup(const jl::Info &info, char *out_path, size_t pathlen,
+            bool *smk37_marks, Progress progress) {
+    return backup_common(info, out_path, pathlen, smk37_marks, progress, nullptr);
+}
+
+bool backup(const jl::Info &info, char *out_path, size_t pathlen,
+            bool *smk37_marks, BackupProgress progress) {
+    return backup_common(info, out_path, pathlen, smk37_marks, nullptr, progress);
 }
 
 }  // namespace engine

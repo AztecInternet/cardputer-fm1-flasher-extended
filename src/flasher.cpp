@@ -4,12 +4,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "backup_recovery_ui.h"
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "engine.h"
 #include "firmware_dispatch.h"
 #include "fm1_installation_ui.h"
 #include "fw_file.h"
+#include "inspector_fonts.h"
 #include "modes.h"
 #include "sd_firmware_browser_ui.h"
 #include "sd_readonly.h"
@@ -21,6 +23,8 @@ namespace flasher {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 static sdreadonly::FirmwareCatalog catalog;
+static backup_recovery_ui::Operation progress_operation =
+    backup_recovery_ui::OPERATION_RAW_INSTALL;
 
 struct SdStream : fw::Stream {
     File f;
@@ -61,17 +65,22 @@ static bool key_poll(const usbkey::KeyStats *) {
 
 static void calibrating(bool) { ui::console("Calibrating", TFT_YELLOW); }
 static bool g0_cancel() { return ui::g0_pressed(); }
-static void read_progress(uint32_t done, uint32_t total) {
-    ui::status("Backup %3lu%%", (unsigned long)(done * 100 / (total ? total : 1)));
+static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation,
+        stage == engine::BACKUP_VERIFYING_SD
+            ? backup_recovery_ui::STAGE_VERIFYING_BACKUP
+            : backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP,
+        done, total));
 }
 static void compare_progress(uint32_t done, uint32_t total) {
-    ui::status("Comparing %lu/%lu", (unsigned long)done, (unsigned long)total);
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, done, total));
 }
 static void write_progress(uint32_t done, uint32_t total) {
-    if (battery_monitor::active_write_warning(millis()))
-        ui::status("LOW BATTERY - writing %lu/%lu", (unsigned long)done, (unsigned long)total);
-    else
-        ui::status("Writing %lu/%lu - keep ON", (unsigned long)done, (unsigned long)total);
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_ERASING_WRITING_VERIFYING,
+        done, total), battery_monitor::active_write_warning(millis()));
 }
 
 static int wait_choice(const char *keys) {
@@ -84,6 +93,55 @@ static int wait_choice(const char *keys) {
         if (millis() - last_ping > 1000) {
             last_ping = millis();
             if (!engine::keepalive()) return 0;
+        }
+    }
+}
+
+static bool wait_result(const backup_recovery_ui::ResultPresentation &result,
+                        const char *detail1 = nullptr, const char *detail2 = nullptr,
+                        bool keepalive = true) {
+    char diagnostics[384] = {};
+    ui::copy_log_text(diagnostics, sizeof diagnostics);
+    const backup_recovery_ui::DetailsText details = backup_recovery_ui::details_text(
+        result, detail1, detail2, diagnostics);
+    backup_recovery_ui::draw_result(result, detail1, detail2);
+    ui::wait_released();
+    uint32_t last_ping = millis();
+    for (;;) {
+        const backup_recovery_ui::ResultEffect effect =
+            backup_recovery_ui::result_effect(ui::read_key(), result);
+        if (effect == backup_recovery_ui::RESULT_EFFECT_ACKNOWLEDGE) {
+            ui::wait_released();
+            return true;
+        }
+        if (effect == backup_recovery_ui::RESULT_EFFECT_DETAILS) {
+            backup_recovery_ui::DetailsViewport viewport;
+            backup_recovery_ui::draw_details(result.header, details, viewport);
+            ui::wait_released();
+            for (;;) {
+                const int key = ui::read_key();
+                const contextual_ui::Input input = contextual_ui::map_key(key);
+                if (backup_recovery_ui::details_back_requested(key)) break;
+                if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) &&
+                    backup_recovery_ui::scroll_details(
+                        &viewport, input == contextual_ui::INPUT_UP ? -1 : 1,
+                        backup_recovery_ui::details_line_count(
+                            inspector_fonts::Barlow15, details))) {
+                    backup_recovery_ui::draw_details(result.header, details, viewport);
+                }
+                delay(20);
+                if (keepalive && millis() - last_ping > 1000) {
+                    last_ping = millis();
+                    if (!engine::keepalive()) return false;
+                }
+            }
+            backup_recovery_ui::draw_result(result, detail1, detail2);
+            ui::wait_released();
+        }
+        delay(20);
+        if (keepalive && millis() - last_ping > 1000) {
+            last_ping = millis();
+            if (!engine::keepalive()) return false;
         }
     }
 }
@@ -217,12 +275,16 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     // Mandatory backup before writing
     char bak[48] = {};
     bool smk37_marks = false;
-    if (!engine::backup(info, bak, sizeof(bak), &smk37_marks, read_progress)) {
+    progress_operation = backup_recovery_ui::OPERATION_RAW_INSTALL_BACKUP;
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
+    if (!engine::backup(info, bak, sizeof(bak), &smk37_marks, backup_progress)) {
         stream.close();
-        ui::console("Backup failed", TFT_RED);
         ulog("Nothing written.");
-        ui::status("Any key: restart");
-        wait_choice("\n\x1b");
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, backup_recovery_ui::OUTCOME_BACKUP_FAILED,
+            false, false, false);
+        wait_result(result, "No verified backup file was created.");
         modes::restart_into(modes::GUIDED);
     }
     if (!engine::backup_identity_safe(engine::unit.model, smk37_marks)) {
@@ -232,6 +294,15 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ulog("Nothing written.");
         ui::status("Any key: restart");
         wait_choice("\n\x1b");
+        modes::restart_into(modes::GUIDED);
+    }
+    char backup_line[72];
+    snprintf(backup_line, sizeof backup_line, "%s", bak);
+    const auto backup_result = backup_recovery_ui::result_presentation(
+        progress_operation, backup_recovery_ui::OUTCOME_SUCCESS,
+        true, true, false, true, true);
+    if (!wait_result(backup_result, backup_line, "CRC32 matched the connected flash.")) {
+        stream.close();
         modes::restart_into(modes::GUIDED);
     }
 
@@ -248,24 +319,35 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         &sctx,
     };
 
-    ui::status("Comparing sectors...");
+    progress_operation = backup_recovery_ui::OPERATION_RAW_INSTALL;
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, 0, writer::SECTORS));
     writer::Plan plan;
     if (!writer::plan_source(src, &plan, compare_progress, err, sizeof(err))) {
         stream.close();
-        ui::console("Compare failed", TFT_RED);
         ulog("%s", err);
-        ui::status("Any key: restart");
-        wait_choice("\n\x1b");
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, backup_recovery_ui::OUTCOME_RECOVERY_FAILED,
+            true, false, false);
+        wait_result(result, backup_line, err);
         modes::restart_into(modes::GUIDED);
     }
 
     if (!plan.to_write && !plan.to_erase) {
         stream.close();
-        ui::console("Already up to date", TFT_GREEN);
         ulog("Flash already matches %s.", entry.name);
-        jl::restart(err, sizeof(err));
-        ui::status("Any key: restart");
-        wait_choice("\n\x1b");
+        backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+            progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+        const bool restarted = jl::restart(err, sizeof(err));
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, restarted ? backup_recovery_ui::OUTCOME_NO_CHANGE
+                                          : backup_recovery_ui::OUTCOME_RESTART_FAILED,
+            true, true, restarted);
+        char no_change_backup[72];
+        snprintf(no_change_backup, sizeof no_change_backup, "Backup: %s", bak + 5);
+        wait_result(result, no_change_backup,
+                    restarted ? "Firmware already matched; restart was sent." : err,
+                    false);
         modes::restart_into(modes::GUIDED);
     }
 
@@ -280,35 +362,57 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     if (ch != '\n' && ch != 'y') {
         stream.close();
         ulog("Cancelled: nothing written.");
-        jl::restart(err, sizeof(err));
+        backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+            progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+        const bool restarted = jl::restart(err, sizeof(err));
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
+            true, true, restarted);
+        wait_result(result, backup_line, restarted ? "Device restart command was sent." : err,
+                    !restarted);
         modes::restart_into(modes::GUIDED);
     }
     if (!battery_protection::allow_start(battery_protection::OPERATION_RAW_INSTALL)) {
         stream.close();
         ulog("Cancelled: nothing written.");
-        jl::restart(err, sizeof(err));
+        backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+            progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+        const bool restarted = jl::restart(err, sizeof(err));
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
+            true, true, restarted);
+        wait_result(result, backup_line, restarted ? "Device restart command was sent." : err,
+                    !restarted);
         modes::restart_into(modes::GUIDED);
     }
 
-    ui::clear_log();
-    ui::console("Flashing...", TFT_YELLOW);
+    progress_operation = backup_recovery_ui::OPERATION_RAW_INSTALL;
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_ERASING_WRITING_VERIFYING,
+        0, plan.to_write + plan.to_erase));
     uint32_t t0 = millis();
     if (!writer::apply_source(src, plan, ulog, write_progress, err, sizeof(err))) {
         stream.close();
-        ui::console("FLASH FAILED", TFT_RED);
         ulog("%s", err);
         ulog("Do NOT switch unit off!");
-        ui::status("Any key: restart");
-        wait_choice("\n\x1b");
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, backup_recovery_ui::recovery_failure_outcome(err),
+            true, false, false);
+        wait_result(result, backup_line, err);
         modes::restart_into(modes::GUIDED);
     }
     stream.close();
-    jl::restart(err, sizeof(err));
-    ui::console("Flash complete!", TFT_GREEN);
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+    const bool restarted = jl::restart(err, sizeof(err));
     ulog("Done in %lu s. Unit restarted.", (unsigned long)((millis() - t0) / 1000));
-    ui::status("ENTER finish");
-    ui::wait_released();
-    while (!ui::read_key()) delay(20);
+    const auto result = backup_recovery_ui::result_presentation(
+        progress_operation, restarted ? backup_recovery_ui::OUTCOME_SUCCESS
+                                      : backup_recovery_ui::OUTCOME_RESTART_FAILED,
+        true, true, restarted);
+    wait_result(result, backup_line,
+                restarted ? "Firmware verified and device restart was sent." : err,
+                !restarted);
     modes::restart_into(modes::GUIDED);
 }
 

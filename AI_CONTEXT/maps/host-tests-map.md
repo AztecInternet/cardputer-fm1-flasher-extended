@@ -55,6 +55,19 @@ Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `
 - L329: `bool component_and_node_limits() {`
 - L332: `MemoryStream bad_stream(std::move(too_many));`
 
+### `tests/backup_recovery_ui_test.cpp` (205 lines)
+Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`
+- L17: `bool progress_is_measured_and_truthful() {`
+- L44: `bool progress_bounds_and_cancellation_availability() {`
+- L57: `bool completion_requires_deliberate_acknowledgement() {`
+- L75: `bool outcomes_remain_distinct() {`
+- L91: `bool continuation_and_geometry_fit() {`
+- L104: `bool all_fixed_presentations_fit_measured_regions() {`
+- L148: `bool details_wrap_long_paths_and_unbroken_strings_losslessly() {`
+- L171: `bool details_scrolling_and_back_boundaries() {`
+- L187: `void run(const char *name, bool (*test)()) {`
+- L194: `int main() {`
+
 ### `tests/battery_policy_test.cpp` (77 lines)
 Includes: `battery_policy.h`, `stdio.h`
 - L12: `bool thresholds_are_inclusive_and_configurable() {`

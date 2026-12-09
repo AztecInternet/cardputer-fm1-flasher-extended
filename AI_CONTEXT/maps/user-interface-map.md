@@ -2,31 +2,31 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (956 lines)
-Includes: `advanced.h`, `advanced_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `flasher.h`
-- L28: `namespace advanced {`
-- L32: `static void draw_adv_menu(const advanced_ui::State &state) {`
-- L63: `static bool key_poll(const usbkey::KeyStats *) {`
-- L77: `static bool enter_download_mode() {`
-- L105: `static void run_handoff() {`
-- L115: `static void read_progress(uint32_t done, uint32_t total) {`
-- L118: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L121: `static void write_progress(uint32_t done, uint32_t total) {`
-- L134: `static bool service_connected_keepalive(uint32_t *last_ping) {`
-- L141: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
-- L319: `static bool show_operation_help(connected_device_ui::Operation operation) {`
-- L326: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
-- L404: `enum RescueResult : uint8_t {`
-- L412: `static RescueResult rescue(const jl::Info &info) {`
-- L665: `static bool prepare_midi_connection() {`
-- L680: `static void run_connected_session(connected_session::Method method) {`
-- L736: `static void run_midi_identity() {`
-- L794: `static void run_pin_test() {`
-- L806: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
-- L830: `static void run_pulse_test() {`
-- L853: `static void run_console_logs() {`
-- L884: `static void end_session() {`
-- L892: `void run() {`
+### `src/advanced.cpp` (1041 lines)
+Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
+- L29: `namespace advanced {`
+- L35: `static void draw_adv_menu(const advanced_ui::State &state) {`
+- L66: `static bool key_poll(const usbkey::KeyStats *) {`
+- L80: `static bool enter_download_mode() {`
+- L108: `static void run_handoff() {`
+- L118: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L126: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L130: `static void write_progress(uint32_t done, uint32_t total) {`
+- L144: `static bool service_connected_keepalive(uint32_t *last_ping) {`
+- L151: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
+- L373: `static bool show_operation_help(connected_device_ui::Operation operation) {`
+- L380: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
+- L458: `static bool acknowledge_rescue_backup(const char *path) {`
+- L465: `enum RescueResult : uint8_t {`
+- L750: `static bool prepare_midi_connection() {`
+- L765: `static void run_connected_session(connected_session::Method method) {`
+- L821: `static void run_midi_identity() {`
+- L879: `static void run_pin_test() {`
+- L891: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
+- L915: `static void run_pulse_test() {`
+- L938: `static void run_console_logs() {`
+- L969: `static void end_session() {`
+- L977: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -63,6 +63,49 @@ Includes: `stdint.h`, `help_ui.h`
 - L74: `const char *title(Menu menu);`
 - L75: `const char *label(Menu menu, uint8_t item);`
 - L76: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item);`
+
+### `src/backup_recovery_ui.cpp` (375 lines)
+Includes: `backup_recovery_ui.h`, `string.h`, `stdio.h`, `help_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+- L5: `namespace backup_recovery_ui {`
+- L7: `uint8_t measured_percent(uint32_t done, uint32_t total) {`
+- L15: `const char *backup_title(Operation operation) {`
+- L20: `const char *operation_title(Operation operation) {`
+- L32: `bool backup_operation(Operation operation) {`
+- L79: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation) {`
+- L167: `contextual_ui::Actions result_actions(const ResultPresentation &presentation) {`
+- L172: `ResultEffect result_effect(int key, const ResultPresentation &presentation) {`
+- L181: `Outcome recovery_failure_outcome(const char *diagnostic) {`
+- L190: `int header_title_width(const ui_type::Font &status_font, const char *status) {`
+- L217: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text) {`
+- L244: `uint16_t details_maximum_scroll(uint16_t line_count) {`
+- L249: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count) {`
+- L263: `bool details_back_requested(int key) {`
+- L279: `namespace backup_recovery_ui {`
+- L282: `void draw_body_line(int y, const char *value, uint16_t color) {`
+- L290: `void draw_progress(const ProgressPresentation &presentation, bool low_battery) {`
+
+### `src/backup_recovery_ui.h` (125 lines)
+Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
+- L9: `namespace backup_recovery_ui {`
+- L29: `enum Operation : uint8_t {`
+- L38: `enum Stage : uint8_t {`
+- L46: `enum Outcome : uint8_t {`
+- L57: `struct ProgressPresentation {`
+- L66: `struct ResultPresentation {`
+- L76: `struct DetailsText {`
+- L81: `struct DetailsViewport {`
+- L85: `enum ResultEffect : uint8_t {`
+- L91: `uint8_t measured_percent(uint32_t done, uint32_t total);`
+- L94: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation);`
+- L101: `contextual_ui::Actions result_actions(const ResultPresentation &presentation);`
+- L102: `ResultEffect result_effect(int key, const ResultPresentation &presentation);`
+- L103: `Outcome recovery_failure_outcome(const char *diagnostic);`
+- L104: `int header_title_width(const ui_type::Font &status_font, const char *status);`
+- L109: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text);`
+- L112: `uint16_t details_maximum_scroll(uint16_t line_count);`
+- L113: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count);`
+- L114: `bool details_back_requested(int key);`
+- L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
 
 ### `src/battery_ui.cpp` (40 lines)
 Includes: `battery_ui.h`, `stdio.h`
@@ -616,6 +659,19 @@ Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspect
 - L281: `bool home_help_regression() {`
 - L290: `void run_test(const char *name, bool (*test)()) {`
 - L302: `int main() {`
+
+### `tests/backup_recovery_ui_test.cpp` (205 lines)
+Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`
+- L17: `bool progress_is_measured_and_truthful() {`
+- L44: `bool progress_bounds_and_cancellation_availability() {`
+- L57: `bool completion_requires_deliberate_acknowledgement() {`
+- L75: `bool outcomes_remain_distinct() {`
+- L91: `bool continuation_and_geometry_fit() {`
+- L104: `bool all_fixed_presentations_fit_measured_regions() {`
+- L148: `bool details_wrap_long_paths_and_unbroken_strings_losslessly() {`
+- L171: `bool details_scrolling_and_back_boundaries() {`
+- L187: `void run(const char *name, bool (*test)()) {`
+- L194: `int main() {`
 
 ### `tests/battery_ui_test.cpp` (92 lines)
 Includes: `battery_policy.h`, `battery_ui.h`, `stdio.h`, `string.h`

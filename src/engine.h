@@ -14,6 +14,12 @@ namespace engine {
 static constexpr uint32_t FLASH_SIZE = 0x100000;
 typedef void (*Progress)(uint32_t done, uint32_t total);
 
+enum BackupStage : uint8_t {
+    BACKUP_READING_AND_SAVING = 0,
+    BACKUP_VERIFYING_SD,
+};
+typedef void (*BackupProgress)(BackupStage stage, uint32_t done, uint32_t total);
+
 // --- download mode
 enum EnterResult { ENTER_OK, ENTER_ALREADY_ON, ENTER_TIMEOUT, ENTER_CANCELLED, ENTER_FAILED };
 struct EnterHooks {
@@ -42,6 +48,7 @@ extern Unit unit;  // set by connect()
 // back from the card. path gets its path; smk37_marks reports defensive
 // calibration evidence so an apparent FM-1 can still be rejected before writes.
 bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, Progress progress);
+bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, BackupProgress progress);
 
 // Keeps the session busy; false when the unit is gone.
 bool keepalive();

@@ -3,6 +3,7 @@
 #include "advanced.h"
 
 #include "advanced_ui.h"
+#include "backup_recovery_ui.h"
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "connected_device_ui.h"
@@ -28,6 +29,8 @@ using engine::unit;
 namespace advanced {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
+static backup_recovery_ui::Operation progress_operation =
+    backup_recovery_ui::OPERATION_FLASH_BACKUP;
 
 static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.startWrite();
@@ -112,23 +115,30 @@ static void run_handoff() {
 }
 
 // Waits for one of the keys in `keys` (27 = ESC), keeping the session busy.
-static void read_progress(uint32_t done, uint32_t total) {
-    ui::status("Reading %3lu%%", (unsigned long)(done * 100 / total));
+static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation,
+        stage == engine::BACKUP_VERIFYING_SD
+            ? backup_recovery_ui::STAGE_VERIFYING_BACKUP
+            : backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP,
+        done, total));
 }
 static void compare_progress(uint32_t done, uint32_t total) {
-    ui::status("Comparing %lu/%lu sectors", (unsigned long)done, (unsigned long)total);
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, done, total));
 }
 static void write_progress(uint32_t done, uint32_t total) {
-    if (battery_monitor::active_write_warning(millis()))
-        ui::status("LOW BATTERY - writing %lu/%lu", (unsigned long)done, (unsigned long)total);
-    else
-        ui::status("Writing %lu/%lu sectors - keep it on", (unsigned long)done, (unsigned long)total);
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_ERASING_WRITING_VERIFYING,
+        done, total), battery_monitor::active_write_warning(millis()));
 }
 
-static bool backup(const jl::Info &info, char *path = nullptr, size_t n = 0, bool *smk37_marks = nullptr) {
-    bool ok = engine::backup(info, path, n, smk37_marks, read_progress);
-    ui::status(ok ? "Backup done" : "Backup FAILED");
-    return ok;
+static bool backup(const jl::Info &info, backup_recovery_ui::Operation operation,
+                   char *path = nullptr, size_t n = 0, bool *smk37_marks = nullptr) {
+    progress_operation = operation;
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
+    return engine::backup(info, path, n, smk37_marks, backup_progress);
 }
 
 static bool service_connected_keepalive(uint32_t *last_ping) {
@@ -290,6 +300,50 @@ static bool wait_connected_message(const char *title, const char *status,
     }
 }
 
+static bool wait_backup_recovery_result(
+        const backup_recovery_ui::ResultPresentation &result,
+        const char *detail1 = nullptr, const char *detail2 = nullptr,
+        bool keepalive = true) {
+    char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
+    ui::copy_log_text(diagnostics, sizeof diagnostics);
+    const backup_recovery_ui::DetailsText details = backup_recovery_ui::details_text(
+        result, detail1, detail2, diagnostics);
+    backup_recovery_ui::draw_result(result, detail1, detail2);
+    ui::wait_released();
+    uint32_t last_ping = millis();
+    for (;;) {
+        const backup_recovery_ui::ResultEffect effect =
+            backup_recovery_ui::result_effect(ui::read_key(), result);
+        if (effect == backup_recovery_ui::RESULT_EFFECT_ACKNOWLEDGE) {
+            ui::wait_released();
+            return true;
+        }
+        if (effect == backup_recovery_ui::RESULT_EFFECT_DETAILS) {
+            backup_recovery_ui::DetailsViewport viewport;
+            backup_recovery_ui::draw_details(result.header, details, viewport);
+            ui::wait_released();
+            for (;;) {
+                const int key = ui::read_key();
+                const contextual_ui::Input input = contextual_ui::map_key(key);
+                if (backup_recovery_ui::details_back_requested(key)) break;
+                if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) &&
+                    backup_recovery_ui::scroll_details(
+                        &viewport, input == contextual_ui::INPUT_UP ? -1 : 1,
+                        backup_recovery_ui::details_line_count(
+                            inspector_fonts::Barlow15, details))) {
+                    backup_recovery_ui::draw_details(result.header, details, viewport);
+                }
+                delay(15);
+                if (keepalive && !service_connected_keepalive(&last_ping)) return false;
+            }
+            backup_recovery_ui::draw_result(result, detail1, detail2);
+            ui::wait_released();
+        }
+        delay(15);
+        if (keepalive && !service_connected_keepalive(&last_ping)) return false;
+    }
+}
+
 static bool show_wrapped_details(const char *title, const char *status,
                                  const connected_device_ui::TextBody &body) {
     const uint16_t line_count = connected_device_ui::wrapped_line_count(
@@ -401,16 +455,26 @@ static bool prepare_device_information(const jl::Info &info,
         model, flash, loader, identity);
 }
 
+static bool acknowledge_rescue_backup(const char *path) {
+    const auto result = backup_recovery_ui::result_presentation(
+        backup_recovery_ui::OPERATION_RESCUE_BACKUP,
+        backup_recovery_ui::OUTCOME_SUCCESS, true, true, false, true, true);
+    return wait_backup_recovery_result(result, path, "CRC32 matched the connected flash.");
+}
+
 enum RescueResult : uint8_t {
     RESCUE_CANCELLED = 0,
     RESCUE_BLOCKED,
     RESCUE_UNCHANGED,
+    RESCUE_BACKUP_FAILED,
+    RESCUE_VERIFY_FAILED,
     RESCUE_FAILED,
     RESCUE_COMPLETE,
 };
 
-static RescueResult rescue(const jl::Info &info) {
-    char err[128], bak[48];
+static RescueResult rescue(const jl::Info &info, char bak[48]) {
+    char err[128];
+    bak[0] = 0;
     ui::clear_log();
     ui::console("Install rescue", TFT_ORANGE);
     if (!engine::fm1_operation_allowed(unit.model)) {
@@ -442,17 +506,19 @@ static RescueResult rescue(const jl::Info &info) {
     bool have_backup = sd_ready();
     if (have_backup) {
         bool smk_marks = false;
-        if (!backup(info, bak, sizeof bak, &smk_marks)) {
+        if (!backup(info, backup_recovery_ui::OPERATION_RESCUE_BACKUP,
+                    bak, 48, &smk_marks)) {
             ulog("No valid backup: nothing written.");
             ulog("(Without a card the rescue can go on");
             ulog("with no backup.)");
-            return RESCUE_BLOCKED;
+            return RESCUE_BACKUP_FAILED;
         }
         if (!engine::backup_identity_safe(unit.model, smk_marks)) {
             ulog("SMK-37 calibration data found: this is");
             ulog("not an FM-1. Nothing written.");
             return RESCUE_BLOCKED;
         }
+        if (!acknowledge_rescue_backup(bak)) return RESCUE_FAILED;
     } else {
         ui::clear_log();
         ui::console("No SD card", TFT_RED);
@@ -471,18 +537,22 @@ static RescueResult rescue(const jl::Info &info) {
         have_backup = sd_ready();  // a card went in meanwhile: back up after all
         if (have_backup) {
             bool smk_marks = false;
-            if (!backup(info, bak, sizeof bak, &smk_marks)) {
+            if (!backup(info, backup_recovery_ui::OPERATION_RESCUE_BACKUP,
+                        bak, 48, &smk_marks)) {
                 ulog("No valid backup: nothing written.");
-                return RESCUE_BLOCKED;
+                return RESCUE_BACKUP_FAILED;
             }
             if (!engine::backup_identity_safe(unit.model, smk_marks)) {
                 ulog("SMK-37 calibration data found: this is");
                 ulog("not an FM-1. Nothing written.");
                 return RESCUE_BLOCKED;
             }
+            if (!acknowledge_rescue_backup(bak)) return RESCUE_FAILED;
         }
     }
-    ui::status("Comparing the unit with the image...");
+    progress_operation = backup_recovery_ui::OPERATION_ADVANCED_RESCUE;
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, 0, writer::SECTORS));
     writer::Plan plan;
     if (!writer::plan(img, &plan, compare_progress, err, sizeof err)) {
         ulog("Reading the unit failed: %s", err);
@@ -523,7 +593,9 @@ static RescueResult rescue(const jl::Info &info) {
         ulog("%s", err);
         ulog("Do NOT switch the unit off.");
         if (have_backup) ulog("Its backup: %s", bak);
-        return RESCUE_FAILED;
+        return backup_recovery_ui::recovery_failure_outcome(err) ==
+                       backup_recovery_ui::OUTCOME_VERIFICATION_FAILED
+                   ? RESCUE_VERIFY_FAILED : RESCUE_FAILED;
     }
     ui::console("Rescue installed", TFT_GREEN);
     ulog("Done in %lu s. Restart Device boots the unit.",
@@ -583,11 +655,11 @@ static connected_session::EndReason connected_menu(
             } else if (operation == connected_device_ui::OPERATION_BACKUP) {
                 ui::wait_released();
                 ui::clear_log();
-                ui::console("Flash Backup", TFT_YELLOW);
                 char path[48] = {};
-                const bool ok = backup(info, path, sizeof path);
+                const bool ok = backup(info, backup_recovery_ui::OPERATION_FLASH_BACKUP,
+                                       path, sizeof path);
                 char file[96] = {};
-                if (ok) snprintf(file, sizeof file, "Saved file: %s", path);
+                if (ok) snprintf(file, sizeof file, "%s", path);
                 char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
                 ui::copy_log_text(diagnostics, sizeof diagnostics);
                 connected_device_ui::set_detail(
@@ -597,25 +669,38 @@ static connected_session::EndReason connected_menu(
                        : "Backup was not completed. No device write was attempted.",
                     ok ? file : diagnostics,
                     ok ? diagnostics : nullptr);
-                if (!show_detail_snapshot(session->backup_detail))
+                const auto result = backup_recovery_ui::result_presentation(
+                    backup_recovery_ui::OPERATION_FLASH_BACKUP,
+                    ok ? backup_recovery_ui::OUTCOME_SUCCESS
+                       : backup_recovery_ui::OUTCOME_BACKUP_FAILED,
+                    ok, ok, false);
+                if (!wait_backup_recovery_result(result,
+                        ok ? file : "No verified backup file was created.",
+                        ok ? "CRC32 matched the connected flash." : diagnostics))
                     return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_RESCUE) {
                 ui::wait_released();
-                const RescueResult result = rescue(info);
-                const char *status = result == RESCUE_COMPLETE ? "COMPLETE"
-                                     : result == RESCUE_UNCHANGED ? "NO CHANGE"
-                                     : result == RESCUE_CANCELLED ? "CANCELLED"
-                                     : result == RESCUE_BLOCKED ? "BLOCKED" : "FAILED";
-                const char *summary = result == RESCUE_COMPLETE ? "Bootloader rescue was installed."
-                                      : result == RESCUE_UNCHANGED ? "Device already held the rescue image."
-                                      : result == RESCUE_CANCELLED ? "Nothing was written."
-                                      : result == RESCUE_BLOCKED ? "Safety checks blocked the rescue."
-                                      : "Rescue did not complete.";
-                if (!wait_connected_message("Bootloader Rescue", status, summary,
-                                            result == RESCUE_COMPLETE
-                                                ? "Restart device to boot the installed loader."
-                                                : "Review Details before another attempt.",
-                                            "Protected-region policy remains enforced.", true))
+                char backup_path[48] = {};
+                const RescueResult rescue_result = rescue(info, backup_path);
+                const backup_recovery_ui::Outcome outcome =
+                    rescue_result == RESCUE_COMPLETE ? backup_recovery_ui::OUTCOME_SUCCESS :
+                    rescue_result == RESCUE_UNCHANGED ? backup_recovery_ui::OUTCOME_NO_CHANGE :
+                    rescue_result == RESCUE_CANCELLED ? backup_recovery_ui::OUTCOME_CANCELLED :
+                    rescue_result == RESCUE_BACKUP_FAILED ? backup_recovery_ui::OUTCOME_BACKUP_FAILED :
+                    rescue_result == RESCUE_VERIFY_FAILED ? backup_recovery_ui::OUTCOME_VERIFICATION_FAILED :
+                    rescue_result == RESCUE_BLOCKED ? backup_recovery_ui::OUTCOME_BLOCKED :
+                    backup_recovery_ui::OUTCOME_RECOVERY_FAILED;
+                char backup_line[72] = {};
+                if (backup_path[0]) snprintf(backup_line, sizeof backup_line, "Backup: %s", backup_path);
+                const auto result = backup_recovery_ui::result_presentation(
+                    backup_recovery_ui::OPERATION_ADVANCED_RESCUE, outcome,
+                    backup_path[0], rescue_result == RESCUE_COMPLETE || rescue_result == RESCUE_UNCHANGED,
+                    false);
+                if (!wait_backup_recovery_result(result,
+                        backup_path[0] ? backup_line : "No verified backup file is available.",
+                        rescue_result == RESCUE_COMPLETE
+                            ? "Use Restart Device to boot the installed loader."
+                            : "Protected-region policy remains enforced."))
                     return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_RESTART) {
                 ui::wait_released();

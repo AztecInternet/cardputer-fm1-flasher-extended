@@ -2,31 +2,31 @@
 
 Approximate regex index; declarations may be missed or misclassified.
 
-### `src/advanced.cpp` (956 lines)
-Includes: `advanced.h`, `advanced_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `flasher.h`
-- L28: `namespace advanced {`
-- L32: `static void draw_adv_menu(const advanced_ui::State &state) {`
-- L63: `static bool key_poll(const usbkey::KeyStats *) {`
-- L77: `static bool enter_download_mode() {`
-- L105: `static void run_handoff() {`
-- L115: `static void read_progress(uint32_t done, uint32_t total) {`
-- L118: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L121: `static void write_progress(uint32_t done, uint32_t total) {`
-- L134: `static bool service_connected_keepalive(uint32_t *last_ping) {`
-- L141: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
-- L319: `static bool show_operation_help(connected_device_ui::Operation operation) {`
-- L326: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
-- L404: `enum RescueResult : uint8_t {`
-- L412: `static RescueResult rescue(const jl::Info &info) {`
-- L665: `static bool prepare_midi_connection() {`
-- L680: `static void run_connected_session(connected_session::Method method) {`
-- L736: `static void run_midi_identity() {`
-- L794: `static void run_pin_test() {`
-- L806: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
-- L830: `static void run_pulse_test() {`
-- L853: `static void run_console_logs() {`
-- L884: `static void end_session() {`
-- L892: `void run() {`
+### `src/advanced.cpp` (1041 lines)
+Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
+- L29: `namespace advanced {`
+- L35: `static void draw_adv_menu(const advanced_ui::State &state) {`
+- L66: `static bool key_poll(const usbkey::KeyStats *) {`
+- L80: `static bool enter_download_mode() {`
+- L108: `static void run_handoff() {`
+- L118: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L126: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L130: `static void write_progress(uint32_t done, uint32_t total) {`
+- L144: `static bool service_connected_keepalive(uint32_t *last_ping) {`
+- L151: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
+- L373: `static bool show_operation_help(connected_device_ui::Operation operation) {`
+- L380: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
+- L458: `static bool acknowledge_rescue_backup(const char *path) {`
+- L465: `enum RescueResult : uint8_t {`
+- L750: `static bool prepare_midi_connection() {`
+- L765: `static void run_connected_session(connected_session::Method method) {`
+- L821: `static void run_midi_identity() {`
+- L879: `static void run_pin_test() {`
+- L891: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
+- L915: `static void run_pulse_test() {`
+- L938: `static void run_console_logs() {`
+- L969: `static void end_session() {`
+- L977: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -100,6 +100,49 @@ Includes: `stddef.h`, `stdint.h`, `fw_file.h`
 - L109: `const char *format_name(Format format);`
 - L110: `const char *structure_name(StructureStatus status);`
 - L111: `const char *integrity_name(IntegrityStatus status);`
+
+### `src/backup_recovery_ui.cpp` (375 lines)
+Includes: `backup_recovery_ui.h`, `string.h`, `stdio.h`, `help_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+- L5: `namespace backup_recovery_ui {`
+- L7: `uint8_t measured_percent(uint32_t done, uint32_t total) {`
+- L15: `const char *backup_title(Operation operation) {`
+- L20: `const char *operation_title(Operation operation) {`
+- L32: `bool backup_operation(Operation operation) {`
+- L79: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation) {`
+- L167: `contextual_ui::Actions result_actions(const ResultPresentation &presentation) {`
+- L172: `ResultEffect result_effect(int key, const ResultPresentation &presentation) {`
+- L181: `Outcome recovery_failure_outcome(const char *diagnostic) {`
+- L190: `int header_title_width(const ui_type::Font &status_font, const char *status) {`
+- L217: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text) {`
+- L244: `uint16_t details_maximum_scroll(uint16_t line_count) {`
+- L249: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count) {`
+- L263: `bool details_back_requested(int key) {`
+- L279: `namespace backup_recovery_ui {`
+- L282: `void draw_body_line(int y, const char *value, uint16_t color) {`
+- L290: `void draw_progress(const ProgressPresentation &presentation, bool low_battery) {`
+
+### `src/backup_recovery_ui.h` (125 lines)
+Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
+- L9: `namespace backup_recovery_ui {`
+- L29: `enum Operation : uint8_t {`
+- L38: `enum Stage : uint8_t {`
+- L46: `enum Outcome : uint8_t {`
+- L57: `struct ProgressPresentation {`
+- L66: `struct ResultPresentation {`
+- L76: `struct DetailsText {`
+- L81: `struct DetailsViewport {`
+- L85: `enum ResultEffect : uint8_t {`
+- L91: `uint8_t measured_percent(uint32_t done, uint32_t total);`
+- L94: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation);`
+- L101: `contextual_ui::Actions result_actions(const ResultPresentation &presentation);`
+- L102: `ResultEffect result_effect(int key, const ResultPresentation &presentation);`
+- L103: `Outcome recovery_failure_outcome(const char *diagnostic);`
+- L104: `int header_title_width(const ui_type::Font &status_font, const char *status);`
+- L109: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text);`
+- L112: `uint16_t details_maximum_scroll(uint16_t line_count);`
+- L113: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count);`
+- L114: `bool details_back_requested(int key);`
+- L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
 
 ### `src/battery_monitor.cpp` (49 lines)
 Includes: `battery_monitor.h`, `M5Cardputer.h`
@@ -245,7 +288,7 @@ Includes: `stdint.h`
 ### `src/development_build.h` (11 lines)
 - L7: `namespace development_build {`
 
-### `src/engine.cpp` (368 lines)
+### `src/engine.cpp` (382 lines)
 Includes: `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `Arduino.h`, `string.h`, `sdcard.h`, `uboot_host.h`, `ui.h`
 - L12: `namespace engine {`
 - L19: `struct UsbKeyDiagnostic {`
@@ -261,22 +304,23 @@ Includes: `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `Arduino.h`,
 - L242: `ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {`
 - L246: `void reset_session() {`
 - L256: `static const char *model_hint(uint32_t jedec, bool trimdat, bool trimcopy) {`
-- L296: `static bool file_crc(const char *path, uint32_t *crc) {`
-- L311: `bool backup(const jl::Info &info, char *out_path, size_t pathlen, bool *smk37_marks, Progress progress) {`
+- L297: `static bool file_crc(const char *path, uint32_t *crc, BackupProgress progress) {`
 
-### `src/engine.h` (49 lines)
+### `src/engine.h` (56 lines)
 Includes: `stddef.h`, `stdint.h`, `jl.h`, `engine_identity.h`, `usbkey.h`
 - L12: `namespace engine {`
-- L18: `enum EnterResult { ENTER_OK, ENTER_ALREADY_ON, ENTER_TIMEOUT, ENTER_CANCELLED, ENTER_FAILED };`
-- L19: `struct EnterHooks {`
-- L24: `EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey::KeyStats *ks);`
-- L27: `enum ConnectResult { CONN_OK, CONN_HOST_ERROR, CONN_NO_DEVICE, CONN_NOT_ROM, CONN_LOADER_FAILED };`
-- L28: `ConnectResult connect(jl::Info *info, char *err, size_t errlen);`
-- L30: `ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen);`
-- L33: `void reset_session();`
-- L35: `const char *flash_chip_name(uint32_t flash_id);`
-- L44: `bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, Progress progress);`
-- L47: `bool keepalive();`
+- L17: `enum BackupStage : uint8_t {`
+- L24: `enum EnterResult { ENTER_OK, ENTER_ALREADY_ON, ENTER_TIMEOUT, ENTER_CANCELLED, ENTER_FAILED };`
+- L25: `struct EnterHooks {`
+- L30: `EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey::KeyStats *ks);`
+- L33: `enum ConnectResult { CONN_OK, CONN_HOST_ERROR, CONN_NO_DEVICE, CONN_NOT_ROM, CONN_LOADER_FAILED };`
+- L34: `ConnectResult connect(jl::Info *info, char *err, size_t errlen);`
+- L36: `ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen);`
+- L39: `void reset_session();`
+- L41: `const char *flash_chip_name(uint32_t flash_id);`
+- L50: `bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, Progress progress);`
+- L51: `bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, BackupProgress progress);`
+- L54: `bool keepalive();`
 
 ### `src/engine_identity.cpp` (16 lines)
 Includes: `engine_identity.h`
@@ -310,25 +354,25 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/flasher.cpp` (407 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`
-- L20: `namespace flasher {`
-- L25: `struct SdStream : fw::Stream {`
-- L27: `bool open(const char *path) {`
-- L33: `void close() {`
-- L36: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L43: `static void scan_sd() {`
-- L52: `static bool key_poll(const usbkey::KeyStats *) {`
-- L64: `static void read_progress(uint32_t done, uint32_t total) {`
-- L67: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L70: `static void write_progress(uint32_t done, uint32_t total) {`
-- L77: `static int wait_choice(const char *keys) {`
-- L91: `struct FlashSourceCtx {`
-- L96: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L105: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
-- L315: `void flash_path(const char *path) {`
-- L319: `void flash_path(const char *path, FirmwareSource source) {`
-- L349: `void run() {`
+### `src/flasher.cpp` (511 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`
+- L22: `namespace flasher {`
+- L29: `struct SdStream : fw::Stream {`
+- L31: `bool open(const char *path) {`
+- L37: `void close() {`
+- L40: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L47: `static void scan_sd() {`
+- L56: `static bool key_poll(const usbkey::KeyStats *) {`
+- L68: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L76: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L80: `static void write_progress(uint32_t done, uint32_t total) {`
+- L86: `static int wait_choice(const char *keys) {`
+- L149: `struct FlashSourceCtx {`
+- L154: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L163: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
+- L419: `void flash_path(const char *path) {`
+- L423: `void flash_path(const char *path, FirmwareSource source) {`
+- L453: `void run() {`
 
 ### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`
@@ -625,17 +669,19 @@ Includes: `stddef.h`, `stdint.h`
 - L167: `bool read_flash_bytes(Stream &stream, const PackageInfo &pkg, uint32_t flash_addr, uint8_t *buf, size_t len);`
 - L171: `bool verify_app_area(Stream &stream, const PackageInfo &pkg, uint16_t chip_key, char *err, size_t errlen);`
 
-### `src/guided.cpp` (361 lines)
-Includes: `guided.h`, `advanced.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `flasher.h`, `fm1_installation_ui.h`, `hub.h`, `modes.h`, `rescue_ui.h`
-- L35: `namespace guided {`
-- L39: `struct Page {`
-- L46: `static const char *primary_label(const Page &p, const char *keys) {`
-- L114: `static void sd_tick() {`
-- L126: `static bool key_poll(const usbkey::KeyStats *) {`
-- L146: `static void write_bar(uint32_t done, uint32_t total) {`
-- L156: `static bool connect(jl::Info *info) {`
-- L206: `static bool backup_or_not(const jl::Info &info) {`
-- L243: `void run(bool switch_on) {`
+### `src/guided.cpp` (468 lines)
+Includes: `guided.h`, `advanced.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `flasher.h`, `fm1_installation_ui.h`, `hub.h`, `inspector_fonts.h`
+- L37: `namespace guided {`
+- L43: `struct Page {`
+- L50: `static const char *primary_label(const Page &p, const char *keys) {`
+- L167: `static void sd_tick() {`
+- L179: `static bool key_poll(const usbkey::KeyStats *) {`
+- L198: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L206: `static void plan_progress(uint32_t done, uint32_t total) {`
+- L210: `static void write_bar(uint32_t done, uint32_t total) {`
+- L220: `static bool connect(jl::Info *info) {`
+- L270: `static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_length) {`
+- L316: `void run(bool switch_on) {`
 
 ### `src/guided.h` (7 lines)
 - L4: `namespace guided {`
@@ -1875,6 +1921,19 @@ Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `
 - L317: `MemoryStream stream(std::move(nested));`
 - L329: `bool component_and_node_limits() {`
 - L332: `MemoryStream bad_stream(std::move(too_many));`
+
+### `tests/backup_recovery_ui_test.cpp` (205 lines)
+Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`
+- L17: `bool progress_is_measured_and_truthful() {`
+- L44: `bool progress_bounds_and_cancellation_availability() {`
+- L57: `bool completion_requires_deliberate_acknowledgement() {`
+- L75: `bool outcomes_remain_distinct() {`
+- L91: `bool continuation_and_geometry_fit() {`
+- L104: `bool all_fixed_presentations_fit_measured_regions() {`
+- L148: `bool details_wrap_long_paths_and_unbroken_strings_losslessly() {`
+- L171: `bool details_scrolling_and_back_boundaries() {`
+- L187: `void run(const char *name, bool (*test)()) {`
+- L194: `int main() {`
 
 ### `tests/battery_policy_test.cpp` (77 lines)
 Includes: `battery_policy.h`, `stdio.h`

@@ -18,12 +18,14 @@
 #include "guided.h"
 
 #include "advanced.h"
+#include "backup_recovery_ui.h"
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "engine.h"
 #include "flasher.h"
 #include "fm1_installation_ui.h"
 #include "hub.h"
+#include "inspector_fonts.h"
 #include "modes.h"
 #include "rescue_ui.h"
 #include "sdcard.h"
@@ -35,6 +37,8 @@ using engine::unit;
 namespace guided {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 90000;
+static backup_recovery_ui::Operation progress_operation =
+    backup_recovery_ui::OPERATION_GUIDED_RESCUE;
 
 struct Page {
     const char *art;
@@ -101,6 +105,55 @@ static int ask(const Page &p, const char *keys, bool details = false, bool sessi
 
 [[noreturn]] static void finish() { modes::restart_into(modes::GUIDED); }
 
+static bool wait_result(const backup_recovery_ui::ResultPresentation &result,
+                        const char *detail1 = nullptr, const char *detail2 = nullptr,
+                        bool session = true) {
+    char diagnostics[384] = {};
+    ui::copy_log_text(diagnostics, sizeof diagnostics);
+    const backup_recovery_ui::DetailsText details = backup_recovery_ui::details_text(
+        result, detail1, detail2, diagnostics);
+    backup_recovery_ui::draw_result(result, detail1, detail2);
+    ui::wait_released();
+    uint32_t last_ping = millis();
+    for (;;) {
+        const backup_recovery_ui::ResultEffect effect =
+            backup_recovery_ui::result_effect(ui::read_key(), result);
+        if (effect == backup_recovery_ui::RESULT_EFFECT_ACKNOWLEDGE) {
+            ui::wait_released();
+            return true;
+        }
+        if (effect == backup_recovery_ui::RESULT_EFFECT_DETAILS) {
+            backup_recovery_ui::DetailsViewport viewport;
+            backup_recovery_ui::draw_details(result.header, details, viewport);
+            ui::wait_released();
+            for (;;) {
+                const int key = ui::read_key();
+                const contextual_ui::Input input = contextual_ui::map_key(key);
+                if (backup_recovery_ui::details_back_requested(key)) break;
+                if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) &&
+                    backup_recovery_ui::scroll_details(
+                        &viewport, input == contextual_ui::INPUT_UP ? -1 : 1,
+                        backup_recovery_ui::details_line_count(
+                            inspector_fonts::Barlow15, details))) {
+                    backup_recovery_ui::draw_details(result.header, details, viewport);
+                }
+                delay(20);
+                if (session && millis() - last_ping > 1000) {
+                    last_ping = millis();
+                    if (!engine::keepalive()) return false;
+                }
+            }
+            backup_recovery_ui::draw_result(result, detail1, detail2);
+            ui::wait_released();
+        }
+        delay(20);
+        if (session && millis() - last_ping > 1000) {
+            last_ping = millis();
+            if (!engine::keepalive()) return false;
+        }
+    }
+}
+
 // The unit back to its firmware, the Cardputer back to the start.
 [[noreturn]] static void leave(bool restart_unit) {
     char err[96];
@@ -142,11 +195,22 @@ static bool key_poll(const usbkey::KeyStats *) {
 
 static void answered(bool) { ui::page("connecting", ui::CYAN, "Connecting", "Keep it switched on and plugged in.", nullptr, nullptr); }
 static bool no_cancel() { return false; }
-static void bar(uint32_t done, uint32_t total) { ui::progress(done, total); }
+static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation,
+        stage == engine::BACKUP_VERIFYING_SD
+            ? backup_recovery_ui::STAGE_VERIFYING_BACKUP
+            : backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP,
+        done, total));
+}
+static void plan_progress(uint32_t done, uint32_t total) {
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, done, total));
+}
 static void write_bar(uint32_t done, uint32_t total) {
-    ui::progress(done, total);
-    if (battery_monitor::active_write_warning(millis()))
-        ui::note(ui::YELLOW, "LOW CARDPUTER BATTERY - DO NOT DISCONNECT");
+    backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+        progress_operation, backup_recovery_ui::STAGE_ERASING_WRITING_VERIFYING,
+        done, total), battery_monitor::active_write_warning(millis()));
 }
 
 // ---------------------------------------------------------------------------
@@ -203,14 +267,14 @@ static bool connect(jl::Info *info) {
 }
 
 // The backup, or going on without one. False: stop (nothing written).
-static bool backup_or_not(const jl::Info &info) {
+static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_length) {
     for (;;) {
         if (sd_ready()) {
-            ui::page("backup", ui::CYAN, "Saving a backup", "Copying the synth to the SD card.", nullptr, nullptr);
-            ui::progress(0, 1);
+            progress_operation = backup_recovery_ui::OPERATION_RESCUE_BACKUP;
+            backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+                progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
             bool smk = false;
-            char path[48];
-            if (engine::backup(info, path, sizeof path, &smk, bar)) {
+            if (engine::backup(info, backup_path, path_length, &smk, backup_progress)) {
                 if (!engine::backup_identity_safe(unit.model, smk)) {
                     ulog("SMK-37 calibration data on an FM-1: stop.");
                     Page p = {"error", ui::RED, "Unknown device", "It is not the unit it seemed. Nothing was changed.",
@@ -218,8 +282,17 @@ static bool backup_or_not(const jl::Info &info) {
                     ask(p, "\n", true, true);
                     return false;
                 }
+                const auto result = backup_recovery_ui::result_presentation(
+                    progress_operation, backup_recovery_ui::OUTCOME_SUCCESS,
+                    true, true, false, true, true);
+                if (!wait_result(result, backup_path, "CRC32 matched the connected flash."))
+                    return false;
                 return true;
             }
+            const auto result = backup_recovery_ui::result_presentation(
+                progress_operation, backup_recovery_ui::OUTCOME_BACKUP_FAILED,
+                false, false, false);
+            if (!wait_result(result)) return false;
             Page p = {"error", ui::RED, "Backup failed",
                       "Nothing changed. Try another card, or take it out to skip it.", "ENTER", "to try again",
                       "esc"};
@@ -300,14 +373,16 @@ void run(bool switch_on) {
             leave(true);
         }
 
-        if (!backup_or_not(info)) leave(true);
+        char backup_path[48] = {};
+        if (!backup_or_not(info, backup_path, sizeof backup_path)) leave(true);
 
         // what to write
         writer::Plan plan;
         for (;;) {
-            ui::page("repair", ui::ORANGE, "Checking", "Comparing the synth with the repair.", nullptr, nullptr);
-            ui::progress(0, 1);
-            if (writer::plan(img, &plan, bar, err, sizeof err)) break;
+            progress_operation = backup_recovery_ui::OPERATION_GUIDED_RESCUE;
+            backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+                progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, 0, writer::SECTORS));
+            if (writer::plan(img, &plan, plan_progress, err, sizeof err)) break;
             ulog("Reading the unit failed: %s", err);
             Page p = {"error", ui::RED, "Can't read it", "Nothing was changed. Keep it on and plugged in.", "ENTER",
                       "to try again", "esc"};
@@ -315,45 +390,77 @@ void run(bool switch_on) {
         }
         char done_text[96];
         if (!plan.to_write && !plan.to_erase) {
-            jl::restart(err, sizeof err);
-            snprintf(done_text, sizeof done_text, "The %s already had the repair. It restarts now.", unit.name);
-            Page p = {"success", ui::GREEN, "All good", done_text, "ENTER", "to finish", nullptr};
-            ask(p, "\n");
+            backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+                progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+            const bool restarted = jl::restart(err, sizeof err);
+            snprintf(done_text, sizeof done_text, "Device: %s", unit.name);
+            const auto result = backup_recovery_ui::result_presentation(
+                progress_operation, restarted ? backup_recovery_ui::OUTCOME_NO_CHANGE
+                                               : backup_recovery_ui::OUTCOME_RESTART_FAILED,
+                backup_path[0], true, restarted);
+            wait_result(result, done_text, backup_path[0] ? backup_path : "No SD backup was requested.",
+                        !restarted);
             finish();
         }
 
         char body[96];
         snprintf(body, sizeof body, "The %s is erased and repaired. Ensure FM-1 battery is sufficiently charged.", unit.name);
         Page confirm = {art, ui::ORANGE, "Ready to repair", body, "ENTER", "repair now", "esc"};
-        if (ask(confirm, "\ny\x1b", false, true) == 27) leave(true);
-        if (!battery_protection::allow_start(battery_protection::OPERATION_DESTRUCTIVE_RECOVERY)) leave(true);
+        if (ask(confirm, "\ny\x1b", false, true) == 27) {
+            const auto cancelled = backup_recovery_ui::result_presentation(
+                progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
+                backup_path[0], true, false);
+            wait_result(cancelled, backup_path[0] ? backup_path : "No SD backup was requested.");
+            leave(true);
+        }
+        if (!battery_protection::allow_start(battery_protection::OPERATION_DESTRUCTIVE_RECOVERY)) {
+            const auto cancelled = backup_recovery_ui::result_presentation(
+                progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
+                backup_path[0], true, false);
+            wait_result(cancelled, backup_path[0] ? backup_path : "No SD backup was requested.");
+            leave(true);
+        }
 
         for (;;) {
-            ui::page("repair", ui::ORANGE, "Repairing", "Don't switch it off or unplug it.", nullptr, nullptr);
-            ui::progress(0, 1);
+            progress_operation = backup_recovery_ui::OPERATION_GUIDED_RESCUE;
+            backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+                progress_operation, backup_recovery_ui::STAGE_ERASING_WRITING_VERIFYING,
+                0, plan.to_write + plan.to_erase));
             uint32_t t0 = millis();
             if (writer::apply(img, plan, ulog, write_bar, err, sizeof err)) {
                 ulog("Rescue installed in %lu s.", (unsigned long)((millis() - t0) / 1000));
                 break;
             }
             ulog("Write failed: %s", err);
+            const auto failure = backup_recovery_ui::result_presentation(
+                progress_operation, backup_recovery_ui::recovery_failure_outcome(err),
+                backup_path[0], false, false);
+            if (!wait_result(failure, backup_path[0] ? backup_path : "No backup file is available."))
+                finish();
             Page p = {"error", ui::RED, "Repair failed", "Don't switch it off. The Cardputer can try again.", "7",
                       "to try again", "esc"};
             // ESC restarts the Cardputer: the unit can always be reached again
             if (ask(p, "7\x1b", true) == 27) finish();
             // read it again: what the failed try left
-            while (!writer::plan(img, &plan, bar, err, sizeof err)) {
+            while (!writer::plan(img, &plan, plan_progress, err, sizeof err)) {
                 ulog("Reading the unit failed: %s", err);
                 Page q = {"error", ui::RED, "Can't read it", "Don't switch it off. Keep it plugged in.", "7",
                           "to try again", "esc"};
                 if (ask(q, "7\x1b", true) == 27) finish();
             }
         }
-        jl::restart(err, sizeof err);
-        snprintf(done_text, sizeof done_text, "The %s waits in MIDI mode: install a firmware from your phone or computer.",
-                 unit.name);
-        Page ok = {"success", ui::GREEN, "Repaired!", done_text, "ENTER", "to finish", nullptr};
-        ask(ok, "\n");
+        backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
+            progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
+        const bool restarted = jl::restart(err, sizeof err);
+        snprintf(done_text, sizeof done_text, "Device: %s", unit.name);
+        const auto result = backup_recovery_ui::result_presentation(
+            progress_operation, restarted ? backup_recovery_ui::OUTCOME_SUCCESS
+                                           : backup_recovery_ui::OUTCOME_RESTART_FAILED,
+            backup_path[0], true, restarted);
+        wait_result(result, done_text,
+                    restarted ? "Install firmware from your phone or computer."
+                              : err,
+                    !restarted);
         finish();
     }
 }

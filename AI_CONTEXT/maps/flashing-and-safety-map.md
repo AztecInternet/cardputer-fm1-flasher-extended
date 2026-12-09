@@ -2,25 +2,68 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/flasher.cpp` (407 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`, `fw_file.h`
-- L20: `namespace flasher {`
-- L25: `struct SdStream : fw::Stream {`
-- L27: `bool open(const char *path) {`
-- L33: `void close() {`
-- L36: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L43: `static void scan_sd() {`
-- L52: `static bool key_poll(const usbkey::KeyStats *) {`
-- L64: `static void read_progress(uint32_t done, uint32_t total) {`
-- L67: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L70: `static void write_progress(uint32_t done, uint32_t total) {`
-- L77: `static int wait_choice(const char *keys) {`
-- L91: `struct FlashSourceCtx {`
-- L96: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L105: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
-- L315: `void flash_path(const char *path) {`
-- L319: `void flash_path(const char *path, FirmwareSource source) {`
-- L349: `void run() {`
+### `src/backup_recovery_ui.cpp` (375 lines)
+Includes: `backup_recovery_ui.h`, `string.h`, `stdio.h`, `help_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+- L5: `namespace backup_recovery_ui {`
+- L7: `uint8_t measured_percent(uint32_t done, uint32_t total) {`
+- L15: `const char *backup_title(Operation operation) {`
+- L20: `const char *operation_title(Operation operation) {`
+- L32: `bool backup_operation(Operation operation) {`
+- L79: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation) {`
+- L167: `contextual_ui::Actions result_actions(const ResultPresentation &presentation) {`
+- L172: `ResultEffect result_effect(int key, const ResultPresentation &presentation) {`
+- L181: `Outcome recovery_failure_outcome(const char *diagnostic) {`
+- L190: `int header_title_width(const ui_type::Font &status_font, const char *status) {`
+- L217: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text) {`
+- L244: `uint16_t details_maximum_scroll(uint16_t line_count) {`
+- L249: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count) {`
+- L263: `bool details_back_requested(int key) {`
+- L279: `namespace backup_recovery_ui {`
+- L282: `void draw_body_line(int y, const char *value, uint16_t color) {`
+- L290: `void draw_progress(const ProgressPresentation &presentation, bool low_battery) {`
+
+### `src/backup_recovery_ui.h` (125 lines)
+Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
+- L9: `namespace backup_recovery_ui {`
+- L29: `enum Operation : uint8_t {`
+- L38: `enum Stage : uint8_t {`
+- L46: `enum Outcome : uint8_t {`
+- L57: `struct ProgressPresentation {`
+- L66: `struct ResultPresentation {`
+- L76: `struct DetailsText {`
+- L81: `struct DetailsViewport {`
+- L85: `enum ResultEffect : uint8_t {`
+- L91: `uint8_t measured_percent(uint32_t done, uint32_t total);`
+- L94: `contextual_ui::Actions progress_actions(const ProgressPresentation &presentation);`
+- L101: `contextual_ui::Actions result_actions(const ResultPresentation &presentation);`
+- L102: `ResultEffect result_effect(int key, const ResultPresentation &presentation);`
+- L103: `Outcome recovery_failure_outcome(const char *diagnostic);`
+- L104: `int header_title_width(const ui_type::Font &status_font, const char *status);`
+- L109: `uint16_t details_line_count(const ui_type::Font &font, const DetailsText &text);`
+- L112: `uint16_t details_maximum_scroll(uint16_t line_count);`
+- L113: `bool scroll_details(DetailsViewport *viewport, int delta, uint16_t line_count);`
+- L114: `bool details_back_requested(int key);`
+- L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
+
+### `src/flasher.cpp` (511 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`
+- L22: `namespace flasher {`
+- L29: `struct SdStream : fw::Stream {`
+- L31: `bool open(const char *path) {`
+- L37: `void close() {`
+- L40: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L47: `static void scan_sd() {`
+- L56: `static bool key_poll(const usbkey::KeyStats *) {`
+- L68: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L76: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L80: `static void write_progress(uint32_t done, uint32_t total) {`
+- L86: `static int wait_choice(const char *keys) {`
+- L149: `struct FlashSourceCtx {`
+- L154: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L163: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
+- L419: `void flash_path(const char *path) {`
+- L423: `void flash_path(const char *path, FirmwareSource source) {`
+- L453: `void run() {`
 
 ### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`
@@ -169,6 +212,19 @@ Includes: `stddef.h`, `stdint.h`, `artifact.h`, `recognition.h`
 - L269: `bool range_valid(const AddressRange &range);`
 - L270: `bool ranges_overlap(const AddressRange &a, const AddressRange &b);`
 - L272: `const char *operation_name(OperationType type);`
+
+### `tests/backup_recovery_ui_test.cpp` (205 lines)
+Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`
+- L17: `bool progress_is_measured_and_truthful() {`
+- L44: `bool progress_bounds_and_cancellation_availability() {`
+- L57: `bool completion_requires_deliberate_acknowledgement() {`
+- L75: `bool outcomes_remain_distinct() {`
+- L91: `bool continuation_and_geometry_fit() {`
+- L104: `bool all_fixed_presentations_fit_measured_regions() {`
+- L148: `bool details_wrap_long_paths_and_unbroken_strings_losslessly() {`
+- L171: `bool details_scrolling_and_back_boundaries() {`
+- L187: `void run(const char *name, bool (*test)()) {`
+- L194: `int main() {`
 
 ### `tests/fm1_ota_preflight_test.cpp` (510 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
