@@ -28,10 +28,8 @@ synthetic tests with completed capability or physical validation.
 
 ## Task Scope and Allowance Efficiency
 
-Before implementing any task, perform a brief scope
-assessment.
+Before implementing any task, briefly assess:
 
-Assess:
 - Implementation complexity.
 - Number of affected subsystems.
 - Required investigation.
@@ -44,10 +42,9 @@ poorly defined or inefficient:
 
 1. STOP before implementation.
 2. Explain the scope concerns concisely.
-3. Recommend how to divide the task into smaller,
-   independently testable milestones.
-4. Identify dependencies between those milestones.
-5. Recommend the appropriate thinking level for each.
+3. Recommend smaller, independently testable tasks.
+4. Identify dependencies between those tasks.
+5. Recommend Low, Medium or High thinking for each.
 6. Await approval before proceeding.
 
 Do not perform extensive investigation merely to
@@ -56,11 +53,13 @@ estimate task complexity.
 For appropriately scoped tasks, proceed immediately
 without requesting unnecessary approval.
 
-During implementation, if unexpected complexity
-significantly increases the original scope, stop
-at a safe checkpoint and report the remaining work.
+If unexpected complexity significantly increases
+the original scope during implementation, stop at
+a safe checkpoint and report the remaining work.
 
 Never silently expand the scope of an approved task.
+
+## Efficient Working Practices
 
 Prefer:
 - Small, independently testable changes.
@@ -76,14 +75,37 @@ Avoid:
 - Speculative improvements.
 - Unrelated refactoring.
 - Excessive documentation and reporting.
+- Repeated investigation of established facts.
+
+## Thinking Levels
+
+Low:
+Documentation, wording changes and straightforward
+housekeeping.
+
+Medium:
+Routine implementation, UI changes, regression
+tests and ordinary bug fixes.
+
+High:
+Complex firmware protocols, USB communications,
+flash safety, recovery and architectural decisions.
+
+Flag unnecessarily high or insufficient thinking
+levels before starting substantial work.
+
+## Safety and Correctness
 
 Allowance efficiency must never compromise firmware
-safety, correctness or essential testing.
+safety, correctness or essential regression tests.
 
 Do not invent precise allowance consumption estimates.
 
-Apply these rules even when the supplied task
-explicitly requests ACT mode.
+Challenge task specifications when appropriate,
+including those prepared by another AI assistant.
+
+These rules apply even when a task explicitly
+requests ACT mode.
 
 ## Code quality
 
