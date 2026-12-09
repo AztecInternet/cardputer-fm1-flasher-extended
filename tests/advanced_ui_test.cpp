@@ -214,14 +214,22 @@ bool help_topics() {
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "raw BIN") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "mandatory backup") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "safety confirmations") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 3).body, "grant installation authority") != nullptr);
+    const help_ui::HelpTopic &inspector = advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 3);
+    CHECK(inspector.navigation_triangles);
+    CHECK(strstr(inspector.body, "Switch categories or result sections") != nullptr);
+    CHECK(strstr(inspector.body, "Scroll through files and information") != nullptr);
+    CHECK(strstr(inspector.body, "4: Back or Cancel") != nullptr);
+    CHECK(strstr(inspector.body, "5: View Details") != nullptr);
+    CHECK(strstr(inspector.body, "6: Inspect or Open") != nullptr);
+    CHECK(strstr(inspector.body, "cannot modify files or install firmware") != nullptr);
+    CHECK(strstr(inspector.body, "A + beside a category title") == nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 5).body, "do not install firmware") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 0).body, "0x11 and 0x31") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 0).body, "does not enter download mode") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 1).body, "nothing plugged") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 2).body, "nothing plugged") != nullptr);
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 3).body, "in-memory") != nullptr);
-    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 3).body, "installation logs") != nullptr);
+    CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_DIAGNOSTICS, 3).body, "per-operation logs") != nullptr);
     return true;
 }
 

@@ -195,6 +195,13 @@ struct CatalogReport {
 struct CatalogOptions {
     FilterMask filters = FILTER_INSPECTOR;
     uint32_t maximum_size = DEFAULT_MAX_INSPECTION_SIZE;
+    // Optional exclusive lexicographic cursor used for bounded catalogue pages.
+    // Matching paths at or before this value are ignored before insertion.
+    const char *after_path = nullptr;
+    // The reverse-page equivalent. Matching paths at or after this value are
+    // ignored, and the greatest matching paths are retained when requested.
+    const char *before_path = nullptr;
+    bool retain_largest = false;
 };
 
 class FirmwareCatalog {
@@ -321,6 +328,10 @@ private:
             increment(report_.overlong_paths);
             return;
         }
+        if (context.options->after_path && context.options->after_path[0] &&
+            strcmp(candidate.path, context.options->after_path) <= 0) return;
+        if (context.options->before_path && context.options->before_path[0] &&
+            strcmp(candidate.path, context.options->before_path) >= 0) return;
         memcpy(candidate.name, base, strlen(base) + 1);
         candidate.size = static_cast<uint32_t>(source.size);
         candidate.extension = extension;
@@ -338,11 +349,13 @@ private:
         }
 
         report_.capacity_exhausted = true;
-        uint16_t greatest = 0;
+        uint16_t boundary = 0;
         for (uint16_t i = 1; i < count_; ++i) {
-            if (strcmp(entries_[greatest].path, entries_[i].path) < 0) greatest = i;
+            const int order = strcmp(entries_[boundary].path, entries_[i].path);
+            if (context.options->retain_largest ? order > 0 : order < 0) boundary = i;
         }
-        if (strcmp(candidate.path, entries_[greatest].path) < 0) entries_[greatest] = candidate;
+        const int order = strcmp(candidate.path, entries_[boundary].path);
+        if (context.options->retain_largest ? order > 0 : order < 0) entries_[boundary] = candidate;
     }
 
     void sort_entries() {

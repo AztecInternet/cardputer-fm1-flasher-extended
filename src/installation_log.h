@@ -7,7 +7,7 @@ namespace installation_log {
 
 static constexpr size_t MAX_FILENAME = 40;
 static constexpr size_t MAX_PATH = 96;
-static constexpr size_t MAX_LINE = 192;
+static constexpr size_t MAX_LINE = 256;
 static constexpr uint8_t MAX_PENDING_EVENTS = 24;
 static constexpr uint8_t RETAINED_ATTEMPTS = 20;
 
@@ -25,8 +25,10 @@ struct Battery {
 
 struct Metadata {
     const char *application_version = nullptr;
+    const char *operation_type = nullptr;
     Source source = SOURCE_SD_CARD;
     const char *firmware_filename = nullptr;
+    const char *device_identification = nullptr;
     Battery battery;
 };
 
@@ -54,7 +56,7 @@ public:
 private:
     struct PendingEvent {
         uint32_t elapsed_ms = 0;
-        char text[112] = {};
+        char text[MAX_LINE] = {};
     };
 
     bool write(const char *text);
@@ -73,6 +75,9 @@ private:
 };
 
 const char *source_name(Source source);
+void activate(Recorder *recorder);
+void deactivate(Recorder *recorder);
+void capture(uint32_t now_ms, const char *text);
 bool format_filename(uint32_t identifier, char *out, size_t capacity);
 bool parse_filename(const char *name, uint32_t *identifier);
 uint32_t next_identifier(const uint32_t *identifiers, size_t count);

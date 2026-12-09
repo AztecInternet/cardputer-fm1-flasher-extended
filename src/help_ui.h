@@ -16,6 +16,7 @@ static constexpr int BODY_WIDTH = 216;
 struct HelpTopic {
     const char *title;
     const char *body;
+    bool navigation_triangles = false;
 };
 
 struct WrappedText {

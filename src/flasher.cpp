@@ -13,6 +13,7 @@
 #include "fw_file.h"
 #include "inspector_fonts.h"
 #include "modes.h"
+#include "operation_log_support.h"
 #include "sd_firmware_browser_ui.h"
 #include "sd_readonly.h"
 #include "sdcard.h"
@@ -25,6 +26,7 @@ static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 static sdreadonly::FirmwareCatalog catalog;
 static backup_recovery_ui::Operation progress_operation =
     backup_recovery_ui::OPERATION_RAW_INSTALL;
+static installation_log::Recorder operation_log;
 
 struct SdStream : fw::Stream {
     File f;
@@ -163,6 +165,9 @@ static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::
 static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     char err[128] = {};
     SdStream stream;
+    operation_log_support::begin(&operation_log,
+                                 "Raw BIN installation with mandatory pre-installation backup",
+                                 nullptr, entry.name);
     ui::clear_log();
     ui::console("Checking file", TFT_CYAN);
     ulog("%s (%lu B)", entry.name, (unsigned long)entry.size);
@@ -172,6 +177,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        operation_log_support::finish(&operation_log, "input file could not be opened");
         return;
     }
 
@@ -184,6 +190,8 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        operation_log.line(millis(), "Error", err);
+        operation_log_support::finish(&operation_log, "input validation failed");
         return;
     }
     if (pkg.kind != fw::KIND_BIN_APP) {
@@ -193,6 +201,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        operation_log_support::finish(&operation_log, "unsupported raw input type");
         return;
     }
 
@@ -208,6 +217,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     while (!(k = ui::read_key()) || !strchr("\n\x1b", k)) delay(20);
     if (k == 27) {
         stream.close();
+        operation_log_support::finish(&operation_log, "cancelled before device connection");
         return;
     }
 
@@ -233,6 +243,8 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        operation_log_support::finish(&operation_log,
+            er == engine::ENTER_CANCELLED ? "cancelled during connection" : "device did not enter download mode");
         return;
     }
 
@@ -243,10 +255,13 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ui::status("Any key: restart Cardputer");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        operation_log.line(millis(), "Error", err);
+        operation_log_support::finish(&operation_log, "device connection failed");
         modes::restart_into(modes::GUIDED);
     }
 
     ui::console("Connected", TFT_GREEN);
+    operation_log_support::device(&operation_log, info);
     ulog("%s | Flash %06lX %s", engine::unit.name, (unsigned long)info.flash_id,
          engine::flash_chip_name(info.flash_id));
     ulog("Chip key: %04X", info.chip_key);
@@ -259,6 +274,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ulog("Nothing written.");
         ui::status("Any key: restart");
         wait_choice("\n\x1b");
+        operation_log_support::finish(&operation_log, "blocked: device is not a verified FM-1");
         modes::restart_into(modes::GUIDED);
     }
 
@@ -268,6 +284,8 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ulog("%s", err);
         ui::status("Any key: restart");
         wait_choice("\n\x1b");
+        operation_log.line(millis(), "Error", err);
+        operation_log_support::finish(&operation_log, "blocked: firmware key verification failed");
         modes::restart_into(modes::GUIDED);
     }
     ulog("App CRC16 OK for key %04X!", info.chip_key);
@@ -279,14 +297,20 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
         progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
     if (!engine::backup(info, bak, sizeof(bak), &smk37_marks, backup_progress)) {
+        operation_log.flush();
+        operation_log.line(millis(), "Mandatory backup", "failed; installation not started");
         stream.close();
         ulog("Nothing written.");
         const auto result = backup_recovery_ui::result_presentation(
             progress_operation, backup_recovery_ui::OUTCOME_BACKUP_FAILED,
             false, false, false);
         wait_result(result, "No verified backup file was created.");
+        operation_log_support::finish(&operation_log, "mandatory pre-installation backup failed");
         modes::restart_into(modes::GUIDED);
     }
+    operation_log.flush();
+    operation_log.line(millis(), "Backup filename", bak);
+    operation_log.line(millis(), "Backup verification", "device CRC32 and SD readback verified");
     if (!engine::backup_identity_safe(engine::unit.model, smk37_marks)) {
         stream.close();
         ui::console("Device mismatch", TFT_RED);
@@ -294,6 +318,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         ulog("Nothing written.");
         ui::status("Any key: restart");
         wait_choice("\n\x1b");
+        operation_log_support::finish(&operation_log, "blocked: backup revealed device identity mismatch");
         modes::restart_into(modes::GUIDED);
     }
     char backup_line[72];
@@ -303,6 +328,7 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         true, true, false, true, true);
     if (!wait_result(backup_result, backup_line, "CRC32 matched the connected flash.")) {
         stream.close();
+        operation_log_support::finish(&operation_log, "session lost after verified backup");
         modes::restart_into(modes::GUIDED);
     }
 
@@ -330,6 +356,8 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
             progress_operation, backup_recovery_ui::OUTCOME_RECOVERY_FAILED,
             true, false, false);
         wait_result(result, backup_line, err);
+        operation_log.line(millis(), "Error", err);
+        operation_log_support::finish(&operation_log, "installation planning failed");
         modes::restart_into(modes::GUIDED);
     }
 
@@ -339,6 +367,10 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
             progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
         const bool restarted = jl::restart(err, sizeof(err));
+        operation_log.line(millis(), "Installation verification", "firmware already matched");
+        operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+        operation_log_support::finish(&operation_log, restarted ? "no change; restart sent"
+                                                                  : "no change; restart failed");
         const auto result = backup_recovery_ui::result_presentation(
             progress_operation, restarted ? backup_recovery_ui::OUTCOME_NO_CHANGE
                                           : backup_recovery_ui::OUTCOME_RESTART_FAILED,
@@ -365,6 +397,9 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
             progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
         const bool restarted = jl::restart(err, sizeof(err));
+        operation_log.line(millis(), "Cancellation", "cancelled before writing");
+        operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+        operation_log_support::finish(&operation_log, "cancelled; nothing written");
         const auto result = backup_recovery_ui::result_presentation(
             progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
             true, true, restarted);
@@ -378,6 +413,9 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
             progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
         const bool restarted = jl::restart(err, sizeof(err));
+        operation_log.line(millis(), "Cancellation", "battery protection did not authorize writing");
+        operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+        operation_log_support::finish(&operation_log, "cancelled; nothing written");
         const auto result = backup_recovery_ui::result_presentation(
             progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
             true, true, restarted);
@@ -392,6 +430,10 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         0, plan.to_write + plan.to_erase));
     uint32_t t0 = millis();
     if (!writer::apply_source(src, plan, ulog, write_progress, err, sizeof(err))) {
+        operation_log.flush();
+        operation_log.line(millis(), "Error", err);
+        operation_log.line(millis(), "Installation verification", "failed");
+        operation_log_support::finish(&operation_log, "raw BIN installation failed");
         stream.close();
         ulog("%s", err);
         ulog("Do NOT switch unit off!");
@@ -405,6 +447,11 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
         progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
     const bool restarted = jl::restart(err, sizeof(err));
+    operation_log.flush();
+    operation_log.line(millis(), "Installation verification", "writer verification completed");
+    operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+    operation_log_support::finish(&operation_log, restarted ? "raw BIN installation verified; restart sent"
+                                                            : "raw BIN installation verified; restart failed");
     ulog("Done in %lu s. Unit restarted.", (unsigned long)((millis() - t0) / 1000));
     const auto result = backup_recovery_ui::result_presentation(
         progress_operation, restarted ? backup_recovery_ui::OUTCOME_SUCCESS

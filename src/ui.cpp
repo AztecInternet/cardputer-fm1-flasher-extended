@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "installation_log.h"
 
 #include <algorithm>
 #include <memory>
@@ -131,6 +132,7 @@ void ulog(const char *fmt, ...) {
     vsnprintf(line, sizeof line, fmt, ap);
     va_end(ap);
     dbg_serial.println(line);
+    installation_log::capture(millis(), line);
     if (sd_ok) {
         File f = SD.open("/fm1/log.txt", FILE_APPEND);
         if (f) {

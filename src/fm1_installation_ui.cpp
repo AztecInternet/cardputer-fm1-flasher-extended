@@ -771,6 +771,7 @@ void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_m
     const battery_policy::Reading &reading = battery_monitor::current();
     installation_log::Metadata metadata;
     metadata.application_version = APP_VERSION;
+    metadata.operation_type = "FWSC firmware installation";
     metadata.source = source == SOURCE_FIRMWARE_HUB ? installation_log::SOURCE_FIRMWARE_HUB
                                                     : installation_log::SOURCE_SD_CARD;
     metadata.firmware_filename = selected.name;
@@ -778,8 +779,9 @@ void run_selected(const sdreadonly::CatalogEntry &selected, modes::Mode return_m
     metadata.battery.percent = reading.percent;
     metadata.battery.charging_known = reading.charging_known;
     metadata.battery.charging = reading.charging;
-    installation_log::Recorder log;
-    installation_log_sd::begin_attempt(&log, started_ms, metadata);
+    static installation_log::Recorder log;
+    if (installation_log_sd::begin_attempt(&log, started_ms, metadata))
+        installation_log::activate(&log);
     sdreadonly::SdFileStream stream;
     fm1_ota_preflight::PackageReport package;
     fm1_fwsc_package::Package prepared_package;

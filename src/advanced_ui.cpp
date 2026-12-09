@@ -42,8 +42,11 @@ static const help_ui::HelpTopic ADVANCED_TOPICS[ADVANCED_ITEM_COUNT] = {
     },
     {
         "Inspector",
-        "Open the read-only Firmware Inspector. It detects SD content first and reports bounded structure, integrity and "
-        "recognition evidence. It does not connect to a device, run preflight or grant installation authority.",
+        "Switch categories or result sections.\n\n"
+        "Scroll through files and information.\n\n"
+        "4: Back or Cancel.\n5: View Details.\n6: Inspect or Open.\n\n"
+        "Inspector is read-only. It cannot modify files or install firmware.",
+        true,
     },
     {
         "PC Handoff",
@@ -75,7 +78,7 @@ static const help_ui::HelpTopic DIAGNOSTIC_TOPICS[DIAGNOSTIC_ITEM_COUNT] = {
     },
     {
         "Console & Logs",
-        "Open the recent in-memory diagnostic console or browse retained per-attempt installation logs from the SD card. "
+        "Open the recent in-memory diagnostic console or browse retained per-operation logs from the SD card. "
         "Viewing logs does not start a connection, diagnostic or firmware operation.",
     },
 };

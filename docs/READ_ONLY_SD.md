@@ -89,9 +89,15 @@ stack.
 The normal Inspector entry opens the shared SD browser directly. It has three
 simple tabs:
 
-- **Firmware files** for `.fwsc`, `.ufw` and `.bin` extension hints;
-- **Other Files** for all other accepted regular files;
+- **Firmware** for `.fwsc` extension hints;
+- **Raw Images** for `.bin` extension hints, including backups;
+- **Other Files** for `.ufw` and all other accepted regular files;
 - **Scan Issues** for capacity, size, path and accessibility diagnostics.
+
+Inspector scans these categories independently, applying the category filter
+before insertion into one reused 48-entry catalogue. If a category exceeds that
+capacity, exclusive lexicographic cursors provide bounded forward and reverse
+pages without another full catalogue allocation or a global capacity increase.
 
 Extensions are presentation hints only. Selecting an entry copies its bounded
 name/path/size into stable metadata. Enter reopens that exact untruncated path

@@ -67,13 +67,24 @@ struct CatalogFilesystem {
     }
 };
 
-sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries) {
+sdreadonly::FirmwareCatalog make_catalog(const std::vector<CatalogFilesystem::ListedEntry> &entries,
+                                         sdreadonly::FilterMask filters = sdreadonly::FILTER_INSPECTOR,
+                                         const char *after_path = nullptr,
+                                         const char *before_path = nullptr,
+                                         bool retain_largest = false,
+                                         uint32_t maximum_size = sdreadonly::DEFAULT_MAX_INSPECTION_SIZE) {
     CatalogFilesystem filesystem;
     filesystem.directories.push_back({"/fm1/firmware", sdreadonly::DirectoryStatus::OK, entries});
     filesystem.directories.push_back({"/fm1", sdreadonly::DirectoryStatus::OK, {}});
     filesystem.directories.push_back({"/", sdreadonly::DirectoryStatus::OK, {}});
     sdreadonly::FirmwareCatalog catalog;
-    catalog.scan(filesystem);
+    sdreadonly::CatalogOptions options;
+    options.filters = filters;
+    options.maximum_size = maximum_size;
+    options.after_path = after_path;
+    options.before_path = before_path;
+    options.retain_largest = retain_largest;
+    catalog.scan(filesystem, options);
     return catalog;
 }
 
@@ -81,18 +92,22 @@ bool browser_categories_and_mixed_extensions() {
     const sdreadonly::FirmwareCatalog catalog = make_catalog({{"Alpha.FWSC", 1}, {"Beta.uFw", 2}, {"Gamma.BIN", 3},
                                                                {"notes.txt", 4}});
     inspector_ui::BrowserState state;
-    CHECK(inspector_ui::browser_item_count(state, catalog) == 3);
+    CHECK(inspector_ui::browser_item_count(state, catalog) == 1);
     uint16_t index = 99;
     CHECK(inspector_ui::browser_selected_catalog_index(state, catalog, &index));
     CHECK(strcmp(catalog.entry(index).name, "Alpha.FWSC") == 0);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_RIGHT) ==
-          inspector_ui::BROWSER_EFFECT_REDRAW);
-    CHECK(state.category == inspector_ui::BROWSER_OTHER_FILES);
+          inspector_ui::BROWSER_EFFECT_CHANGE_CATEGORY);
+    CHECK(state.category == inspector_ui::BROWSER_RAW_IMAGES);
     CHECK(inspector_ui::browser_item_count(state, catalog) == 1);
     CHECK(inspector_ui::browser_selected_catalog_index(state, catalog, &index));
-    CHECK(strcmp(catalog.entry(index).name, "notes.txt") == 0);
+    CHECK(strcmp(catalog.entry(index).name, "Gamma.BIN") == 0);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_RIGHT) ==
-          inspector_ui::BROWSER_EFFECT_REDRAW);
+          inspector_ui::BROWSER_EFFECT_CHANGE_CATEGORY);
+    CHECK(state.category == inspector_ui::BROWSER_OTHER_FILES);
+    CHECK(inspector_ui::browser_item_count(state, catalog) == 2);
+    CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_RIGHT) ==
+          inspector_ui::BROWSER_EFFECT_CHANGE_CATEGORY);
     CHECK(state.category == inspector_ui::BROWSER_SCAN_ISSUES);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_RIGHT) ==
           inspector_ui::BROWSER_EFFECT_NONE);
@@ -108,16 +123,17 @@ bool browser_selection_scrolling_and_bounds() {
         names.emplace_back(name);
     }
     for (const std::string &name : names) entries.push_back({name.c_str(), 100});
-    const sdreadonly::FirmwareCatalog catalog = make_catalog(entries);
+    const sdreadonly::FirmwareCatalog catalog = make_catalog(entries, sdreadonly::FILTER_BIN);
     inspector_ui::BrowserState state;
+    state.category = inspector_ui::BROWSER_RAW_IMAGES;
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_UP) ==
           inspector_ui::BROWSER_EFFECT_NONE);
     for (int i = 0; i < 8; ++i) {
         CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_DOWN) ==
               inspector_ui::BROWSER_EFFECT_REDRAW);
     }
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 8);
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 6);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].selection == 8);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].first_visible == 6);
     CHECK(inspector_ui::browser_transition(&state, catalog, inspector_ui::INPUT_DOWN) ==
           inspector_ui::BROWSER_EFFECT_NONE);
     uint16_t selected = 99;
@@ -167,6 +183,7 @@ bool browser_empty_and_issue_reports() {
     CHECK(issues.report().missing_roots == 1);
     CHECK(inspector_ui::catalog_issue_line_count(issues.report()) >= 5);
     state.category = inspector_ui::BROWSER_SCAN_ISSUES;
+    state.issue_report = issues.report();
     CHECK(inspector_ui::browser_transition(&state, issues, inspector_ui::INPUT_DOWN) ==
           inspector_ui::BROWSER_EFFECT_REDRAW);
     return true;
@@ -174,22 +191,110 @@ bool browser_empty_and_issue_reports() {
 
 bool browser_restore_selection_after_rescan() {
     inspector_ui::BrowserState state;
+    state.category = inspector_ui::BROWSER_RAW_IMAGES;
     const sdreadonly::FirmwareCatalog first = make_catalog(
-        {{"a.bin", 1}, {"b.bin", 2}, {"c.bin", 3}, {"d.bin", 4}, {"e.bin", 5}, {"notes.txt", 6}});
+        {{"a.bin", 1}, {"b.bin", 2}, {"c.bin", 3}, {"d.bin", 4}, {"e.bin", 5}},
+        sdreadonly::FILTER_BIN);
     inspector_ui::browser_restore_selection(&state, first, "/fm1/firmware/e.bin");
-    CHECK(state.category == inspector_ui::BROWSER_FIRMWARE);
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 4);
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 2);
+    CHECK(state.category == inspector_ui::BROWSER_RAW_IMAGES);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].selection == 4);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].first_visible == 2);
     uint16_t selected = 99;
     CHECK(inspector_ui::browser_selected_catalog_index(state, first, &selected));
     CHECK(strcmp(first.entry(selected).name, "e.bin") == 0);
 
-    const sdreadonly::FirmwareCatalog removed = make_catalog({{"a.bin", 1}, {"notes.txt", 3}});
+    const sdreadonly::FirmwareCatalog removed = make_catalog({{"a.bin", 1}}, sdreadonly::FILTER_BIN);
     inspector_ui::browser_restore_selection(&state, removed, "/fm1/firmware/e.bin");
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 0);
-    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].first_visible == 0);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].selection == 0);
+    CHECK(state.files[inspector_ui::BROWSER_RAW_IMAGES].first_visible == 0);
     CHECK(inspector_ui::browser_selected_catalog_index(state, removed, &selected));
     CHECK(strcmp(removed.entry(selected).name, "a.bin") == 0);
+    return true;
+}
+
+bool independent_category_scans_prevent_fwsc_displacement_and_page_capacity() {
+    std::vector<std::string> names;
+    std::vector<CatalogFilesystem::ListedEntry> entries;
+    for (int i = 0; i < 70; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "backup-%02d.bin", i);
+        names.emplace_back(name);
+    }
+    for (int i = 0; i < 55; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "package-%02d.fwsc", i);
+        names.emplace_back(name);
+    }
+    for (int i = 0; i < 60; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "unrelated-%02d.txt", i);
+        names.emplace_back(name);
+    }
+    for (const std::string &name : names) {
+        const bool large_fwsc = name == "package-00.fwsc";
+        entries.push_back({name.c_str(), large_fwsc ? 3u * 1024u * 1024u : 1024u});
+    }
+
+    const sdreadonly::FirmwareCatalog first = make_catalog(entries, sdreadonly::FILTER_FWSC);
+    CHECK(first.count() == sdreadonly::MAX_CATALOG_ENTRIES);
+    CHECK(first.report().capacity_exhausted);
+    CHECK(strcmp(first.entry(0).name, "package-00.fwsc") == 0);
+    CHECK(strcmp(first.entry(47).name, "package-47.fwsc") == 0);
+    CHECK(first.entry(0).extension == sdreadonly::EXTENSION_FWSC);
+    CHECK(first.entry(0).size > 2u * 1024u * 1024u);
+    CHECK(first.entry(0).size <= sdreadonly::DEFAULT_MAX_INSPECTION_SIZE);
+
+    const sdreadonly::FirmwareCatalog second = make_catalog(
+        entries, sdreadonly::FILTER_FWSC, first.entry(47).path);
+    CHECK(second.count() == 7);
+    CHECK(strcmp(second.entry(0).name, "package-48.fwsc") == 0);
+    CHECK(strcmp(second.entry(6).name, "package-54.fwsc") == 0);
+    CHECK(second.entry(6).size <= 2u * 1024u * 1024u);
+
+    const sdreadonly::FirmwareCatalog installer = make_catalog(
+        entries, sdreadonly::FILTER_FWSC, nullptr, nullptr, false, 2u * 1024u * 1024u);
+    CHECK(installer.count() == sdreadonly::MAX_CATALOG_ENTRIES);
+    CHECK(installer.report().capacity_exhausted);
+    CHECK(installer.report().over_size_limit == 1);
+    CHECK(strcmp(installer.entry(0).name, "package-01.fwsc") == 0);
+    CHECK(strcmp(installer.entry(47).name, "package-48.fwsc") == 0);
+
+    const sdreadonly::FirmwareCatalog previous = make_catalog(
+        entries, sdreadonly::FILTER_FWSC, nullptr, second.entry(0).path, true);
+    CHECK(previous.count() == sdreadonly::MAX_CATALOG_ENTRIES);
+    CHECK(strcmp(previous.entry(0).name, "package-00.fwsc") == 0);
+    CHECK(strcmp(previous.entry(47).name, "package-47.fwsc") == 0);
+
+    const sdreadonly::FirmwareCatalog raw = make_catalog(entries, sdreadonly::FILTER_BIN);
+    const sdreadonly::FirmwareCatalog other = make_catalog(
+        entries, sdreadonly::FILTER_UFW | sdreadonly::FILTER_OTHER);
+    CHECK(raw.count() == sdreadonly::MAX_CATALOG_ENTRIES && raw.report().capacity_exhausted);
+    CHECK(other.count() == sdreadonly::MAX_CATALOG_ENTRIES && other.report().capacity_exhausted);
+    return true;
+}
+
+bool category_switching_paging_and_cancel_controls() {
+    const sdreadonly::FirmwareCatalog firmware = make_catalog(
+        {{"a.fwsc", 1}, {"b.fwsc", 2}}, sdreadonly::FILTER_FWSC);
+    inspector_ui::BrowserState state;
+    state.files[inspector_ui::BROWSER_FIRMWARE].selection = 1;
+    state.has_next_page[inspector_ui::BROWSER_FIRMWARE] = true;
+    CHECK(inspector_ui::browser_transition(&state, firmware, inspector_ui::INPUT_DOWN) ==
+          inspector_ui::BROWSER_EFFECT_NEXT_PAGE);
+    CHECK(inspector_ui::browser_transition(&state, firmware, inspector_ui::INPUT_RIGHT) ==
+          inspector_ui::BROWSER_EFFECT_CHANGE_CATEGORY);
+    CHECK(state.category == inspector_ui::BROWSER_RAW_IMAGES);
+    CHECK(inspector_ui::browser_transition(&state, firmware, inspector_ui::INPUT_LEFT) ==
+          inspector_ui::BROWSER_EFFECT_CHANGE_CATEGORY);
+    CHECK(state.category == inspector_ui::BROWSER_FIRMWARE);
+    CHECK(state.files[inspector_ui::BROWSER_FIRMWARE].selection == 1);
+    state.files[inspector_ui::BROWSER_FIRMWARE].selection = 0;
+    state.has_previous_page[inspector_ui::BROWSER_FIRMWARE] = true;
+    CHECK(inspector_ui::browser_transition(&state, firmware, inspector_ui::INPUT_UP) ==
+          inspector_ui::BROWSER_EFFECT_PREVIOUS_PAGE);
+    CHECK(inspector_ui::inspection_cancel_key(27));
+    CHECK(inspector_ui::inspection_cancel_key('4'));
+    CHECK(!inspector_ui::inspection_cancel_key('5'));
     return true;
 }
 
@@ -246,6 +351,43 @@ bool metadata_presentation() {
     return true;
 }
 
+bool metadata_wraps_and_scrolls_without_inaccessible_text() {
+    inspector_ui::FileMetadata metadata;
+    snprintf(metadata.name, sizeof(metadata.name),
+             "community-release-with-a-complete-long-firmware-name.fwsc");
+    snprintf(metadata.path, sizeof(metadata.path),
+             "/fm1/firmware/community-release-with-a-complete-long-firmware-name.fwsc");
+    metadata.catalog_size = 0x123456;
+    metadata.extension = sdreadonly::EXTENSION_FWSC;
+    metadata.status = inspector_ui::FILE_METADATA_READY;
+    const int width = 220;
+    const uint16_t count = inspector_ui::file_metadata_line_count(
+        inspector_fonts::Barlow15, metadata, width);
+    CHECK(count > inspector_ui::DETAIL_VISIBLE_LINES);
+    bool saw_filename_end = false;
+    bool saw_path = false;
+    for (uint16_t i = 0; i < count; ++i) {
+        char line[64];
+        CHECK(inspector_ui::file_metadata_line_at(inspector_fonts::Barlow15, metadata, width,
+                                                  i, line, sizeof(line)));
+        CHECK(line[0] != 0);
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, line, 0) <= width);
+        if (strstr(line, "name.fwsc")) saw_filename_end = true;
+        if (strstr(line, "/fm1/firmware")) saw_path = true;
+    }
+    CHECK(saw_filename_end);
+    CHECK(saw_path);
+
+    inspector_ui::LiveState state = inspector_ui::initial_live_state();
+    for (uint16_t i = 0; i < count + 2; ++i)
+        inspector_ui::live_transition(&state, nullptr, inspector_ui::INPUT_DOWN, 0, count);
+    CHECK(state.metadata_scroll == count - inspector_ui::DETAIL_VISIBLE_LINES);
+    for (uint16_t i = 0; i < count + 2; ++i)
+        inspector_ui::live_transition(&state, nullptr, inspector_ui::INPUT_UP, 0, count);
+    CHECK(state.metadata_scroll == 0);
+    return true;
+}
+
 inspection_presenter::Model make_live_model(inspection::Result *result) {
     inspection_presenter::Model model;
     inspection_presenter::make_model(*result, {"selected.fwsc", "/fm1/firmware/selected.fwsc"}, &model);
@@ -270,6 +412,117 @@ void set_live_component(inspection::Result *result, uint8_t ordinal, const char 
 void open_live_parts(inspector_ui::LiveState *state, const inspection_presenter::Model &model) {
     inspector_ui::live_transition(state, &model, inspector_ui::INPUT_RIGHT);
     inspector_ui::live_transition(state, &model, inspector_ui::INPUT_RIGHT);
+}
+
+bool find_section_row(const inspection_presenter::Model &model, inspector_ui::Section section,
+                      const char *label, inspection_presenter::Row *out = nullptr) {
+    for (uint8_t i = 0; i < inspector_ui::section_row_count(model, section); ++i) {
+        inspection_presenter::Row row;
+        if (inspector_ui::section_row_at(model, section, i, &row) && strcmp(row.label, label) == 0) {
+            if (out) *out = row;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool result_classifications_are_distinct_and_truthful() {
+    struct Case {
+        inspection::InspectionStatus status;
+        inspection::Outcome outcome;
+        inspection::DetectionCategory detection;
+        inspection::StructuralValidity structure;
+        inspection::IntegrityStatus integrity;
+        inspection::ErrorCategory error;
+        inspector_ui::ResultClassification expected;
+    };
+    const Case cases[] = {
+        {inspection::STATUS_COMPLETE, inspection::OUTCOME_EXACT_REGISTERED_RELEASE,
+         inspection::DETECTION_FWSC, inspection::STRUCTURE_VALID, inspection::INTEGRITY_VERIFIED,
+         inspection::ERROR_NONE, inspector_ui::RESULT_RECOGNISED},
+        {inspection::STATUS_COMPLETE, inspection::OUTCOME_UNKNOWN,
+         inspection::DETECTION_FWSC, inspection::STRUCTURE_VALID, inspection::INTEGRITY_VERIFIED,
+         inspection::ERROR_NONE, inspector_ui::RESULT_UNRECOGNISED},
+        {inspection::STATUS_FAILED, inspection::OUTCOME_CORRUPTED,
+         inspection::DETECTION_FWSC, inspection::STRUCTURE_VALID, inspection::INTEGRITY_FAILED,
+         inspection::ERROR_INTEGRITY_FAILED, inspector_ui::RESULT_DAMAGED},
+        {inspection::STATUS_FAILED, inspection::OUTCOME_MALFORMED,
+         inspection::DETECTION_FWSC, inspection::STRUCTURE_INVALID, inspection::INTEGRITY_NOT_AVAILABLE,
+         inspection::ERROR_MALFORMED_HEADER, inspector_ui::RESULT_DAMAGED},
+        {inspection::STATUS_CANDIDATE_ONLY, inspection::OUTCOME_UNSUPPORTED,
+         inspection::DETECTION_FM1PKG, inspection::STRUCTURE_UNKNOWN, inspection::INTEGRITY_NOT_AVAILABLE,
+         inspection::ERROR_UNSUPPORTED_VARIANT, inspector_ui::RESULT_UNSUPPORTED},
+        {inspection::STATUS_FAILED, inspection::OUTCOME_UNSUPPORTED,
+         inspection::DETECTION_FWSC, inspection::STRUCTURE_VALID, inspection::INTEGRITY_VERIFIED,
+         inspection::ERROR_UNSUPPORTED_VARIANT, inspector_ui::RESULT_UNSUPPORTED},
+        {inspection::STATUS_FAILED, inspection::OUTCOME_UNKNOWN,
+         inspection::DETECTION_UNKNOWN, inspection::STRUCTURE_NOT_APPLICABLE,
+         inspection::INTEGRITY_NOT_AVAILABLE, inspection::ERROR_EMPTY_FILE,
+         inspector_ui::RESULT_UNSUPPORTED},
+        {inspection::STATUS_FAILED, inspection::OUTCOME_UNKNOWN,
+         inspection::DETECTION_UNKNOWN, inspection::STRUCTURE_UNKNOWN,
+         inspection::INTEGRITY_NOT_AVAILABLE, inspection::ERROR_READ_FAILED,
+         inspector_ui::RESULT_INCOMPLETE},
+        {inspection::STATUS_CANCELLED, inspection::OUTCOME_CANCELLED,
+         inspection::DETECTION_UNKNOWN, inspection::STRUCTURE_UNKNOWN,
+         inspection::INTEGRITY_NOT_AVAILABLE, inspection::ERROR_CANCELLED,
+         inspector_ui::RESULT_CANCELLED},
+    };
+    for (const Case &item : cases) {
+        inspection::Result result;
+        result.status = item.status;
+        result.outcome = item.outcome;
+        result.detection = item.detection;
+        result.structure = item.structure;
+        result.integrity = item.integrity;
+        result.error = item.error;
+        CHECK(inspector_ui::result_classification(result) == item.expected);
+        CHECK(inspector_ui::result_classification_name(item.expected)[0] != 0);
+    }
+    return true;
+}
+
+bool modern_sections_preserve_evidence_and_unknown_compatibility() {
+    inspection::Result result;
+    result.status = inspection::STATUS_COMPLETE;
+    result.outcome = inspection::OUTCOME_UNKNOWN;
+    result.detection = inspection::DETECTION_FWSC;
+    result.structure = inspection::STRUCTURE_VALID;
+    result.integrity = inspection::INTEGRITY_VERIFIED;
+    result.file_size = 0x12345;
+    result.error_offset = 0xABCDEF01;
+    snprintf(result.format_identity, sizeof(result.format_identity), "M-VAVE FM-1");
+    snprintf(result.detail, sizeof(result.detail), "technical service observation");
+    result.component_records_valid = true;
+    result.component_count = 1;
+    set_live_component(&result, 0, "flash.bin", 0);
+    inspection_presenter::Model model = make_live_model(&result);
+
+    static const char *const NAMES[] = {"Overview", "Integrity", "Contents", "Compatibility", "Technical"};
+    for (uint8_t section = 0; section < inspector_ui::SECTION_COUNT; ++section) {
+        CHECK(strcmp(inspector_ui::section_name(static_cast<inspector_ui::Section>(section)),
+                     NAMES[section]) == 0);
+        CHECK(inspector_ui::section_row_count(model, static_cast<inspector_ui::Section>(section)) > 0);
+    }
+    inspection_presenter::Row row;
+    CHECK(find_section_row(model, inspector_ui::SECTION_OVERVIEW, "Result", &row));
+    CHECK(strcmp(row.value, "UNRECOGNISED FIRMWARE") == 0);
+    CHECK(find_section_row(model, inspector_ui::SECTION_COMPATIBILITY, "FM-1 compatibility", &row));
+    CHECK(strstr(row.value, "UNKNOWN") != nullptr);
+    CHECK(find_section_row(model, inspector_ui::SECTION_COMPATIBILITY, "Install authority", &row));
+    CHECK(strcmp(row.value, "NONE") == 0);
+    CHECK(inspector_ui::section_row_opens_components(model, inspector_ui::SECTION_CONTENTS, 1));
+
+    uint8_t legacy_count = 0;
+    for (uint8_t section = 0; section < inspection_presenter::SECTION_COUNT; ++section)
+        legacy_count = static_cast<uint8_t>(legacy_count + inspection_presenter::row_count(
+            model, static_cast<inspection_presenter::Section>(section)));
+    CHECK(inspector_ui::section_row_count(model, inspector_ui::SECTION_TECHNICAL) == legacy_count);
+    CHECK(find_section_row(model, inspector_ui::SECTION_TECHNICAL, "Error offset", &row));
+    CHECK(strstr(row.value, "ABCDEF01") != nullptr);
+    CHECK(find_section_row(model, inspector_ui::SECTION_TECHNICAL, "Container identity", &row));
+    CHECK(strcmp(row.value, "M-VAVE FM-1") == 0);
+    return true;
 }
 
 void open_live_component_detail(inspector_ui::LiveState *state,
@@ -335,16 +588,16 @@ bool live_results_navigation_and_detail() {
     inspector_ui::LiveState state = inspector_ui::initial_live_state();
     inspector_ui::live_inspection_finished(&state, result);
     for (int i = 0; i < 16; ++i) inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN);
-    const uint8_t count = inspection_presenter::row_count(model, inspection_presenter::SECTION_FILE);
+    const uint8_t count = inspector_ui::section_row_count(model, inspector_ui::SECTION_OVERVIEW);
     CHECK(inspector_ui::live_selected_row(state) == count - 1);
     CHECK(inspector_ui::live_first_visible_row(state) == count - inspector_ui::BROWSER_VISIBLE_ROWS);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_RIGHT) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
-    CHECK(state.section == inspection_presenter::SECTION_IDENTITY);
+    CHECK(state.section == inspector_ui::SECTION_INTEGRITY);
     inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_LEFT) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
-    CHECK(state.section == inspection_presenter::SECTION_FILE);
+    CHECK(state.section == inspector_ui::SECTION_OVERVIEW);
     CHECK(inspector_ui::live_selected_row(state) == count - 1);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ENTER) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
@@ -357,7 +610,7 @@ bool live_results_navigation_and_detail() {
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ESCAPE, 7) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_RESULTS);
-    CHECK(state.section == inspection_presenter::SECTION_FILE);
+    CHECK(state.section == inspector_ui::SECTION_OVERVIEW);
     return true;
 }
 
@@ -383,7 +636,7 @@ bool live_failure_cancel_and_repeat_reset() {
     cancelled.cancelled = true;
     inspector_ui::live_inspection_finished(&state, cancelled);
     CHECK(state.view == inspector_ui::LIVE_CANCELLED);
-    CHECK(state.section == inspection_presenter::SECTION_FILE);
+    CHECK(state.section == inspector_ui::SECTION_OVERVIEW);
     CHECK(state.selection[0] == 0 && state.first_visible[0] == 0);
     CHECK(inspector_ui::live_transition(&state, nullptr, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
@@ -405,7 +658,7 @@ bool live_component_browser_entry_and_unavailable() {
     inspector_ui::LiveState state = inspector_ui::initial_live_state();
     inspector_ui::live_inspection_finished(&state, result);
     open_live_parts(&state, model);
-    CHECK(state.section == inspection_presenter::SECTION_PARTS);
+    CHECK(state.section == inspector_ui::SECTION_CONTENTS);
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_DOWN) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(inspector_ui::live_selected_row(state) == 1);
@@ -569,7 +822,7 @@ bool live_component_detail_navigation_and_restore() {
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_ESCAPE) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_RESULTS);
-    CHECK(state.section == inspection_presenter::SECTION_PARTS);
+    CHECK(state.section == inspector_ui::SECTION_CONTENTS);
     CHECK(inspector_ui::live_selected_row(state) == 1);
     return true;
 }
@@ -749,7 +1002,7 @@ bool live_component_field_invalid_state_fails_closed() {
     CHECK(inspector_ui::live_transition(&state, &unavailable_model, inspector_ui::INPUT_DOWN, 2) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_RESULTS);
-    CHECK(state.section == inspection_presenter::SECTION_PARTS);
+    CHECK(state.section == inspector_ui::SECTION_CONTENTS);
     CHECK(state.component_selection == 0);
     CHECK(state.component_detail_selection == 0);
     CHECK(state.component_detail_scroll == 0);
@@ -796,7 +1049,7 @@ bool live_component_reset_and_invalid_recovery() {
     CHECK(inspector_ui::live_transition(&state, &replacement_model, inspector_ui::INPUT_DOWN) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_RESULTS);
-    CHECK(state.section == inspection_presenter::SECTION_PARTS);
+    CHECK(state.section == inspector_ui::SECTION_CONTENTS);
     CHECK(state.component_selection == 0);
     CHECK(state.component_first_visible == 0);
     CHECK(state.component_detail_selection == 0);
@@ -831,7 +1084,7 @@ bool live_component_reset_and_invalid_recovery() {
     invalid_count.component_count = fw::MAX_COMPONENTS + 1;
     inspection_presenter::Model invalid_model = make_live_model(&invalid_count);
     state.view = inspector_ui::LIVE_COMPONENT_LIST;
-    state.section = inspection_presenter::SECTION_PARTS;
+    state.section = inspector_ui::SECTION_CONTENTS;
     state.component_selection = 31;
     CHECK(inspector_ui::live_transition(&state, &invalid_model, inspector_ui::INPUT_DOWN) ==
           inspector_ui::LIVE_EFFECT_REDRAW);
@@ -890,7 +1143,7 @@ bool live_component_replacement_lifecycle_matrix() {
         next.error = replacement.error;
         inspector_ui::live_inspection_finished(&state, next);
         CHECK(state.view == replacement.expected_view);
-        CHECK(state.section == inspection_presenter::SECTION_FILE);
+        CHECK(state.section == inspector_ui::SECTION_OVERVIEW);
         CHECK(state.detail_return_view == inspector_ui::LIVE_RESULTS);
         CHECK(state.detail_scroll == 0);
         CHECK(state.component_selection == 0);
@@ -946,7 +1199,7 @@ bool live_component_replacement_lifecycle_matrix() {
     after_unsupported.outcome = inspection::OUTCOME_UNKNOWN;
     inspector_ui::live_inspection_finished(&unsupported_state, after_unsupported);
     CHECK(unsupported_state.view == inspector_ui::LIVE_RESULTS);
-    CHECK(unsupported_state.section == inspection_presenter::SECTION_FILE);
+    CHECK(unsupported_state.section == inspector_ui::SECTION_OVERVIEW);
     CHECK(unsupported_state.component_selection == 0 && unsupported_state.component_first_visible == 0);
     CHECK(unsupported_state.component_detail_selection == 0);
     CHECK(unsupported_state.component_detail_scroll == 0);
@@ -964,7 +1217,7 @@ bool live_malformed_state_recovers_safely() {
     inspector_ui::LiveState state = inspector_ui::initial_live_state();
     state.view = static_cast<inspector_ui::LiveView>(255);
     state.detail_return_view = static_cast<inspector_ui::LiveView>(254);
-    state.section = static_cast<inspection_presenter::Section>(253);
+    state.section = static_cast<inspector_ui::Section>(253);
     state.selection[0] = UINT8_MAX;
     state.first_visible[0] = UINT8_MAX;
     CHECK(inspector_ui::live_transition(&state, &model, inspector_ui::INPUT_NONE) ==
@@ -973,8 +1226,8 @@ bool live_malformed_state_recovers_safely() {
           inspector_ui::LIVE_EFFECT_REDRAW);
     CHECK(state.view == inspector_ui::LIVE_RESULTS);
     CHECK(state.detail_return_view == inspector_ui::LIVE_RESULTS);
-    CHECK(state.section == inspection_presenter::SECTION_FILE);
-    CHECK(state.selection[0] < inspection_presenter::row_count(model, inspection_presenter::SECTION_FILE));
+    CHECK(state.section == inspector_ui::SECTION_OVERVIEW);
+    CHECK(state.selection[0] < inspector_ui::section_row_count(model, inspector_ui::SECTION_OVERVIEW));
 
     state.view = inspector_ui::LIVE_COMPONENT_DETAIL;
     state.component_selection = UINT8_MAX;
@@ -1231,15 +1484,17 @@ bool measured_ellipsis() {
 }
 
 bool inspector_text_fits_screen() {
-    CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Firmware Inspector", 0) <= 150);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "ENTER INSPECT   ESC BROWSER", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "ESC CANCEL INSPECTION", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";/. ROW  ,/ SECTION  ENTER ESC", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "ENTER FINDINGS   ESC METADATA", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN ENTER   ESC PARTS", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN ENTER   ESC LIST", 0) <= 228);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, ";UP .DOWN SCROLL   ESC BACK", 0) <= 228);
-    CHECK(27 + inspector_ui::BROWSER_VISIBLE_ROWS * 20 <= 116);
+    static const char *const TITLES[] = {
+        "File Information", "Inspecting File", "Overview", "Integrity", "Contents",
+        "Compatibility", "Technical", "FWSC Components", "Component Detail",
+        "Component Field", "Inspection Cancelled", "Inspection Failed",
+    };
+    for (const char *title : TITLES)
+        CHECK(ui_type::text_width(inspector_fonts::Barlow18, title, 0) <= 170);
+    static const char *const ACTIONS[] = {"BACK", "DETAILS", "INSPECT", "CANCEL", "RESCAN", "OPEN"};
+    for (const char *action : ACTIONS)
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, action, 0) <= contextual_ui::ACTION_LABEL_MAX_WIDTH);
+    CHECK(27 + inspector_ui::BROWSER_VISIBLE_ROWS * 20 <= contextual_ui::ACTION_Y);
     return true;
 }
 
@@ -1265,8 +1520,14 @@ int main() {
     run_test("browser selection scrolling and bounds", browser_selection_scrolling_and_bounds);
     run_test("browser empty and issue reports", browser_empty_and_issue_reports);
     run_test("browser restore selection after rescan", browser_restore_selection_after_rescan);
+    run_test("independent category scans prevent FWSC displacement and page capacity",
+             independent_category_scans_prevent_fwsc_displacement_and_page_capacity);
+    run_test("category switching paging and cancel controls", category_switching_paging_and_cancel_controls);
     run_test("shared catalog views filter and dispatch", shared_catalog_views_filter_and_dispatch);
     run_test("metadata presentation", metadata_presentation);
+    run_test("metadata wraps and scrolls without inaccessible text", metadata_wraps_and_scrolls_without_inaccessible_text);
+    run_test("result classifications are distinct and truthful", result_classifications_are_distinct_and_truthful);
+    run_test("modern sections preserve evidence and unknown compatibility", modern_sections_preserve_evidence_and_unknown_compatibility);
     run_test("live workflow lifecycle", live_workflow_lifecycle);
     run_test("live results navigation and detail", live_results_navigation_and_detail);
     run_test("live failure cancel and repeat reset", live_failure_cancel_and_repeat_reset);

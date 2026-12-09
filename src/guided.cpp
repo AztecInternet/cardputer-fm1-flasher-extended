@@ -27,6 +27,7 @@
 #include "hub.h"
 #include "inspector_fonts.h"
 #include "modes.h"
+#include "operation_log_support.h"
 #include "rescue_ui.h"
 #include "sdcard.h"
 #include "ui.h"
@@ -39,6 +40,7 @@ namespace guided {
 static constexpr uint32_t KEY_TIMEOUT_MS = 90000;
 static backup_recovery_ui::Operation progress_operation =
     backup_recovery_ui::OPERATION_GUIDED_RESCUE;
+static installation_log::Recorder operation_log;
 
 struct Page {
     const char *art;
@@ -103,7 +105,10 @@ static int ask(const Page &p, const char *keys, bool details = false, bool sessi
     }
 }
 
-[[noreturn]] static void finish() { modes::restart_into(modes::GUIDED); }
+[[noreturn]] static void finish() {
+    operation_log_support::finish(&operation_log, "guided rescue ended before final outcome");
+    modes::restart_into(modes::GUIDED);
+}
 
 static bool wait_result(const backup_recovery_ui::ResultPresentation &result,
                         const char *detail1 = nullptr, const char *detail2 = nullptr,
@@ -157,7 +162,12 @@ static bool wait_result(const backup_recovery_ui::ResultPresentation &result,
 // The unit back to its firmware, the Cardputer back to the start.
 [[noreturn]] static void leave(bool restart_unit) {
     char err[96];
-    if (restart_unit) jl::restart(err, sizeof err);
+    if (restart_unit) {
+        const bool restarted = jl::restart(err, sizeof err);
+        if (operation_log.active())
+            operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+    }
+    operation_log_support::finish(&operation_log, "guided rescue ended before completion");
     finish();
 }
 
@@ -275,6 +285,10 @@ static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_l
                 progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
             bool smk = false;
             if (engine::backup(info, backup_path, path_length, &smk, backup_progress)) {
+                operation_log.flush();
+                operation_log.line(millis(), "Backup filename", backup_path);
+                operation_log.line(millis(), "Backup verification",
+                                   "device CRC32 and SD readback verified");
                 if (!engine::backup_identity_safe(unit.model, smk)) {
                     ulog("SMK-37 calibration data on an FM-1: stop.");
                     Page p = {"error", ui::RED, "Unknown device", "It is not the unit it seemed. Nothing was changed.",
@@ -289,6 +303,8 @@ static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_l
                     return false;
                 return true;
             }
+            operation_log.flush();
+            operation_log.line(millis(), "Backup verification", "failed");
             const auto result = backup_recovery_ui::result_presentation(
                 progress_operation, backup_recovery_ui::OUTCOME_BACKUP_FAILED,
                 false, false, false);
@@ -309,6 +325,8 @@ static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_l
         if (k == 27) return false;
         if (sd_ready()) continue;  // a card went in meanwhile: back up after all
         ulog("No SD card: rescue without a backup.");
+        operation_log.line(millis(), "Backup filename", "not available");
+        operation_log.line(millis(), "Backup verification", "skipped after explicit no-SD confirmation");
         return true;
     }
 }
@@ -357,6 +375,7 @@ void run(bool switch_on) {
             ask(p, "\n", true, true);
             leave(true);
         }
+        operation_log_support::begin(&operation_log, "Guided Rescue", &info);
         const char *art = "fm1";
         char found[32];
         snprintf(found, sizeof found, "Found: %s", unit.name);
@@ -393,6 +412,11 @@ void run(bool switch_on) {
             backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
                 progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
             const bool restarted = jl::restart(err, sizeof err);
+            operation_log.line(millis(), "Recovery verification", "rescue image already matched");
+            operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+            operation_log_support::finish(&operation_log,
+                restarted ? "guided rescue required no change; restart sent"
+                          : "guided rescue required no change; restart failed");
             snprintf(done_text, sizeof done_text, "Device: %s", unit.name);
             const auto result = backup_recovery_ui::result_presentation(
                 progress_operation, restarted ? backup_recovery_ui::OUTCOME_NO_CHANGE
@@ -407,6 +431,8 @@ void run(bool switch_on) {
         snprintf(body, sizeof body, "The %s is erased and repaired. Ensure FM-1 battery is sufficiently charged.", unit.name);
         Page confirm = {art, ui::ORANGE, "Ready to repair", body, "ENTER", "repair now", "esc"};
         if (ask(confirm, "\ny\x1b", false, true) == 27) {
+            operation_log.line(millis(), "Cancellation", "cancelled before recovery write");
+            operation_log_support::finish(&operation_log, "guided rescue cancelled; nothing written");
             const auto cancelled = backup_recovery_ui::result_presentation(
                 progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
                 backup_path[0], true, false);
@@ -414,6 +440,8 @@ void run(bool switch_on) {
             leave(true);
         }
         if (!battery_protection::allow_start(battery_protection::OPERATION_DESTRUCTIVE_RECOVERY)) {
+            operation_log.line(millis(), "Cancellation", "battery protection did not authorize recovery");
+            operation_log_support::finish(&operation_log, "guided rescue cancelled; nothing written");
             const auto cancelled = backup_recovery_ui::result_presentation(
                 progress_operation, backup_recovery_ui::OUTCOME_CANCELLED,
                 backup_path[0], true, false);
@@ -428,9 +456,14 @@ void run(bool switch_on) {
                 0, plan.to_write + plan.to_erase));
             uint32_t t0 = millis();
             if (writer::apply(img, plan, ulog, write_bar, err, sizeof err)) {
+                operation_log.flush();
+                operation_log.line(millis(), "Recovery verification", "writer verification completed");
                 ulog("Rescue installed in %lu s.", (unsigned long)((millis() - t0) / 1000));
                 break;
             }
+            operation_log.flush();
+            operation_log.line(millis(), "Error", err);
+            operation_log.line(millis(), "Recovery verification", "failed");
             ulog("Write failed: %s", err);
             const auto failure = backup_recovery_ui::result_presentation(
                 progress_operation, backup_recovery_ui::recovery_failure_outcome(err),
@@ -452,6 +485,10 @@ void run(bool switch_on) {
         backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
             progress_operation, backup_recovery_ui::STAGE_RESTARTING_DEVICE, 0, 0));
         const bool restarted = jl::restart(err, sizeof err);
+        operation_log.line(millis(), "Restart command", restarted ? "sent" : err);
+        operation_log_support::finish(&operation_log,
+            restarted ? "guided rescue verified; restart sent"
+                      : "guided rescue verified; restart failed");
         snprintf(done_text, sizeof done_text, "Device: %s", unit.name);
         const auto result = backup_recovery_ui::result_presentation(
             progress_operation, restarted ? backup_recovery_ui::OUTCOME_SUCCESS

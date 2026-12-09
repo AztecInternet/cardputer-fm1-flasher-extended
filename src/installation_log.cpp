@@ -7,6 +7,8 @@
 namespace installation_log {
 namespace {
 
+Recorder *active_recorder = nullptr;
+
 bool present(const char *text) { return text && text[0]; }
 
 void append_text(char *out, size_t capacity, const char *format, ...) {
@@ -23,6 +25,16 @@ void append_text(char *out, size_t capacity, const char *format, ...) {
 
 const char *source_name(Source source) {
     return source == SOURCE_FIRMWARE_HUB ? "Firmware Hub" : "SD Card";
+}
+
+void activate(Recorder *recorder) { active_recorder = recorder; }
+
+void deactivate(Recorder *recorder) {
+    if (active_recorder == recorder) active_recorder = nullptr;
+}
+
+void capture(uint32_t now_ms, const char *text) {
+    if (active_recorder) active_recorder->queue(now_ms, text);
 }
 
 bool format_filename(uint32_t identifier, char *out, size_t capacity) {
@@ -99,13 +111,17 @@ bool Recorder::begin(Storage *storage, const char *path, uint32_t identifier,
     if (!storage || !present(path) || strlen(path) >= sizeof path_ || !identifier) return false;
     snprintf(path_, sizeof path_, "%s", path);
     char header[640] = {};
-    append_text(header, sizeof header, "FM-1 firmware installation attempt\n");
-    append_text(header, sizeof header, "Attempt ID: %09lu\n", static_cast<unsigned long>(identifier));
+    append_text(header, sizeof header, "FM-1 operation log\n");
+    append_text(header, sizeof header, "Operation ID: %09lu\n", static_cast<unsigned long>(identifier));
     append_text(header, sizeof header, "Application version: %s\n",
                 present(metadata.application_version) ? metadata.application_version : "not available");
-    append_text(header, sizeof header, "Installation source: %s\n", source_name(metadata.source));
-    append_text(header, sizeof header, "Firmware filename: %s\n",
+    append_text(header, sizeof header, "Operation type: %s\n",
+                present(metadata.operation_type) ? metadata.operation_type : "Firmware installation");
+    append_text(header, sizeof header, "Operation source: %s\n", source_name(metadata.source));
+    append_text(header, sizeof header, "Input filename: %s\n",
                 present(metadata.firmware_filename) ? metadata.firmware_filename : "not available");
+    append_text(header, sizeof header, "Device identification: %s\n",
+                present(metadata.device_identification) ? metadata.device_identification : "not available");
     if (metadata.battery.known) {
         append_text(header, sizeof header, "Initial Cardputer battery: %u%%",
                     static_cast<unsigned>(metadata.battery.percent));
@@ -119,9 +135,10 @@ bool Recorder::begin(Storage *storage, const char *path, uint32_t identifier,
     active_ = true;
     if (!storage_->create(path_, header)) {
         storage_failed_ = true;
+        active_ = false;
         return false;
     }
-    line(started_ms, "Attempt", "started");
+    line(started_ms, "Operation", "started");
     return true;
 }
 
@@ -167,8 +184,9 @@ void Recorder::finish(uint32_t now_ms, const char *outcome) {
     line(now_ms, "Final outcome", outcome);
     char elapsed[32];
     snprintf(elapsed, sizeof elapsed, "%lums", static_cast<unsigned long>(now_ms - started_ms_));
-    line(now_ms, "Total elapsed installation time", elapsed);
+    line(now_ms, "Total elapsed operation time", elapsed);
     active_ = false;
+    deactivate(this);
 }
 
 }  // namespace installation_log

@@ -170,6 +170,16 @@ static constexpr int BODY_Y = 26;
 static constexpr int INDICATOR_X = 232;
 static constexpr ui_type::Rect BODY_CLIP = {BODY_X, BODY_Y, BODY_WIDTH, 66};
 
+static void draw_horizontal_navigation_triangles(int y) {
+    lcd.fillTriangle(8, y + 5, 18, y, 18, y + 10, ui_present::COLOR_ERROR);
+    lcd.fillTriangle(31, y + 5, 21, y, 21, y + 10, ui_present::COLOR_ERROR);
+}
+
+static void draw_vertical_navigation_triangles(int y) {
+    lcd.fillTriangle(13, y, 8, y + 10, 18, y + 10, ui_present::COLOR_ERROR);
+    lcd.fillTriangle(26, y + 10, 21, y, 31, y, ui_present::COLOR_ERROR);
+}
+
 static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -177,7 +187,15 @@ static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State
     for (uint8_t row = 0; row < VISIBLE_LINES; row++) {
         const uint8_t line = state.scroll + row;
         if (line >= wrapped.count) break;
-        ui_present::text(inspector_fonts::BarlowMedium18, BODY_X,
+        const bool horizontal_navigation = topic.navigation_triangles &&
+                                           strncmp(wrapped.lines[line], "Switch categories", 17) == 0;
+        const bool vertical_navigation = topic.navigation_triangles &&
+                                         strncmp(wrapped.lines[line], "Scroll through", 14) == 0;
+        const bool navigation_line = horizontal_navigation || vertical_navigation;
+        const int navigation_y = BODY_Y + row * inspector_fonts::BarlowMedium18.line_height + 3;
+        if (horizontal_navigation) draw_horizontal_navigation_triangles(navigation_y);
+        if (vertical_navigation) draw_vertical_navigation_triangles(navigation_y);
+        ui_present::text(inspector_fonts::BarlowMedium18, navigation_line ? 34 : BODY_X,
                          BODY_Y + row * inspector_fonts::BarlowMedium18.line_height,
                          wrapped.lines[line], ui_present::COLOR_PALE_ORANGE,
                          ui_present::COLOR_DARK_TEAL, 0, &BODY_CLIP);

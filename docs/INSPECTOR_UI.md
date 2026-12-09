@@ -17,14 +17,18 @@ on the second. The four action indices and dispatch paths are unchanged.
 existing action paths.
 
 Opening Inspector enters **Browse SD** directly. It mounts through the
-application-level read-only path, lists bounded catalog entries, opens stable
-file metadata and presents live FILE/IDENTITY/PARTS/SAFETY inspection findings.
-The read-only and authority boundaries are described in contextual help.
+application-level read-only path, independently scans the selected Firmware,
+Raw Images or Other Files category into one reused bounded catalogue, opens stable
+file information and presents live Overview, Integrity, Contents,
+Compatibility and Technical inspection findings. Task 8.5 applies the shared
+FM-1 NINJA orange/teal instrument header, battery display, Barlow typography,
+contextual 4/5/6 controls and action bar to all Inspector screens.
 
 Inside Inspector, the physical punctuation keys work directly without Fn:
 `;` moves Up, `.` moves Down, `,` moves Left and `/` moves Right. Enter selects
-and Esc returns. Live results use Left/Right to cycle through FILE, IDENTITY,
-PARTS and SAFETY; Up/Down changes the current section's bounded selection.
+and Esc returns. Live results use Left/Right to cycle through Overview,
+Integrity, Contents, Compatibility and Technical; Up/Down changes the current
+section's bounded selection.
 Detail views use Up/Down for bounded line scrolling. Each section retains its
 selection while another section is viewed.
 
@@ -49,18 +53,72 @@ continue to receive unchanged punctuation. Normalized Fn+arrow values and the
 legacy J/K navigation aliases remain accepted. Footer help advertises the direct
 one-handed punctuation controls.
 
-Selecting a catalog row opens metadata; Enter starts **Inspect File** only when
+Selecting a catalog row opens file information; Enter starts **Inspect File** only when
 the selected path still exists at the catalog size. The explicit lifecycle is:
 browser, metadata, running, results, failure, cancelled and row detail. The
 catalog selection remains unchanged when the child workflow returns.
 
 Inspection remains synchronous on the UI task and uses no background task or
 extra task stack. The existing service cancellation callback is polled before
-bounded reads. That callback polls `ui::read_key()` for Esc and refreshes a
+That callback polls `ui::read_key()` for Esc or contextual key 4 and refreshes a
 stage/activity screen. Displayed stages are genuine service checkpoints;
 percentages and byte counts are not shown because the service does not publish
 accurate total progress. One in-flight Arduino SD read cannot be interrupted,
 so cancellation latency is bounded by the existing read chunk and parser stage.
+
+## Task 8.5 presentation and classification
+
+The modern Overview uses musician-friendly summaries while preserving the
+inspection engine's uncertainty. It distinguishes recognised firmware,
+unrecognised but structurally valid and integrity-verified FWSC firmware,
+damaged firmware, unsupported formats, incomplete I/O inspections and cancelled
+inspections. Unrecognised does not mean damaged. Compatibility always remains
+explicitly unknown unless separately established; package integrity is not
+compatibility or installation authority.
+
+Integrity exposes structure, declared checks and errors. Contents exposes the
+verified component count, component browser and parser-derived container facts.
+Compatibility repeats the existing no-authority/no-preflight/no-write evidence.
+Technical flattens every row from the established FILE/IDENTITY/PARTS/SAFETY
+presenter, preserving filenames, paths, identifiers, offsets, CRCs, diagnostics
+and structural observations rather than discarding evidence from the simpler
+views.
+
+File information, row details and component fields use actual Barlow pixel
+measurement, whole-line wrapping and bounded scrolling. The four-row summaries
+may use measured ellipsis, but the selected complete bounded value remains
+available in Details. Browser selection, per-section selection/window and
+component navigation positions survive child detail views.
+
+Inspection progress shows only genuine `inspection::Stage` checkpoints and an
+indeterminate activity pulse. No percentage is displayed because the service
+does not publish truthful byte-total progress.
+
+### Task 8.5-r2 catalogue correction
+
+Browse SD has four obvious Left/Right categories: **Firmware** (`.fwsc`), **Raw
+Images** (`.bin`, including backups), **Other Files** (`.ufw` and other regular
+formats) and **Scan Issues**. The header shows the category position (`1/4` to
+`4/4`). A trailing `+` marks a category with another bounded catalogue page.
+
+Each category is scanned separately and its extension filter is applied before
+the fixed 48-entry catalogue insertion policy. Backups and unrelated files
+therefore cannot displace FWSC packages from Firmware. The existing catalogue
+allocation is cleared and reused when categories or pages change; no second full
+catalogue and no global capacity increase is introduced.
+
+When a category exceeds 48 matches, Down at the final row loads the next
+lexicographic page and Up at the first row loads the previous page. Forward and
+reverse scans use exclusive path cursors, preserve deterministic order and keep
+navigation bounded. Capacity exhaustion is also reported in Scan Issues rather
+than silently hiding additional matches. Per-category selected paths and list
+windows are restored when possible after category changes and rescans.
+
+Install Firmware intentionally scans FWSC files with a 2 MiB maximum. Inspector
+uses its existing 16 MiB inspection maximum. Firmware therefore includes every
+FWSC visible to Install Firmware while also retaining access to larger FWSC
+packages that remain within the Inspector limit. Files above 16 MiB are reported
+as scan issues and are not claimed inspectable.
 
 ## Native screen reconstruction
 
@@ -80,23 +138,23 @@ Central layout constants in `src/inspector_ui.cpp` are:
 |---|---|
 | Screen | `(0,0)`, 240 × 135 |
 | Header | y 0–23; separator at y 23 |
-| Body | y 24–115 |
-| Footer | y 116–134; separator at y 116 |
+| Body | y 24–108 |
+| Contextual action bar | y 109–134 |
 | Selectable row | x 5, width 230, height 19 |
 | First row text top | y 27 |
 | Row pitch | 20 pixels |
 | Row label x | 10 |
 | Row value x | 72 |
 
-There are at most four primary body rows. Selected rows use a restrained dark
-highlight with a two-pixel cyan leading marker rather than the previous full
-white/cyan bar. One-pixel row dividers keep the data presentation compact.
+There are at most four primary body rows. Selected rows use the shared pale-teal
+instrument selection with a two-pixel orange leading marker. One-pixel teal row
+dividers keep the data presentation compact.
 Ordinary text is never horizontally scrolled. Values are shortened by measured
 pixel width with a bounded ASCII ellipsis. Complete presenter values remain
 available through detail views.
 
 Live results use the same four-row geometry. Headers identify the active
-FILE/IDENTITY/PARTS/SAFETY section and show selected-row/count plus section
+five-section result page and show selected-row/count plus section
 position. Cyan triangles indicate hidden rows. Presenter emphasis controls
 muted, verified, warning and error colours; the UI does not reproduce recognition
 or error wording.
@@ -111,7 +169,7 @@ reopens the firmware file.
 ## Phase 4.7-G verified component browser and expandable fields
 
 For a completed FWSC inspection with `component_records_valid == true`, the
-second PARTS row becomes **Browse components** while the first row retains the
+second Contents row opens **Components** while the first row retains the
 existing verified component count. Selecting that row and pressing Enter opens
 the component list. If verified records are unavailable, the original truthful
 PARTS details-unavailable row remains and Enter opens its ordinary row detail;
@@ -129,7 +187,7 @@ Component-list controls are:
 - `;` / normalized Fn Up / K: previous component;
 - `.` / normalized Fn Down / J: next component;
 - Enter: open the selected component's detail rows;
-- Esc: return to PARTS with the PARTS browser row still selected;
+- Esc: return to Contents with the Components row still selected;
 - Left/Right: no operation, so section changes cannot occur inside the browser.
 
 The Component Detail overview requests its four visible rows through
@@ -148,8 +206,8 @@ wraps by measured Barlow width across 222 pixels, and scrolls whole lines when
 more than four lines are available. Up/Down scrolls within bounds; Esc returns
 to the same Component Detail selection and window; Enter and Left/Right are
 no-ops. Returning from Component Detail to the list preserves its component
-selection and list window. Returning to PARTS preserves the top-level PARTS
-section and row selection.
+selection and list window. Returning to Contents preserves the top-level
+Components row selection.
 
 Expanded content is limited by the existing presenter `Row` contract:
 `MAX_LABEL_LENGTH` and `MAX_VALUE_LENGTH` bound the available label and value.
@@ -239,7 +297,8 @@ inspection/FWSC/profile-recognition dependencies. It does not call recipe
 validation, preflight, flash write/erase, package building, network, USB host,
 MIDI soft-key, backup, restore, reset or bootloader code.
 
-Mutable UI state remains bounded: one static catalog, one static inspection
+Mutable UI state remains bounded: one static catalog reused for the active
+category/page, small fixed per-category cursor/selection/report state, one static inspection
 workspace, one static result, one copied selected metadata record, one three-pointer
 presenter model, one on-demand presenter row, small lifecycle scalars and fixed
 wrapping/render buffers. No file remains open after service completion.
@@ -258,8 +317,13 @@ alignment. Exact linked flash/RAM deltas require the external Cardputer build.
 ## Host tests
 
 `tests/inspector_ui_test.cpp` covers shared catalogue filtering and dispatch,
-browser navigation and bounds, file-detail and inspection actions, selection and
-scroll preservation, empty directories, live section navigation, Esc return, verified
+independent FWSC/BIN/UFW-other scans, displacement by more than 48 backup and
+unrelated files, forward/reverse capacity pages, larger inspectable FWSC files,
+category switching, key-4/Esc cancellation, browser navigation and bounds,
+file-detail and inspection actions, selection and
+scroll preservation, empty directories, every modern result classification,
+five-section navigation, unknown compatibility, complete Technical evidence,
+long filename/path wrapping, measured action/title fit, Esc return, verified
 component-browser entry/unavailability, single and exact 32-component bounds,
 list selection/window scrolling, Enter expansion and exact content selection for
 all 12 detail rows, measured full-value wrapping, expanded scroll bounds, nested
@@ -276,6 +340,12 @@ Run externally from the repository root:
 
 ```sh
 CXX=/usr/bin/clang++ sh tests/run_inspector_ui_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_inspection_presenter_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_inspection_service_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_home_ui_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_development_build_tests.sh
+pio run -e cardputer-adv
+sh scripts/update-ai-context.sh
 ```
 
 The tests and Cardputer build were not run inside the coding environment.
@@ -291,6 +361,9 @@ The tests and Cardputer build were not run inside the coding environment.
   wrapping, footer fit, key ergonomics, scroll indicators, state restoration and
   flicker on the 240 × 135 Cardputer ADV display.
 - FM1PKG remains signature detection only; full package inspection is unsupported.
+- Presenter values remain bounded by the existing fixed `Row` contract. Technical
+  preserves all evidence available through that contract but cannot recover source
+  text already truncated before presentation.
 - Display fit, colour appearance, keyboard ergonomics and flicker require
   physical Cardputer ADV review.
 - Exact Phase 4.7-G `LiveState`, stack, linked RAM and flash deltas have not been

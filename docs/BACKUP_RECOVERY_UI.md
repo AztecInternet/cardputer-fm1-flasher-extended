@@ -64,10 +64,35 @@ The inherited rescue policy still permits an explicitly confirmed no-SD rescue
 path. Task 8.3 presents that state but does not change it; making rescue backup
 strictly mandatory would be a separate safety-policy change outside this task.
 
-The diagnostic source remains the existing bounded console ring: the most recent
-nine 40-character segments are retained and can now all be viewed without
-rendering truncation. Text discarded before the result screen by that legacy
-ring cannot be recovered or implied to remain available.
+## Persistent operation logs
+
+Task 8.4-r1 extends the existing retained installation-log architecture into
+fail-soft operation logging for FWSC installation, raw BIN installation with its
+mandatory pre-installation backup, standalone flash backup, Guided Rescue and
+Advanced Bootloader Rescue. The existing SD directory, numbered filenames,
+20-file retention bound and viewer are retained under the user-facing name
+`Operation Logs`.
+
+Each operation log records the development application version, operation type,
+source and input filename when applicable, initial Cardputer battery state,
+available FM-1 identity evidence, elapsed event times, backup filename and
+verification state, cancellation or error diagnostics, recovery or installation
+verification, restart-command outcome where applicable, final outcome and total
+elapsed operation time. Missing information is written explicitly as unavailable
+rather than inferred.
+
+`ulog()` diagnostics are copied into a fixed 24-entry recorder queue with
+256-byte entries while transfer callbacks are active. The queue is flushed only
+after backup, planning or writing calls return to a safe workflow boundary; no
+SD write or display update is added inside transfer callbacks. Overflow is
+bounded and reported in the retained log. Log creation and append failures remain
+non-fatal and do not authorize, block or otherwise alter the underlying operation.
+
+Result-screen Details still use the existing bounded console ring: the most
+recent nine 40-character segments can be viewed without rendering truncation.
+Text discarded by that legacy display ring is not recoverable there, while the
+persistent operation log independently retains diagnostics captured during an
+active successfully opened recorder.
 
 ## External validation command
 
@@ -76,6 +101,9 @@ Run from the repository root in Terminal:
 ```sh
 set -euo pipefail
 CXX=/usr/bin/clang++ sh tests/run_backup_recovery_ui_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_installation_log_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_installation_log_viewer_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_advanced_ui_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_development_build_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_home_ui_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_connected_device_ui_tests.sh
@@ -86,6 +114,7 @@ pio run -e cardputer-adv
 test -f "$HOME/Desktop/FM1-NINJA.bin"
 cmp -s .pio/build/cardputer-adv/firmware.bin "$HOME/Desktop/FM1-NINJA.bin"
 shasum -a 256 .pio/build/cardputer-adv/firmware.bin "$HOME/Desktop/FM1-NINJA.bin"
+sh scripts/update-ai-context.sh
 ```
 
 The PlatformIO post-build script performs the application-only Desktop export.

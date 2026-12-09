@@ -36,7 +36,7 @@ void draw_list(const installation_log_sd::Catalog &catalog, uint8_t selected, ui
     } else {
         snprintf(position, sizeof position, "0/0");
     }
-    ui_present::instrument_header("Installation Logs", position);
+    ui_present::instrument_header("Operation Logs", position);
     for (uint8_t row = 0; row < VISIBLE_ROWS; ++row) {
         const uint8_t item = first + row;
         if (item >= catalog.count) break;
@@ -230,8 +230,8 @@ void run() {
     installation_log_sd::Catalog catalog;
     if (!installation_log_sd::scan(&catalog)) {
         ui::clear_log();
-        ui::console("Installation Logs", ui::ORANGE);
-        ulog("SD card or installation log directory unavailable.");
+        ui::console("Operation Logs", ui::ORANGE);
+        ulog("SD card or operation log directory unavailable.");
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);

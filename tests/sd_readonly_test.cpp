@@ -320,6 +320,40 @@ bool catalog_capacity_order_and_rescan() {
     return true;
 }
 
+bool catalog_bounded_forward_and_reverse_pages() {
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (int i = 0; i < 55; ++i) {
+        char name[24];
+        snprintf(name, sizeof(name), "package-%02d.fwsc", i);
+        entries.push_back({name, 1});
+    }
+    fs.directories.push_back(root("/", std::move(entries)));
+    sdreadonly::FirmwareCatalog catalog;
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_FWSC;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 48 && catalog.report().capacity_exhausted);
+    char cursor[sdreadonly::MAX_CATALOG_PATH];
+    snprintf(cursor, sizeof(cursor), "%s", catalog.entry(47).path);
+
+    options.after_path = cursor;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 7);
+    CHECK(strcmp(catalog.entry(0).path, "/package-48.fwsc") == 0);
+    char reverse_cursor[sdreadonly::MAX_CATALOG_PATH];
+    snprintf(reverse_cursor, sizeof(reverse_cursor), "%s", catalog.entry(0).path);
+
+    options.after_path = nullptr;
+    options.before_path = reverse_cursor;
+    options.retain_largest = true;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 48);
+    CHECK(strcmp(catalog.entry(0).path, "/package-00.fwsc") == 0);
+    CHECK(strcmp(catalog.entry(47).path, "/package-47.fwsc") == 0);
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) {
         ++passed;
@@ -339,6 +373,7 @@ int main() {
     run("catalog empty missing and filters", catalog_empty_missing_and_filters);
     run("catalog duplicates sizes and long paths", catalog_duplicates_sizes_and_long_paths);
     run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
+    run("catalog bounded forward and reverse pages", catalog_bounded_forward_and_reverse_pages);
     printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",
            sizeof(sdreadonly::CatalogEntry), sizeof(sdreadonly::FirmwareCatalog), sizeof(TestStream));
     printf("%d passed, %d failed\n", passed, failed);

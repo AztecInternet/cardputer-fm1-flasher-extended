@@ -37,8 +37,10 @@ struct MemoryStorage : installation_log::Storage {
 installation_log::Metadata metadata() {
     installation_log::Metadata value;
     value.application_version = "0.2.0";
+    value.operation_type = "Raw BIN installation";
     value.source = installation_log::SOURCE_FIRMWARE_HUB;
     value.firmware_filename = "choralroot.fwsc";
+    value.device_identification = "FM-1; key 980F; flash B36014; ID 0123456789ABCDEF";
     value.battery = {true, 73, true, true};
     return value;
 }
@@ -52,14 +54,16 @@ bool human_readable_format_and_elapsed_time() {
     recorder.queue(1400, "USB device disconnected");
     recorder.queue(1500, "USB device reconnected");
     recorder.finish(2500, "Installation verified");
-    CHECK(strstr(storage.content, "Attempt ID: 000000123") != nullptr);
+    CHECK(strstr(storage.content, "Operation ID: 000000123") != nullptr);
     CHECK(strstr(storage.content, "Application version: 0.2.0") != nullptr);
-    CHECK(strstr(storage.content, "Installation source: Firmware Hub") != nullptr);
+    CHECK(strstr(storage.content, "Operation type: Raw BIN installation") != nullptr);
+    CHECK(strstr(storage.content, "Operation source: Firmware Hub") != nullptr);
+    CHECK(strstr(storage.content, "Device identification: FM-1; key 980F") != nullptr);
     CHECK(strstr(storage.content, "Initial Cardputer battery: 73% (charging)") != nullptr);
     CHECK(strstr(storage.content, "[+000000250ms] Package validation: PREPARED CANDIDATE") != nullptr);
     CHECK(strstr(storage.content, "USB device disconnected") != nullptr);
     CHECK(strstr(storage.content, "Final outcome: Installation verified") != nullptr);
-    CHECK(strstr(storage.content, "Total elapsed installation time: 1500ms") != nullptr);
+    CHECK(strstr(storage.content, "Total elapsed operation time: 1500ms") != nullptr);
     return true;
 }
 
@@ -94,6 +98,52 @@ bool retention_keeps_only_newest_bounded_identifiers() {
     return true;
 }
 
+bool operation_events_keep_order_and_complete_diagnostics() {
+    MemoryStorage storage;
+    installation_log::Recorder recorder;
+    CHECK(recorder.begin(&storage, "/logs/install-000000003.log", 3, 100, metadata()));
+    static const char DIAGNOSTIC[] =
+        "verification failed at protected-boundary-check: "
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "-complete-diagnostic-tail";
+    recorder.line(110, "Device identification", "FM-1 ID 0123456789ABCDEF");
+    recorder.queue(120, DIAGNOSTIC);
+    recorder.flush();
+    recorder.line(130, "Backup filename", "/fm1/backup/FM1-00000042.bin");
+    recorder.line(140, "Verification", "failed");
+    recorder.line(150, "Restart command", "failed: device disconnected");
+    recorder.finish(160, "recovery failed");
+    const char *device = strstr(storage.content, "Device identification:");
+    const char *diagnostic = strstr(storage.content, DIAGNOSTIC);
+    const char *backup = strstr(storage.content, "Backup filename:");
+    const char *verification = strstr(storage.content, "Verification: failed");
+    const char *outcome = strstr(storage.content, "Final outcome: recovery failed");
+    CHECK(device && diagnostic && backup && verification && outcome);
+    CHECK(device < diagnostic && diagnostic < backup && backup < verification && verification < outcome);
+    return true;
+}
+
+bool bounded_queue_reports_overflow_without_reordering_retained_events() {
+    MemoryStorage storage;
+    installation_log::Recorder recorder;
+    CHECK(recorder.begin(&storage, "/logs/install-000000004.log", 4, 0, metadata()));
+    char event[32];
+    for (uint8_t i = 0; i < installation_log::MAX_PENDING_EVENTS + 3; ++i) {
+        snprintf(event, sizeof event, "callback-%02u", static_cast<unsigned>(i));
+        recorder.queue(i + 1, event);
+    }
+    recorder.finish(100, "complete");
+    CHECK(strstr(storage.content, "callback-00") != nullptr);
+    CHECK(strstr(storage.content, "callback-23") != nullptr);
+    CHECK(strstr(storage.content, "callback-24") == nullptr);
+    const char *last = strstr(storage.content, "callback-23");
+    const char *overflow = strstr(storage.content, "bounded queue was full");
+    const char *outcome = strstr(storage.content, "Final outcome: complete");
+    CHECK(last && overflow && outcome && last < overflow && overflow < outcome);
+    return true;
+}
+
 bool missing_metadata_is_explicit_and_not_invented() {
     MemoryStorage storage;
     installation_log::Recorder recorder;
@@ -101,7 +151,8 @@ bool missing_metadata_is_explicit_and_not_invented() {
     CHECK(recorder.begin(&storage, "/logs/install-000000001.log", 1, 0, missing));
     recorder.finish(1, "blocked");
     CHECK(strstr(storage.content, "Application version: not available") != nullptr);
-    CHECK(strstr(storage.content, "Firmware filename: not available") != nullptr);
+    CHECK(strstr(storage.content, "Input filename: not available") != nullptr);
+    CHECK(strstr(storage.content, "Device identification: not available") != nullptr);
     CHECK(strstr(storage.content, "Initial Cardputer battery: unknown") != nullptr);
     CHECK(strstr(storage.content, "no reliable wall clock available") != nullptr);
     CHECK(strstr(storage.content, "1970") == nullptr);
@@ -114,6 +165,7 @@ bool storage_failures_are_nonfatal_and_bounded() {
     installation_log::Recorder first;
     CHECK(!first.begin(&create_failure, "/logs/install-000000001.log", 1, 0, metadata()));
     CHECK(first.storage_failed());
+    CHECK(!first.active());
     first.queue(1, "ignored safely");
     first.finish(2, "installation remains independent");
 
@@ -140,6 +192,10 @@ int main() {
     run("human-readable format and elapsed time", human_readable_format_and_elapsed_time);
     run("filenames and identifiers are unique and strict", filenames_and_identifiers_are_unique_and_strict);
     run("retention keeps only newest bounded identifiers", retention_keeps_only_newest_bounded_identifiers);
+    run("operation events keep order and complete diagnostics",
+        operation_events_keep_order_and_complete_diagnostics);
+    run("bounded queue reports overflow in order",
+        bounded_queue_reports_overflow_without_reordering_retained_events);
     run("missing metadata is explicit and not invented", missing_metadata_is_explicit_and_not_invented);
     run("storage failures are nonfatal and bounded", storage_failures_are_nonfatal_and_bounded);
     printf("%d passed, %d failed\n", passed, failed);

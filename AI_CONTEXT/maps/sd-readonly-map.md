@@ -64,7 +64,7 @@ Includes: `SD.h`, `inspection_service.h`, `sd_readonly_core.h`
 - L37: `class SdFileStream final : public BasicSdFileStream<ArduinoReadOnlyFilesystem> {`
 - L43: `void scan_firmware_catalog(FirmwareCatalog *catalog, const CatalogOptions &options = CatalogOptions{});`
 
-### `src/sd_readonly_core.h` (365 lines)
+### `src/sd_readonly_core.h` (378 lines)
 Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L13: `namespace sdreadonly {`
 - L15: `using CancelCallback = bool (*)(void *context);`
@@ -87,17 +87,17 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L173: `struct CatalogEntry {`
 - L181: `struct CatalogReport {`
 - L195: `struct CatalogOptions {`
-- L200: `class FirmwareCatalog {`
-- L202: `void clear() {`
-- L216: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
-- L235: `struct ScanContext {`
-- L242: `static void increment(uint16_t &value) {`
-- L246: `static bool ends_with_ci(const char *value, const char *suffix) {`
-- L258: `static ExtensionHint extension_hint(const char *name) {`
-- L265: `static const char *base_name(const char *name) {`
-- L270: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
+- L207: `class FirmwareCatalog {`
+- L209: `void clear() {`
+- L223: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
+- L242: `struct ScanContext {`
+- L249: `static void increment(uint16_t &value) {`
+- L253: `static bool ends_with_ci(const char *value, const char *suffix) {`
+- L265: `static ExtensionHint extension_hint(const char *name) {`
+- L272: `static const char *base_name(const char *name) {`
+- L277: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/sd_readonly_test.cpp` (346 lines)
+### `tests/sd_readonly_test.cpp` (381 lines)
 Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
 - L15: `struct FakeFileRecord {`
 - L24: `struct FakeFilesystem {`

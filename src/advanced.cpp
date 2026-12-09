@@ -18,6 +18,7 @@
 #include "installation_log_viewer.h"
 #include "installation_log_ui.h"
 #include "modes.h"
+#include "operation_log_support.h"
 #include "sdcard.h"
 #include "uboot_host.h"
 #include "ui.h"
@@ -31,6 +32,7 @@ namespace advanced {
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
 static backup_recovery_ui::Operation progress_operation =
     backup_recovery_ui::OPERATION_FLASH_BACKUP;
+static installation_log::Recorder operation_log;
 
 static void draw_adv_menu(const advanced_ui::State &state) {
     lcd.startWrite();
@@ -165,7 +167,7 @@ static void draw_connected_menu(const connected_device_ui::State &state, bool fm
     char position[8];
     snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(state.selection) + 1,
              static_cast<unsigned>(connected_device_ui::ITEM_COUNT));
-    ui_present::instrument_header("Connected Device", position);
+    ui_present::instrument_header(fm1_allowed ? "FM-1 Connected" : "Connected Device", position);
     for (uint8_t row = 0; row < connected_device_ui::VISIBLE_ROWS; ++row) {
         const uint8_t item = state.first_visible + row;
         if (item >= connected_device_ui::ITEM_COUNT) break;
@@ -493,7 +495,7 @@ static RescueResult rescue(const jl::Info &info, char bak[48]) {
     ulog("firmware, presets, settings); it then");
     ulog("waits in MIDI mode for a firmware.");
     ulog("Kept: 0xFF000-. A backup comes first.");
-    if (!confirm_connected_destructive("Bootloader Rescue",
+    if (!confirm_connected_destructive("Rescue",
                                        "Erases firmware, presets and settings.",
                                        "A verified backup is attempted first.",
                                        "Protected top flash remains preserved.",
@@ -550,6 +552,7 @@ static RescueResult rescue(const jl::Info &info, char bak[48]) {
             if (!acknowledge_rescue_backup(bak)) return RESCUE_FAILED;
         }
     }
+    operation_log.flush();
     progress_operation = backup_recovery_ui::OPERATION_ADVANCED_RESCUE;
     backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
         progress_operation, backup_recovery_ui::STAGE_PREPARING_RECOVERY, 0, writer::SECTORS));
@@ -585,6 +588,7 @@ static RescueResult rescue(const jl::Info &info, char bak[48]) {
         ulog("Cancelled: nothing written.");
         return RESCUE_CANCELLED;
     }
+    operation_log.flush();
     ui::clear_log();
     ui::console("Writing", TFT_YELLOW);
     uint32_t t0 = millis();
@@ -656,8 +660,15 @@ static connected_session::EndReason connected_menu(
                 ui::wait_released();
                 ui::clear_log();
                 char path[48] = {};
+                operation_log_support::begin(&operation_log, "Standalone flash backup", &info);
                 const bool ok = backup(info, backup_recovery_ui::OPERATION_FLASH_BACKUP,
                                        path, sizeof path);
+                operation_log.flush();
+                operation_log.line(millis(), "Backup filename", ok ? path : "not created");
+                operation_log.line(millis(), "Backup verification",
+                                   ok ? "device CRC32 and SD readback verified" : "failed");
+                operation_log_support::finish(&operation_log,
+                    ok ? "standalone flash backup verified" : "standalone flash backup failed");
                 char file[96] = {};
                 if (ok) snprintf(file, sizeof file, "%s", path);
                 char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
@@ -681,7 +692,14 @@ static connected_session::EndReason connected_menu(
             } else if (operation == connected_device_ui::OPERATION_RESCUE) {
                 ui::wait_released();
                 char backup_path[48] = {};
+                operation_log_support::begin(&operation_log, "Advanced Bootloader Rescue", &info);
                 const RescueResult rescue_result = rescue(info, backup_path);
+                operation_log.flush();
+                operation_log.line(millis(), "Backup filename",
+                                   backup_path[0] ? backup_path : "not available");
+                operation_log.line(millis(), "Backup verification",
+                                   backup_path[0] ? "device CRC32 and SD readback verified"
+                                                  : "no verified backup available");
                 const backup_recovery_ui::Outcome outcome =
                     rescue_result == RESCUE_COMPLETE ? backup_recovery_ui::OUTCOME_SUCCESS :
                     rescue_result == RESCUE_UNCHANGED ? backup_recovery_ui::OUTCOME_NO_CHANGE :
@@ -696,6 +714,22 @@ static connected_session::EndReason connected_menu(
                     backup_recovery_ui::OPERATION_ADVANCED_RESCUE, outcome,
                     backup_path[0], rescue_result == RESCUE_COMPLETE || rescue_result == RESCUE_UNCHANGED,
                     false);
+                if (rescue_result == RESCUE_CANCELLED)
+                    operation_log.line(millis(), "Cancellation", "cancelled before recovery write");
+                if (rescue_result == RESCUE_VERIFY_FAILED)
+                    operation_log.line(millis(), "Recovery verification", "failed");
+                else if (rescue_result == RESCUE_COMPLETE || rescue_result == RESCUE_UNCHANGED)
+                    operation_log.line(millis(), "Recovery verification", "completed");
+                operation_log.line(millis(), "Restart command", "not attempted in rescue operation");
+                const char *log_outcome =
+                    rescue_result == RESCUE_COMPLETE ? "bootloader rescue verified" :
+                    rescue_result == RESCUE_UNCHANGED ? "bootloader rescue required no change" :
+                    rescue_result == RESCUE_CANCELLED ? "bootloader rescue cancelled" :
+                    rescue_result == RESCUE_BACKUP_FAILED ? "bootloader rescue blocked by backup failure" :
+                    rescue_result == RESCUE_VERIFY_FAILED ? "bootloader rescue verification failed" :
+                    rescue_result == RESCUE_BLOCKED ? "bootloader rescue blocked" :
+                    "bootloader rescue failed";
+                operation_log_support::finish(&operation_log, log_outcome);
                 if (!wait_backup_recovery_result(result,
                         backup_path[0] ? backup_line : "No verified backup file is available.",
                         rescue_result == RESCUE_COMPLETE
@@ -942,7 +976,7 @@ static void run_console_logs() {
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
         ui_present::instrument_header("Console & Logs");
         ui_present::list_row(5, 34, 230, 28, "Recent Console", selected == 0);
-        ui_present::list_row(5, 67, 230, 28, "Installation Logs", selected == 1);
+        ui_present::list_row(5, 67, 230, 28, "Operation Logs", selected == 1);
         ui_present::instrument_action_bar({"BACK", nullptr, "OPEN"});
         lcd.endWrite();
         ui::wait_released();

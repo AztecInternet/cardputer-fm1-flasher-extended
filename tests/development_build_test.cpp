@@ -22,7 +22,7 @@ bool identifier_has_task_revision_format() {
 }  // namespace
 
 int main() {
-    if (strcmp(development_build::IDENTIFIER, "8.3-r2") != 0) {
+    if (strcmp(development_build::IDENTIFIER, "8.5-r4") != 0) {
         fprintf(stderr, "FAIL unexpected development identifier: %s\n",
                 development_build::IDENTIFIER);
         return 1;

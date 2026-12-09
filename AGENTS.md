@@ -26,6 +26,65 @@ synthetic tests with completed capability or physical validation.
   is possible.
 - Preserve existing uncommitted and unrelated work.
 
+## Task Scope and Allowance Efficiency
+
+Before implementing any task, perform a brief scope
+assessment.
+
+Assess:
+- Implementation complexity.
+- Number of affected subsystems.
+- Required investigation.
+- Architectural changes.
+- Regression testing requirements.
+- Likely reasoning and token consumption.
+
+If a task appears excessively broad, expensive,
+poorly defined or inefficient:
+
+1. STOP before implementation.
+2. Explain the scope concerns concisely.
+3. Recommend how to divide the task into smaller,
+   independently testable milestones.
+4. Identify dependencies between those milestones.
+5. Recommend the appropriate thinking level for each.
+6. Await approval before proceeding.
+
+Do not perform extensive investigation merely to
+estimate task complexity.
+
+For appropriately scoped tasks, proceed immediately
+without requesting unnecessary approval.
+
+During implementation, if unexpected complexity
+significantly increases the original scope, stop
+at a safe checkpoint and report the remaining work.
+
+Never silently expand the scope of an approved task.
+
+Prefer:
+- Small, independently testable changes.
+- Reuse of existing components.
+- Targeted source inspection.
+- Existing AI_CONTEXT indexes.
+- Focused regression tests.
+- Concise implementation reports.
+
+Avoid:
+- Repeated source audits.
+- Unnecessary architectural redesign.
+- Speculative improvements.
+- Unrelated refactoring.
+- Excessive documentation and reporting.
+
+Allowance efficiency must never compromise firmware
+safety, correctness or essential testing.
+
+Do not invent precise allowance consumption estimates.
+
+Apply these rules even when the supplied task
+explicitly requests ACT mode.
+
 ## Code quality
 
 - Keep UI, application logic and hardware operations clearly separated.

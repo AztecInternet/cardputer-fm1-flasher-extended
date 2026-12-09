@@ -2,9 +2,9 @@
 
 Navigation index only; verify in source.
 
-- `src/advanced.cpp` — 1041 lines
+- `src/advanced.cpp` — 1075 lines
 - `src/advanced.h` — 7 lines
-- `src/advanced_ui.cpp` — 214 lines
+- `src/advanced_ui.cpp` — 217 lines
 - `src/advanced_ui.h` — 78 lines
 - `src/artifact.cpp` — 213 lines
 - `src/artifact.h` — 113 lines
@@ -33,13 +33,13 @@ Navigation index only; verify in source.
 - `src/firmware_dispatch.h` — 34 lines
 - `src/firmware_source_ui.cpp` — 37 lines
 - `src/firmware_source_ui.h` — 26 lines
-- `src/flasher.cpp` — 511 lines
+- `src/flasher.cpp` — 558 lines
 - `src/flasher.h` — 20 lines
 - `src/fm1_fwsc_package.cpp` — 357 lines
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 863 lines
+- `src/fm1_installation_ui.cpp` — 865 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_ota_preflight.cpp` — 192 lines
 - `src/fm1_ota_preflight.h` — 113 lines
@@ -55,10 +55,10 @@ Navigation index only; verify in source.
 - `src/fm1pkg_writer_source.h` — 67 lines
 - `src/fw_file.cpp` — 680 lines
 - `src/fw_file.h` — 173 lines
-- `src/guided.cpp` — 468 lines
+- `src/guided.cpp` — 505 lines
 - `src/guided.h` — 7 lines
-- `src/help_ui.cpp` — 224 lines
-- `src/help_ui.h` — 58 lines
+- `src/help_ui.cpp` — 242 lines
+- `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
 - `src/hub.cpp` — 1168 lines
@@ -71,10 +71,10 @@ Navigation index only; verify in source.
 - `src/inspection_service.h` — 191 lines
 - `src/inspector_fonts.cpp` — 1203 lines
 - `src/inspector_fonts.h` — 11 lines
-- `src/inspector_ui.cpp` — 1105 lines
-- `src/inspector_ui.h` — 143 lines
-- `src/installation_log.cpp` — 174 lines
-- `src/installation_log.h` — 84 lines
+- `src/inspector_ui.cpp` — 1503 lines
+- `src/inspector_ui.h` — 187 lines
+- `src/installation_log.cpp` — 192 lines
+- `src/installation_log.h` — 89 lines
 - `src/installation_log_sd.cpp` — 137 lines
 - `src/installation_log_sd.h` — 28 lines
 - `src/installation_log_ui.cpp` — 268 lines
@@ -96,6 +96,8 @@ Navigation index only; verify in source.
 - `src/official_legacy_ota_hardware_usb.cpp` — 31 lines
 - `src/official_legacy_ota_transport.cpp` — 404 lines
 - `src/official_legacy_ota_transport.h` — 154 lines
+- `src/operation_log_support.cpp` — 68 lines
+- `src/operation_log_support.h` — 13 lines
 - `src/ota_capability.cpp` — 74 lines
 - `src/ota_capability.h` — 35 lines
 - `src/preflight.cpp` — 729 lines
@@ -112,14 +114,14 @@ Navigation index only; verify in source.
 - `src/sd_firmware_browser_ui.h` — 76 lines
 - `src/sd_readonly.cpp` — 126 lines
 - `src/sd_readonly.h` — 51 lines
-- `src/sd_readonly_core.h` — 365 lines
+- `src/sd_readonly_core.h` — 378 lines
 - `src/sdcard.h` — 22 lines
 - `src/search_ui.cpp` — 34 lines
 - `src/search_ui.h` — 24 lines
 - `src/uboot_host.cpp` — 1076 lines
 - `src/uboot_host.h` — 62 lines
 - `src/uboot_host_legacy_ota.h` — 17 lines
-- `src/ui.cpp` — 463 lines
+- `src/ui.cpp` — 465 lines
 - `src/ui.h` — 62 lines
 - `src/ui_keys.h` — 23 lines
 - `src/ui_presentation.cpp` — 299 lines
@@ -132,7 +134,7 @@ Navigation index only; verify in source.
 - `src/writer.cpp` — 201 lines
 - `src/writer.h` — 58 lines
 - `src/writer_policy.cpp` — 13 lines
-- `tests/advanced_ui_test.cpp` — 317 lines
+- `tests/advanced_ui_test.cpp` — 325 lines
 - `tests/artifact_test.cpp` — 385 lines
 - `tests/backup_recovery_ui_test.cpp` — 205 lines
 - `tests/battery_policy_test.cpp` — 77 lines
@@ -152,8 +154,8 @@ Navigation index only; verify in source.
 - `tests/hub_ui_test.cpp` — 258 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
-- `tests/inspector_ui_test.cpp` — 1294 lines
-- `tests/installation_log_test.cpp` — 147 lines
+- `tests/inspector_ui_test.cpp` — 1555 lines
+- `tests/installation_log_test.cpp` — 203 lines
 - `tests/installation_log_viewer_test.cpp` — 105 lines
 - `tests/installation_ui_test.cpp` — 216 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 42 lines
@@ -163,4 +165,4 @@ Navigation index only; verify in source.
 - `tests/recipe_test.cpp` — 387 lines
 - `tests/recognition_test.cpp` — 377 lines
 - `tests/rescue_ui_test.cpp` — 123 lines
-- `tests/sd_readonly_test.cpp` — 346 lines
+- `tests/sd_readonly_test.cpp` — 381 lines
