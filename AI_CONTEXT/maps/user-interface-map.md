@@ -194,7 +194,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (865 lines)
+### `src/fm1_installation_ui.cpp` (886 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
 - L31: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
@@ -205,24 +205,24 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L91: `void preparation_yield(void *) {`
 - L116: `void wait_back() {`
 - L121: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L246: `struct DetailLines {`
-- L251: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L260: `void show_details(const char *title, const DetailLines &details) {`
-- L301: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L331: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L342: `fm1_ota_preflight::TargetReport identify_target() {`
-- L419: `struct ProgressUi {`
-- L428: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L451: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L462: `void draw_progress_screen(ProgressUi *state) {`
-- L495: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L554: `bool installation_cancel(void *context) {`
-- L583: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L651: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L818: `void run() {`
-- L824: `void run_from_home() {`
-- L830: `void run_path(const char *path) {`
-- L834: `void run_path(const char *path, Source source) {`
+- L267: `struct DetailLines {`
+- L272: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L281: `void show_details(const char *title, const DetailLines &details) {`
+- L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L363: `fm1_ota_preflight::TargetReport identify_target() {`
+- L440: `struct ProgressUi {`
+- L449: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L472: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L483: `void draw_progress_screen(ProgressUi *state) {`
+- L516: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L575: `bool installation_cancel(void *context) {`
+- L604: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L672: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L839: `void run() {`
+- L845: `void run_from_home() {`
+- L851: `void run_path(const char *path) {`
+- L855: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`

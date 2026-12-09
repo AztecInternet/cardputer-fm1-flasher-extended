@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "fm1_fwsc_package.h"
+#include "fm1_loader_classifier.h"
 #include "official_legacy_ota.h"
 
 namespace fm1_ota_preflight {
@@ -60,6 +61,7 @@ struct PackageReport {
     char loader_sha256[65] = {};
     char reason[160] = {};
     ComponentSummary components[MAX_COMPONENTS] = {};
+    fm1_loader_classifier::Evidence loader_evidence;
 };
 
 struct Workspace {

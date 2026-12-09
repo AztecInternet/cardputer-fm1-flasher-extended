@@ -160,7 +160,7 @@ Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
 - L145: `void run(const char *name, bool (*test)()) {`
 - L157: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (510 lines)
+### `tests/fm1_ota_preflight_test.cpp` (641 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`

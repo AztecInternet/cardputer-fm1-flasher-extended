@@ -216,6 +216,27 @@ void log_package(installation_log::Recorder *log,
     log->line(millis(), "Target firmware identity",
               package.format_identity[0] ? package.format_identity : "not available");
     log->line(millis(), "Target firmware version", "not available");
+    const auto &evidence = package.loader_evidence;
+    log->line(millis(), "Loader classification (diagnostic)",
+              fm1_loader_classifier::kind_name(evidence.kind));
+    if (evidence.kind != fm1_loader_classifier::UNAVAILABLE) {
+        char checks[96];
+        snprintf(checks, sizeof checks, "headers=%s body CRC=%s marker=%s official signature=%s",
+                 evidence.header_checks_pass ? "pass" : "fail",
+                 evidence.body_crc_pass ? "pass" : "fail",
+                 evidence.felucca_marker ? "yes" : "no",
+                 evidence.official_signature ? "yes" : "no");
+        log->line(millis(), "Loader checks", checks);
+    }
+    if (evidence.flash_head_known) {
+        char crc[5], digest[65] = {};
+        snprintf(crc, sizeof crc, "%04X", static_cast<unsigned>(evidence.flash_head_crc16));
+        for (size_t i = 0; i < sizeof evidence.flash_head_sha256.bytes; ++i)
+            snprintf(digest + i * 2, sizeof digest - i * 2, "%02x",
+                     static_cast<unsigned>(evidence.flash_head_sha256.bytes[i]));
+        log->line(millis(), "Packaged flash-head CRC16", crc);
+        log->line(millis(), "Packaged flash-head SHA-256", digest);
+    }
 }
 
 void log_target(installation_log::Recorder *log,

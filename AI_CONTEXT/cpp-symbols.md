@@ -434,7 +434,7 @@ Includes: `stdint.h`, `inspection_service.h`
 - L56: `const char *category_name(Category category);`
 - L57: `const char *status_name(Status status);`
 
-### `src/fm1_installation_ui.cpp` (865 lines)
+### `src/fm1_installation_ui.cpp` (886 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
 - L31: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
@@ -445,24 +445,24 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L91: `void preparation_yield(void *) {`
 - L116: `void wait_back() {`
 - L121: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L246: `struct DetailLines {`
-- L251: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L260: `void show_details(const char *title, const DetailLines &details) {`
-- L301: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L331: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L342: `fm1_ota_preflight::TargetReport identify_target() {`
-- L419: `struct ProgressUi {`
-- L428: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L451: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L462: `void draw_progress_screen(ProgressUi *state) {`
-- L495: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L554: `bool installation_cancel(void *context) {`
-- L583: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L651: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L818: `void run() {`
-- L824: `void run_from_home() {`
-- L830: `void run_path(const char *path) {`
-- L834: `void run_path(const char *path, Source source) {`
+- L267: `struct DetailLines {`
+- L272: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L281: `void show_details(const char *title, const DetailLines &details) {`
+- L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L363: `fm1_ota_preflight::TargetReport identify_target() {`
+- L440: `struct ProgressUi {`
+- L449: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L472: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L483: `void draw_progress_screen(ProgressUi *state) {`
+- L516: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L575: `bool installation_cancel(void *context) {`
+- L604: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L672: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L839: `void run() {`
+- L845: `void run_from_home() {`
+- L851: `void run_path(const char *path) {`
+- L855: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -472,31 +472,45 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L16: `void run_path(const char *path);`
 - L17: `void run_path(const char *path, Source source);`
 
-### `src/fm1_ota_preflight.cpp` (192 lines)
+### `src/fm1_loader_classifier.h` (147 lines)
+Includes: `fm1_fwsc_package.h`, `string.h`
+- L8: `namespace fm1_loader_classifier {`
+- L10: `enum Kind : uint8_t {`
+- L19: `struct Evidence {`
+- L31: `inline const char *kind_name(Kind kind) {`
+- L42: `namespace detail {`
+- L43: `inline uint16_t le16(const uint8_t *p) {`
+- L46: `inline uint32_t le32(const uint8_t *p) {`
+- L50: `inline bool known_official(const fm1pkg::Digest &hash) {`
+- L58: `inline bool current(const fm1_fwsc_package::Package &p) {`
+- L62: `inline bool range(const fm1_fwsc_package::Package &p, uint32_t at, uint32_t n) {`
+- L70: `inline Evidence classify(const fm1_fwsc_package::Package &p) {`
+
+### `src/fm1_ota_preflight.cpp` (194 lines)
 Includes: `fm1_ota_preflight.h`, `stdio.h`, `string.h`
 - L6: `namespace fm1_ota_preflight {`
 - L9: `void copy_text(char *out, size_t capacity, const char *text) {`
-- L154: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
-- L169: `const char *package_status_name(PackageStatus status) {`
-- L173: `const char *target_status_name(TargetStatus status) {`
-- L181: `const char *capability_status_name(CapabilityStatus status) {`
+- L156: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
+- L171: `const char *package_status_name(PackageStatus status) {`
+- L175: `const char *target_status_name(TargetStatus status) {`
+- L183: `const char *capability_status_name(CapabilityStatus status) {`
 
-### `src/fm1_ota_preflight.h` (113 lines)
-Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `official_legacy_ota.h`
-- L11: `namespace fm1_ota_preflight {`
-- L16: `enum PackageStatus : uint8_t {`
-- L21: `enum CapabilityStatus : uint8_t {`
-- L30: `enum TargetStatus : uint8_t {`
-- L36: `struct ComponentSummary {`
-- L46: `struct PackageReport {`
-- L65: `struct Workspace {`
-- L69: `struct TargetReport {`
-- L81: `enum ConfirmationState : uint8_t {`
-- L88: `enum ConfirmationInput : uint8_t {`
-- L106: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
-- L109: `const char *package_status_name(PackageStatus status);`
-- L110: `const char *target_status_name(TargetStatus status);`
-- L111: `const char *capability_status_name(CapabilityStatus status);`
+### `src/fm1_ota_preflight.h` (115 lines)
+Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `fm1_loader_classifier.h`, `official_legacy_ota.h`
+- L12: `namespace fm1_ota_preflight {`
+- L17: `enum PackageStatus : uint8_t {`
+- L22: `enum CapabilityStatus : uint8_t {`
+- L31: `enum TargetStatus : uint8_t {`
+- L37: `struct ComponentSummary {`
+- L47: `struct PackageReport {`
+- L67: `struct Workspace {`
+- L71: `struct TargetReport {`
+- L83: `enum ConfirmationState : uint8_t {`
+- L90: `enum ConfirmationInput : uint8_t {`
+- L108: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
+- L111: `const char *package_status_name(PackageStatus status);`
+- L112: `const char *target_status_name(TargetStatus status);`
+- L113: `const char *capability_status_name(CapabilityStatus status);`
 
 ### `src/fm1pkg_io.cpp` (231 lines)
 Includes: `fm1pkg_io.h`, `stdio.h`, `string.h`
@@ -2053,7 +2067,7 @@ Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
 - L145: `void run(const char *name, bool (*test)()) {`
 - L157: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (510 lines)
+### `tests/fm1_ota_preflight_test.cpp` (641 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`

@@ -62,6 +62,8 @@ bool prepare_package(fw::Stream &source, const char *filename,
     digest_hex(package.physical_sha256, report->package_sha256);
     digest_hex(package.loader_sha256, report->loader_sha256);
 
+    // Diagnostic only: does not participate in the existing selection decision.
+    report->loader_evidence = fm1_loader_classifier::classify(package);
     report->status = PACKAGE_PREPARED_CANDIDATE;
     copy_text(report->reason, sizeof report->reason,
               report->has_opaque_type_101 || report->has_other_opaque_components

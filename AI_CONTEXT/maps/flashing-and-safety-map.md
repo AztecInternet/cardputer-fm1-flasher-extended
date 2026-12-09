@@ -72,31 +72,31 @@ Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_
 - L17: `void flash_path(const char *path);`
 - L18: `void flash_path(const char *path, FirmwareSource source);`
 
-### `src/fm1_ota_preflight.cpp` (192 lines)
+### `src/fm1_ota_preflight.cpp` (194 lines)
 Includes: `fm1_ota_preflight.h`, `stdio.h`, `string.h`
 - L6: `namespace fm1_ota_preflight {`
 - L9: `void copy_text(char *out, size_t capacity, const char *text) {`
-- L154: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
-- L169: `const char *package_status_name(PackageStatus status) {`
-- L173: `const char *target_status_name(TargetStatus status) {`
-- L181: `const char *capability_status_name(CapabilityStatus status) {`
+- L156: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
+- L171: `const char *package_status_name(PackageStatus status) {`
+- L175: `const char *target_status_name(TargetStatus status) {`
+- L183: `const char *capability_status_name(CapabilityStatus status) {`
 
-### `src/fm1_ota_preflight.h` (113 lines)
-Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `official_legacy_ota.h`
-- L11: `namespace fm1_ota_preflight {`
-- L16: `enum PackageStatus : uint8_t {`
-- L21: `enum CapabilityStatus : uint8_t {`
-- L30: `enum TargetStatus : uint8_t {`
-- L36: `struct ComponentSummary {`
-- L46: `struct PackageReport {`
-- L65: `struct Workspace {`
-- L69: `struct TargetReport {`
-- L81: `enum ConfirmationState : uint8_t {`
-- L88: `enum ConfirmationInput : uint8_t {`
-- L106: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
-- L109: `const char *package_status_name(PackageStatus status);`
-- L110: `const char *target_status_name(TargetStatus status);`
-- L111: `const char *capability_status_name(CapabilityStatus status);`
+### `src/fm1_ota_preflight.h` (115 lines)
+Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `fm1_loader_classifier.h`, `official_legacy_ota.h`
+- L12: `namespace fm1_ota_preflight {`
+- L17: `enum PackageStatus : uint8_t {`
+- L22: `enum CapabilityStatus : uint8_t {`
+- L31: `enum TargetStatus : uint8_t {`
+- L37: `struct ComponentSummary {`
+- L47: `struct PackageReport {`
+- L67: `struct Workspace {`
+- L71: `struct TargetReport {`
+- L83: `enum ConfirmationState : uint8_t {`
+- L90: `enum ConfirmationInput : uint8_t {`
+- L108: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
+- L111: `const char *package_status_name(PackageStatus status);`
+- L112: `const char *target_status_name(TargetStatus status);`
+- L113: `const char *capability_status_name(CapabilityStatus status);`
 
 ### `src/preflight.cpp` (729 lines)
 Includes: `preflight.h`, `stdio.h`, `string.h`
@@ -226,7 +226,7 @@ Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `st
 - L187: `void run(const char *name, bool (*test)()) {`
 - L194: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (510 lines)
+### `tests/fm1_ota_preflight_test.cpp` (641 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`

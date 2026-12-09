@@ -479,6 +479,125 @@ bool hardware_remains_inaccessible() {
     return true;
 }
 
+// Synthetic loader fixtures use the existing FWSC builder and real parser.
+std::vector<uint8_t> loader_fixture(size_t marker_at = 0, uint32_t inner_size = 0x14000u) {
+    std::vector<uint8_t> bytes(1024, 0);
+    put32(bytes, 4, 0x20);
+    put32(bytes, 8, static_cast<uint32_t>(bytes.size() - 32));
+    bytes[12] = 0x41;
+    put32(bytes, 36, inner_size);
+    put32(bytes, 40, 0x01c0a800);
+    if (marker_at) memcpy(bytes.data() + marker_at, "FELUCCA-LOADER-1", 16);
+    put16(bytes, 32, fw::crc16_update(0, bytes.data() + 34, 30));
+    put16(bytes, 2, fw::crc16_update(0, bytes.data() + 32, bytes.size() - 32));
+    put16(bytes, 0, fw::crc16_update(0, bytes.data() + 2, 30));
+    return bytes;
+}
+
+bool classify_fixture(std::vector<uint8_t> loader, fm1_loader_classifier::Kind expected) {
+    std::vector<uint8_t> head(fw::BOOT_AREA, 0x34);
+    MemoryStream stream(make_fwsc({{"flash.bin", 0, head}, {"ota.bin", 100, loader}}));
+    fm1_ota_preflight::PackageReport report;
+    fm1_ota_preflight::Workspace workspace;
+    CHECK(fm1_ota_preflight::prepare_package(stream, "fixture.fwsc", &report, &workspace));
+    CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
+    const auto &e = report.loader_evidence;
+    CHECK(e.kind == expected);
+    CHECK(e.flash_head_known);
+    CHECK(e.flash_head_crc16 == fw::crc16_update(0, head.data(), head.size()));
+    const auto digest = fm1pkg::sha256(head.data(), head.size());
+    CHECK(memcmp(e.flash_head_sha256.bytes, digest.bytes, 32) == 0);
+    CHECK(e.felucca_marker == (expected == fm1_loader_classifier::FELUCCA_MARKER));
+    CHECK(!e.official_exact);
+    return true;
+}
+
+bool loader_classifier_marker_bounds() {
+    using namespace fm1_loader_classifier;
+    CHECK(classify_fixture(loader_fixture(0x48), FELUCCA_MARKER));
+    CHECK(classify_fixture(loader_fixture(0x48 + 64 - 16), FELUCCA_MARKER));
+    CHECK(classify_fixture(loader_fixture(0x48 + 64 - 15), OTHER_CUSTOM));
+    CHECK(classify_fixture(loader_fixture(0x48, 0x14001), OTHER_CUSTOM));
+    CHECK(classify_fixture(loader_fixture(), OTHER_CUSTOM));
+    auto wrong_marker = loader_fixture(0x48);
+    wrong_marker[0x48 + 15] = 'X';
+    put16(wrong_marker, 2, fw::crc16_update(0, wrong_marker.data() + 32, wrong_marker.size() - 32));
+    put16(wrong_marker, 0, fw::crc16_update(0, wrong_marker.data() + 2, 30));
+    CHECK(classify_fixture(wrong_marker, OTHER_CUSTOM));
+    return true;
+}
+
+bool loader_classifier_invalid_headers_and_body() {
+    using namespace fm1_loader_classifier;
+    auto bytes = loader_fixture(0x48);
+    bytes[0] ^= 1;
+    CHECK(classify_fixture(bytes, INVALID_STRUCTURE));
+    bytes = loader_fixture(0x48);
+    bytes[32] ^= 1;
+    CHECK(classify_fixture(bytes, INVALID_STRUCTURE));
+    bytes = loader_fixture(0x48);
+    bytes.back() ^= 1;
+    CHECK(classify_fixture(bytes, INVALID_STRUCTURE));
+    CHECK(classify_fixture(std::vector<uint8_t>(31, 0), INVALID_STRUCTURE));
+    bytes = loader_fixture(0x48);
+    put32(bytes, 8, 0xffffffffu);
+    put16(bytes, 0, fw::crc16_update(0, bytes.data() + 2, 30));
+    CHECK(classify_fixture(bytes, INVALID_STRUCTURE));
+    return true;
+}
+
+bool loader_classifier_stale_and_read_failure() {
+    using namespace fm1_loader_classifier;
+    MemoryStream stream(make_fwsc({{"flash.bin", 0, std::vector<uint8_t>(fw::BOOT_AREA, 0x34)},
+                                   {"ota.bin", 100, loader_fixture(0x48)}}));
+    fm1_fwsc_package::Package package;
+    fm1_fwsc_package::Workspace workspace;
+    char error[160] = {};
+    CHECK(fm1_fwsc_package::prepare(stream, &package, &workspace, {}, error, sizeof error));
+    CHECK(classify(package).kind == FELUCCA_MARKER);
+    stream.fail_at_read = stream.reads + 1;
+    auto evidence = classify(package);
+    CHECK(evidence.kind == UNAVAILABLE && !evidence.flash_head_known);
+    stream.fail_at_read = 0;
+    stream.data[package.loader_offset + 20 + 512] ^= 1;
+    CHECK(classify(package).kind == UNAVAILABLE);
+    ++stream.revision;
+    CHECK(classify(package).kind == UNAVAILABLE);
+    CHECK(classify(fm1_fwsc_package::Package{}).kind == UNAVAILABLE);
+    return true;
+}
+
+bool loader_classifier_real_files(int argc, char **argv) {
+    using namespace fm1_loader_classifier;
+    const struct Expected {
+        const char *sha;
+        Kind kind;
+        uint16_t head;
+    } expected[] = {
+        {"200939f25a28649b24d7fb8b52e01c6439dab34950b02bc2ac4bc24047e23ef9", FELUCCA_MARKER, 0xe75f},
+        {"770ea7c756088d08ac59a193f1ae78126476c3c8251a86938c837ead5ab0048a", FELUCCA_MARKER, 0xe75f},
+        {"3787073aa636579e3151a3310be5af5465b31a343606ca00af36ff98e89cd61a", OFFICIAL_EXACT, 0xf6ea},
+        {"5f4f5604b47a275f5eac1507f6056fff0d655d6493c909257e5109c7ef305b91", OTHER_CUSTOM, 0x28b2},
+    };
+    CHECK(argc == 6);
+    for (int i = 0; i < 4; ++i) {
+        FileStream stream;
+        CHECK(stream.open(argv[i + 2]));
+        fm1_ota_preflight::PackageReport report;
+        fm1_ota_preflight::Workspace workspace;
+        CHECK(fm1_ota_preflight::prepare_package(stream, argv[i + 2], &report, &workspace));
+        CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
+        CHECK(strcmp(report.package_sha256, expected[i].sha) == 0);
+        const auto &e = report.loader_evidence;
+        printf("%s: %s, head CRC=%04X, headers=%d, body=%d\n", argv[i + 2], kind_name(e.kind),
+               static_cast<unsigned>(e.flash_head_crc16), e.header_checks_pass, e.body_crc_pass);
+        CHECK(e.kind == expected[i].kind);
+        CHECK(e.header_checks_pass && e.body_crc_pass && e.flash_head_known);
+        CHECK(e.flash_head_crc16 == expected[i].head);
+    }
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) { ++passed; printf("PASS %s\n", name); }
     else { ++failed; printf("FAIL %s\n", name); }
@@ -486,7 +605,19 @@ void run(const char *name, bool (*test)()) {
 
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    run("loader marker window and size bounds", loader_classifier_marker_bounds);
+    run("invalid loader headers and body CRC", loader_classifier_invalid_headers_and_body);
+    run("stale loader evidence and failed reads", loader_classifier_stale_and_read_failure);
+    if (argc > 1) {
+        if (strcmp(argv[1], "--loader-only") == 0) return failed ? 1 : 0;
+        if (strcmp(argv[1], "--loader-fixtures") == 0) {
+            const bool ok = loader_classifier_real_files(argc, argv);
+            return failed || !ok ? 1 : 0;
+        }
+        fprintf(stderr, "Unknown test argument\n");
+        return 1;
+    }
     run("valid package selection and preflight", valid_selection_and_preflight);
     run("prepared package retains source and revision", prepared_package_retains_source_and_revision);
     run("community selection and capability handoff", community_selection_and_capability_handoff);

@@ -87,7 +87,7 @@ bool branded_header_geometry_and_title_fit() {
                             ui_type::text_width(inspector_fonts::Barlow18,
                                                 branding_ui::TITLE, 0);
     const int build_x = title_right + branding_ui::BUILD_GAP;
-    CHECK(strcmp(development_build::IDENTIFIER, "8.5-r4") == 0);
+    CHECK(strcmp(development_build::IDENTIFIER, "8.6.3-r1") == 0);
     CHECK(build_x > title_right);
     CHECK(build_x + ui_type::text_width(inspector_fonts::Barlow15,
                                         development_build::IDENTIFIER, 0) <=
