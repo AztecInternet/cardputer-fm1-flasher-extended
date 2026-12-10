@@ -2,6 +2,11 @@
 
 Navigation index only; source files are authoritative.
 
+### `src/firmware_catalog_owner.h` (33 lines)
+Includes: `new`, `sd_readonly_core.h`
+- L7: `namespace sdreadonly {`
+- L15: `class FirmwareCatalogOwner {`
+
 ### `src/sd_firmware_browser_ui.cpp` (281 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
@@ -97,35 +102,35 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L272: `static const char *base_name(const char *name) {`
 - L277: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/sd_readonly_test.cpp` (381 lines)
-Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
-- L15: `struct FakeFileRecord {`
-- L24: `struct FakeFilesystem {`
-- L25: `struct File {`
-- L31: `bool seek(uint32_t offset) {`
-- L36: `size_t read(uint8_t *buffer, size_t length) {`
-- L44: `void close() {`
-- L50: `struct ListedEntry {`
-- L56: `struct Directory {`
-- L67: `bool open_read(const char *path, File *out) {`
-- L79: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L93: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L96: `struct has_write : std::false_type {};`
-- L98: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L100: `struct has_append : std::false_type {};`
-- L102: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L104: `struct has_truncate : std::false_type {};`
-- L106: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L108: `struct has_erase : std::false_type {};`
-- L110: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L130: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L138: `bool stream_open_close_and_bounds() {`
-- L142: `TestStream stream(fs);`
-- L167: `bool stream_failures_and_reopen() {`
-- L176: `TestStream stream(fs);`
-- L199: `struct CancelState {`
-- L204: `bool cancel_on_poll(void *opaque) {`
-- L210: `bool stream_cancellation() {`
-- L213: `TestStream stream(fs);`
-- L233: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L237: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (402 lines)
+Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
+- L16: `struct FakeFileRecord {`
+- L25: `struct FakeFilesystem {`
+- L26: `struct File {`
+- L32: `bool seek(uint32_t offset) {`
+- L37: `size_t read(uint8_t *buffer, size_t length) {`
+- L45: `void close() {`
+- L51: `struct ListedEntry {`
+- L57: `struct Directory {`
+- L68: `bool open_read(const char *path, File *out) {`
+- L80: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L94: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L97: `struct has_write : std::false_type {};`
+- L99: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L101: `struct has_append : std::false_type {};`
+- L103: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L105: `struct has_truncate : std::false_type {};`
+- L107: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L109: `struct has_erase : std::false_type {};`
+- L111: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L137: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L145: `bool stream_open_close_and_bounds() {`
+- L149: `TestStream stream(fs);`
+- L174: `bool stream_failures_and_reopen() {`
+- L183: `TestStream stream(fs);`
+- L206: `struct CancelState {`
+- L211: `bool cancel_on_poll(void *opaque) {`
+- L217: `bool stream_cancellation() {`
+- L220: `TestStream stream(fs);`
+- L240: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L244: `bool catalog_empty_missing_and_filters() {`

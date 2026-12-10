@@ -8,6 +8,7 @@
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "engine.h"
+#include "firmware_catalog_owner.h"
 #include "firmware_dispatch.h"
 #include "fm1_installation_ui.h"
 #include "fw_file.h"
@@ -23,7 +24,6 @@
 namespace flasher {
 
 static constexpr uint32_t KEY_TIMEOUT_MS = 60000;
-static sdreadonly::FirmwareCatalog catalog;
 static backup_recovery_ui::Operation progress_operation =
     backup_recovery_ui::OPERATION_RAW_INSTALL;
 static installation_log::Recorder operation_log;
@@ -46,7 +46,7 @@ struct SdStream : fw::Stream {
     }
 };
 
-static void scan_sd() {
+static void scan_sd(sdreadonly::FirmwareCatalog &catalog) {
     catalog.clear();
     if (!sd_ready()) return;
     sdreadonly::CatalogOptions options;
@@ -498,7 +498,19 @@ void flash_path(const char *path, FirmwareSource source) {
 }
 
 void run() {
-    scan_sd();
+    sdreadonly::FirmwareCatalogOwner catalog_owner;
+    if (!catalog_owner) {
+        ui::clear_log();
+        ui::console("Advanced Raw BIN", ui::RED);
+        ulog("Not enough memory to open the SD firmware browser.");
+        ulog("No device operation was started.");
+        ui::status("Any key: back");
+        ui::wait_released();
+        while (!ui::read_key()) delay(20);
+        return;
+    }
+    sdreadonly::FirmwareCatalog &catalog = catalog_owner.get();
+    scan_sd(catalog);
     const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_BIN};
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
     sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
@@ -516,7 +528,7 @@ void run() {
             char selected_path[sdreadonly::MAX_CATALOG_PATH] = {};
             const sdreadonly::CatalogEntry *selected = sd_firmware_browser_ui::entry(view, state.selection);
             if (selected) snprintf(selected_path, sizeof selected_path, "%s", selected->path);
-            scan_sd();
+            scan_sd(catalog);
             sd_firmware_browser_ui::restore_path(&state, view, selected_path);
             sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
                                                  {"BACK", "DETAILS", "OPEN"},
@@ -545,7 +557,7 @@ void run() {
             const sdreadonly::CatalogEntry selected_entry = catalog.entry(selected);
             ui::wait_released();
             flash_path(selected_entry.path);
-            scan_sd();
+            scan_sd(catalog);
             sd_firmware_browser_ui::restore_path(&state, view, selected_entry.path);
             sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
                                                  {"BACK", "DETAILS", "OPEN"},

@@ -813,6 +813,7 @@ bool wrapped_text_line_at(const ui_type::Font &font, const char *text, int maxim
 
 #ifdef ARDUINO
 
+#include "firmware_catalog_owner.h"
 #include "ui.h"
 #include "inspector_fonts.h"
 #include "sd_readonly.h"
@@ -840,7 +841,6 @@ static constexpr uint16_t COLOR_WARNING = ui_present::COLOR_WARNING;
 static constexpr uint16_t COLOR_ERROR = ui_present::COLOR_ERROR;
 static constexpr uint16_t COLOR_SUCCESS = ui_present::COLOR_SUCCESS;
 static constexpr ui_type::Rect SCREEN_CLIP = {0, 0, SCREEN_W, SCREEN_H};
-static sdreadonly::FirmwareCatalog catalog;
 static BrowserState browser_state;
 static char selected_path[sdreadonly::MAX_CATALOG_PATH];
 static inspection::Workspace inspection_workspace;
@@ -945,7 +945,7 @@ static void draw_browser_status(BrowseLoadStatus status) {
     end_screen({"BACK", "RESCAN", nullptr});
 }
 
-static void draw_browser(const BrowserState &state) {
+static void draw_browser(const BrowserState &state, const sdreadonly::FirmwareCatalog &catalog) {
     if (state.category != BROWSER_SCAN_ISSUES) {
         const uint8_t category = static_cast<uint8_t>(state.category);
         char title[40];
@@ -1292,7 +1292,7 @@ static void add_report(sdreadonly::CatalogReport *total, const sdreadonly::Catal
     total->capacity_exhausted = total->capacity_exhausted || part.capacity_exhausted;
 }
 
-static BrowseLoadStatus rescan_browser(bool reset_page = false) {
+static BrowseLoadStatus rescan_browser(sdreadonly::FirmwareCatalog &catalog, bool reset_page = false) {
     const SdReadOnlyMountStatus mount = sd_mount_read_only_status();
     if (mount != SD_READ_ONLY_MOUNTED) {
         catalog.clear();
@@ -1351,14 +1351,14 @@ static BrowseLoadStatus rescan_browser(bool reset_page = false) {
     return BROWSE_LOAD_READY;
 }
 
-static BrowseLoadStatus change_page(bool previous) {
+static BrowseLoadStatus change_page(sdreadonly::FirmwareCatalog &catalog, bool previous) {
     if (browser_state.category == BROWSER_SCAN_ISSUES || catalog.count() == 0) return BROWSE_LOAD_READY;
     const uint8_t category = static_cast<uint8_t>(browser_state.category);
     snprintf(browser_state.page_cursor[category], sizeof(browser_state.page_cursor[category]), "%s",
              catalog.entry(previous ? 0 : catalog.count() - 1).path);
     browser_state.page_before[category] = previous;
     browser_state.selected_path[category][0] = 0;
-    const BrowseLoadStatus status = rescan_browser();
+    const BrowseLoadStatus status = rescan_browser(catalog);
     if (status == BROWSE_LOAD_READY && catalog.count()) {
         browser_state.files[category] = sd_firmware_browser_ui::initial_state(
             browser_view(browser_state.category, catalog), previous ? catalog.count() - 1 : 0);
@@ -1408,8 +1408,23 @@ static void run_metadata(const sdreadonly::CatalogEntry &entry) {
 }
 
 static void run_browser() {
-    BrowseLoadStatus load_status = rescan_browser();
-    if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
+    sdreadonly::FirmwareCatalogOwner catalog_owner;
+    if (!catalog_owner) {
+        begin_screen("Firmware Inspector", nullptr);
+        text_center(inspector_fonts::Barlow18, SCREEN_W / 2, 35, "NOT ENOUGH MEMORY", COLOR_ERROR,
+                    COLOR_BG, 1);
+        fitted_text(inspector_fonts::Barlow15, 10, 63, 220,
+                    "Could not open the SD file browser", COLOR_PRIMARY);
+        fitted_text(inspector_fonts::Barlow15, 10, 86, 220,
+                    "No file was opened or changed", COLOR_MUTED);
+        end_screen({"BACK", nullptr, nullptr});
+        ui::wait_released();
+        while (!ui::read_key()) delay(20);
+        return;
+    }
+    sdreadonly::FirmwareCatalog &catalog = catalog_owner.get();
+    BrowseLoadStatus load_status = rescan_browser(catalog);
+    if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state, catalog);
     else draw_browser_status(load_status);
     ui::wait_released();
     for (;;) {
@@ -1424,8 +1439,8 @@ static void run_browser() {
                 return;
             }
             if (input == INPUT_RESCAN || input == INPUT_DETAILS) {
-                load_status = rescan_browser();
-                if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
+                load_status = rescan_browser(catalog);
+                if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state, catalog);
                 else draw_browser_status(load_status);
             }
             continue;
@@ -1449,20 +1464,20 @@ static void run_browser() {
             return;
         }
         if (effect == BROWSER_EFFECT_RESCAN) {
-            load_status = rescan_browser();
-            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
+            load_status = rescan_browser(catalog);
+            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state, catalog);
             else draw_browser_status(load_status);
             continue;
         }
         if (effect == BROWSER_EFFECT_CHANGE_CATEGORY) {
-            load_status = rescan_browser();
-            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
+            load_status = rescan_browser(catalog);
+            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state, catalog);
             else draw_browser_status(load_status);
             continue;
         }
         if (effect == BROWSER_EFFECT_PREVIOUS_PAGE || effect == BROWSER_EFFECT_NEXT_PAGE) {
-            load_status = change_page(effect == BROWSER_EFFECT_PREVIOUS_PAGE);
-            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state);
+            load_status = change_page(catalog, effect == BROWSER_EFFECT_PREVIOUS_PAGE);
+            if (load_status == BROWSE_LOAD_READY) draw_browser(browser_state, catalog);
             else draw_browser_status(load_status);
             continue;
         }
@@ -1473,7 +1488,7 @@ static void run_browser() {
                      sizeof(browser_state.selected_path[0]), "%s", selected_entry.path);
             ui::wait_released();
             sd_firmware_browser_ui::show_file_details(selected_entry);
-            draw_browser(browser_state);
+            draw_browser(browser_state, catalog);
             ui::wait_released();
             continue;
         }
@@ -1484,11 +1499,11 @@ static void run_browser() {
                      sizeof(browser_state.selected_path[0]), "%s", selected_entry.path);
             ui::wait_released();
             run_metadata(selected_entry);
-            draw_browser(browser_state);
+            draw_browser(browser_state, catalog);
             ui::wait_released();
             continue;
         }
-        if (effect == BROWSER_EFFECT_REDRAW) draw_browser(browser_state);
+        if (effect == BROWSER_EFFECT_REDRAW) draw_browser(browser_state, catalog);
     }
 }
 

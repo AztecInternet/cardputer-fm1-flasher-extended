@@ -20,7 +20,9 @@
 #include "ui.h"
 #include "usbkey.h"
 
-// Give loopTask 32 KB stack for WiFi + mbedTLS (WiFiClientSecure) + HTTPClient
+// Hub response bodies are streamed and TLS uses heap-backed buffers. Keep enough
+// loop stack for the bounded UI/network call frames without permanently taking
+// the contiguous internal RAM needed by the TLS handshake.
 SET_LOOP_TASK_STACK_SIZE(32 * 1024);
 
 void setup() {

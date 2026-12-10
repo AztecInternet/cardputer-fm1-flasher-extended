@@ -15,7 +15,7 @@ an implementation task or a physical write without separate user approval.
 
 ## Current position and evidence limits
 
-- Current implemented development source: `8.6.3-r6`; latest recorded successful
+- Current implemented development source: `8.6.3-r8`; latest recorded successful
   build remains `8.6.3-r1`. User-supplied build output: RAM 172,632 / 327,680
   bytes (52.7%), flash 1,615,275 / 3,342,336 bytes (48.3%), application SHA-256
   `819ba9fd7729b817247ac6c49a716e962d0ba86b7e82db71bba4c17205384fd5`.

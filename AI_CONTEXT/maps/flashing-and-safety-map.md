@@ -45,14 +45,14 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
 - L114: `bool details_back_requested(int key);`
 - L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
 
-### `src/flasher.cpp` (558 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`
-- L23: `namespace flasher {`
+### `src/flasher.cpp` (570 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_catalog_owner.h`, `firmware_dispatch.h`
+- L24: `namespace flasher {`
 - L31: `struct SdStream : fw::Stream {`
 - L33: `bool open(const char *path) {`
 - L39: `void close() {`
 - L42: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L49: `static void scan_sd() {`
+- L49: `static void scan_sd(sdreadonly::FirmwareCatalog &catalog) {`
 - L58: `static bool key_poll(const usbkey::KeyStats *) {`
 - L70: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
 - L78: `static void compare_progress(uint32_t done, uint32_t total) {`

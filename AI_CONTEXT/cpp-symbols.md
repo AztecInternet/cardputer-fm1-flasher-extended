@@ -333,6 +333,11 @@ Includes: `stdint.h`
 - L9: `struct Unit {`
 - L24: `inline bool backup_identity_safe(Model model, bool smk37_marks) {`
 
+### `src/firmware_catalog_owner.h` (33 lines)
+Includes: `new`, `sd_readonly_core.h`
+- L7: `namespace sdreadonly {`
+- L15: `class FirmwareCatalogOwner {`
+
 ### `src/firmware_dispatch.h` (34 lines)
 Includes: `ctype.h`, `stddef.h`, `string.h`
 - L7: `namespace firmware_dispatch {`
@@ -354,14 +359,14 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/flasher.cpp` (558 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_dispatch.h`, `fm1_installation_ui.h`
-- L23: `namespace flasher {`
+### `src/flasher.cpp` (570 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_catalog_owner.h`, `firmware_dispatch.h`
+- L24: `namespace flasher {`
 - L31: `struct SdStream : fw::Stream {`
 - L33: `bool open(const char *path) {`
 - L39: `void close() {`
 - L42: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L49: `static void scan_sd() {`
+- L49: `static void scan_sd(sdreadonly::FirmwareCatalog &catalog) {`
 - L58: `static bool key_poll(const usbkey::KeyStats *) {`
 - L70: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
 - L78: `static void compare_progress(uint32_t done, uint32_t total) {`
@@ -434,9 +439,9 @@ Includes: `stdint.h`, `inspection_service.h`
 - L56: `const char *category_name(Category category);`
 - L57: `const char *status_name(Status status);`
 
-### `src/fm1_installation_ui.cpp` (936 lines)
+### `src/fm1_installation_ui.cpp` (947 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
-- L31: `namespace fm1_installation_ui {`
+- L32: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
 - L47: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
 - L58: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
@@ -445,26 +450,26 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L91: `void preparation_yield(void *) {`
 - L116: `void wait_back() {`
 - L121: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L267: `struct DetailLines {`
-- L272: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L281: `void show_details(const char *title, const DetailLines &details) {`
-- L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L364: `fm1_ota_preflight::TargetReport identify_target() {`
-- L443: `void draw_warning_text(const char *text, int y, uint16_t color) {`
-- L456: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
-- L466: `struct ProgressUi {`
-- L475: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L498: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L509: `void draw_progress_screen(ProgressUi *state) {`
-- L542: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L601: `bool installation_cancel(void *context) {`
-- L630: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L698: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L889: `void run() {`
-- L895: `void run_from_home() {`
-- L901: `void run_path(const char *path) {`
-- L905: `void run_path(const char *path, Source source) {`
+- L278: `struct DetailLines {`
+- L283: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L292: `void show_details(const char *title, const DetailLines &details) {`
+- L333: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L363: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L375: `fm1_ota_preflight::TargetReport identify_target() {`
+- L454: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L467: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L477: `struct ProgressUi {`
+- L486: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L509: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L520: `void draw_progress_screen(ProgressUi *state) {`
+- L553: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L612: `bool installation_cancel(void *context) {`
+- L641: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L709: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L900: `void run() {`
+- L906: `void run_from_home() {`
+- L912: `void run_path(const char *path) {`
+- L916: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -754,7 +759,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1168 lines)
+### `src/hub.cpp` (1184 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
 - L24: `namespace hub {`
 - L34: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
@@ -764,27 +769,27 @@ Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `
 - L76: `static void free_ram_buf() {`
 - L84: `static bool ensure_ram_buf() {`
 - L91: `static void wifi_off() {`
-- L96: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L127: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L172: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L198: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L214: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L258: `static bool wifi_setup_ui() {`
-- L400: `static bool ensure_wifi() {`
-- L412: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L442: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L453: `static CatId kind_to_cat(const char *kind) {`
-- L461: `static bool fetch_catalog() {`
-- L652: `static bool ci_contains(const char *hay, const char *needle) {`
-- L663: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L673: `static void rebuild_view(CatId cat) {`
-- L714: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L728: `static void draw_category_menu(int sel) {`
-- L748: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L802: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
-- L937: `static void show_detail(const HubEntry &e) {`
-- L1053: `static void browse_category(CatId cat) {`
-- L1106: `void run() {`
+- L112: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
+- L143: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
+- L188: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L214: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L230: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L274: `static bool wifi_setup_ui() {`
+- L416: `static bool ensure_wifi() {`
+- L428: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L458: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L469: `static CatId kind_to_cat(const char *kind) {`
+- L477: `static bool fetch_catalog() {`
+- L672: `static bool ci_contains(const char *hay, const char *needle) {`
+- L683: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L693: `static void rebuild_view(CatId cat) {`
+- L734: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L748: `static void draw_category_menu(int sel) {`
+- L768: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
+- L822: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
+- L953: `static void show_detail(const HubEntry &e) {`
+- L1069: `static void browse_category(CatId cat) {`
+- L1122: `void run() {`
 
 ### `src/hub.h` (12 lines)
 - L8: `namespace hub {`
@@ -944,8 +949,8 @@ Includes: `inspector_fonts.h`
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 
-### `src/inspector_ui.cpp` (1503 lines)
-Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`, `ui_presentation.h`
+### `src/inspector_ui.cpp` (1518 lines)
+Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `firmware_catalog_owner.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`
 - L9: `namespace inspector_ui {`
 - L18: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
 - L31: `static bool live_is_findings(LiveView view) {`
@@ -972,7 +977,7 @@ Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.
 - L563: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
 - L780: `uint8_t live_selected_row(const LiveState &state) {`
 - L785: `uint8_t live_first_visible_row(const LiveState &state) {`
-- L823: `namespace inspector_ui {`
+- L824: `namespace inspector_ui {`
 - L854: `enum BrowseLoadStatus : uint8_t {`
 - L883: `static void begin_screen(const char *title, const char *indicator) {`
 - L889: `static void end_screen(const contextual_ui::Actions &actions) {`
@@ -1182,10 +1187,10 @@ Includes: `stddef.h`, `stdint.h`
 - L42: `bool restart(char *err, size_t errlen);`
 - L45: `void reset_session();`
 
-### `src/main.cpp` (57 lines)
+### `src/main.cpp` (59 lines)
 Includes: `M5Cardputer.h`, `nvs_flash.h`, `advanced.h`, `development_build.h`, `guided.h`, `modes.h`, `sdcard.h`, `ui.h`, `usbkey.h`
-- L26: `void setup() {`
-- L53: `void loop() {`
+- L28: `void setup() {`
+- L55: `void loop() {`
 
 ### `src/mflr_loader.h` (768 lines)
 Includes: `stdint.h`
@@ -2543,35 +2548,35 @@ Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `u
 - L104: `void run_test(const char *name, bool (*test)()) {`
 - L116: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (381 lines)
-Includes: `sd_readonly_core.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
-- L15: `struct FakeFileRecord {`
-- L24: `struct FakeFilesystem {`
-- L25: `struct File {`
-- L31: `bool seek(uint32_t offset) {`
-- L36: `size_t read(uint8_t *buffer, size_t length) {`
-- L44: `void close() {`
-- L50: `struct ListedEntry {`
-- L56: `struct Directory {`
-- L67: `bool open_read(const char *path, File *out) {`
-- L79: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L93: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L96: `struct has_write : std::false_type {};`
-- L98: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L100: `struct has_append : std::false_type {};`
-- L102: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L104: `struct has_truncate : std::false_type {};`
-- L106: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L108: `struct has_erase : std::false_type {};`
-- L110: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L130: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L138: `bool stream_open_close_and_bounds() {`
-- L142: `TestStream stream(fs);`
-- L167: `bool stream_failures_and_reopen() {`
-- L176: `TestStream stream(fs);`
-- L199: `struct CancelState {`
-- L204: `bool cancel_on_poll(void *opaque) {`
-- L210: `bool stream_cancellation() {`
-- L213: `TestStream stream(fs);`
-- L233: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L237: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (402 lines)
+Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
+- L16: `struct FakeFileRecord {`
+- L25: `struct FakeFilesystem {`
+- L26: `struct File {`
+- L32: `bool seek(uint32_t offset) {`
+- L37: `size_t read(uint8_t *buffer, size_t length) {`
+- L45: `void close() {`
+- L51: `struct ListedEntry {`
+- L57: `struct Directory {`
+- L68: `bool open_read(const char *path, File *out) {`
+- L80: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L94: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L97: `struct has_write : std::false_type {};`
+- L99: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L101: `struct has_append : std::false_type {};`
+- L103: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L105: `struct has_truncate : std::false_type {};`
+- L107: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L109: `struct has_erase : std::false_type {};`
+- L111: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L137: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L145: `bool stream_open_close_and_bounds() {`
+- L149: `TestStream stream(fs);`
+- L174: `bool stream_failures_and_reopen() {`
+- L183: `TestStream stream(fs);`
+- L206: `struct CancelState {`
+- L211: `bool cancel_on_poll(void *opaque) {`
+- L217: `bool stream_cancellation() {`
+- L220: `TestStream stream(fs);`
+- L240: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L244: `bool catalog_empty_missing_and_filters() {`

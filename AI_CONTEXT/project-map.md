@@ -30,16 +30,17 @@ Navigation index only; verify in source.
 - `src/engine.h` — 56 lines
 - `src/engine_identity.cpp` — 16 lines
 - `src/engine_identity.h` — 28 lines
+- `src/firmware_catalog_owner.h` — 33 lines
 - `src/firmware_dispatch.h` — 34 lines
 - `src/firmware_source_ui.cpp` — 37 lines
 - `src/firmware_source_ui.h` — 26 lines
-- `src/flasher.cpp` — 558 lines
+- `src/flasher.cpp` — 570 lines
 - `src/flasher.h` — 20 lines
 - `src/fm1_fwsc_package.cpp` — 357 lines
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 936 lines
+- `src/fm1_installation_ui.cpp` — 947 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -62,7 +63,7 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 1168 lines
+- `src/hub.cpp` — 1184 lines
 - `src/hub.h` — 12 lines
 - `src/hub_ui.cpp` — 260 lines
 - `src/hub_ui.h` — 80 lines
@@ -72,7 +73,7 @@ Navigation index only; verify in source.
 - `src/inspection_service.h` — 191 lines
 - `src/inspector_fonts.cpp` — 1203 lines
 - `src/inspector_fonts.h` — 11 lines
-- `src/inspector_ui.cpp` — 1503 lines
+- `src/inspector_ui.cpp` — 1518 lines
 - `src/inspector_ui.h` — 187 lines
 - `src/installation_log.cpp` — 192 lines
 - `src/installation_log.h` — 89 lines
@@ -86,7 +87,7 @@ Navigation index only; verify in source.
 - `src/installation_ui.h` — 120 lines
 - `src/jl.cpp` — 425 lines
 - `src/jl.h` — 47 lines
-- `src/main.cpp` — 57 lines
+- `src/main.cpp` — 59 lines
 - `src/mflr_loader.h` — 768 lines
 - `src/modes.cpp` — 29 lines
 - `src/modes.h` — 15 lines
@@ -166,4 +167,4 @@ Navigation index only; verify in source.
 - `tests/recipe_test.cpp` — 387 lines
 - `tests/recognition_test.cpp` — 377 lines
 - `tests/rescue_ui_test.cpp` — 123 lines
-- `tests/sd_readonly_test.cpp` — 381 lines
+- `tests/sd_readonly_test.cpp` — 402 lines

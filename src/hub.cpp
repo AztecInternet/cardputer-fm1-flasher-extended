@@ -93,6 +93,22 @@ static void wifi_off() {
     WiFi.mode(WIFI_OFF);
 }
 
+static void log_https_error(const char *operation, int http_code,
+                            WiFiClientSecure &client, HTTPClient &http) {
+    char ssl_error[128] = {};
+    const int ssl_code = client.lastError(ssl_error, sizeof(ssl_error));
+    const unsigned long free_heap = ESP.getFreeHeap();
+    const unsigned long largest_block = ESP.getMaxAllocHeap();
+
+    ulog("%s failed: HTTP %d (%s)", operation, http_code,
+         http.errorToString(http_code).c_str());
+    if (ssl_code || ssl_error[0]) ulog("SSL %d: %s", ssl_code, ssl_error);
+    ulog("Memory: %lu free, %lu largest", free_heap, largest_block);
+    Serial.printf("[HUB] %s HTTP=%d SSL=%d (%s) Heap=%lu MaxBlock=%lu\n",
+                  operation, http_code, ssl_code, ssl_error,
+                  free_heap, largest_block);
+}
+
 static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {
     if (is_enter) *is_enter = false;
     if (is_bs) *is_bs = false;
@@ -460,11 +476,10 @@ static CatId kind_to_cat(const char *kind) {
 
 static bool fetch_catalog() {
     bool use_sd = sd_ready();
-    if (use_sd) {
-        free_ram_buf();
-    } else if (!ensure_ram_buf()) {
-        return false;
-    }
+    // The no-SD catalogue cache is 60 packed HubEntry records (29,280 bytes).
+    // Do not retain or allocate it until after TLS has secured its contiguous
+    // handshake memory. Package downloads follow the same rule below.
+    free_ram_buf();
     if (!ensure_wifi()) return false;
 
     ui::clear_log();
@@ -492,11 +507,16 @@ static bool fetch_catalog() {
     }
     int code = http.GET();
     if (code != HTTP_CODE_OK) {
-        ulog("HTTP error: %d (%s)", code, http.errorToString(code).c_str());
+        log_https_error("Catalog GET", code, client, http);
         http.end();
         ui::status("Any key: continue");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
+        return false;
+    }
+    if (!use_sd && !ensure_ram_buf()) {
+        ulog("Not enough memory for the no-SD catalog cache.");
+        http.end();
         return false;
     }
 
@@ -848,9 +868,8 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     }
     int code = http.GET();
     if (code < 0) {
-        char ssl_err[80] = "";
-        int le = client.lastError(ssl_err, sizeof(ssl_err));
-        ulog("Retry (err %d, ssl %d, heap %lu)...", code, le, (unsigned long)ESP.getFreeHeap());
+        log_https_error("Package GET", code, client, http);
+        ulog("Retrying package download...");
         http.end();
         delay(500);
         if (!http.begin(client, url)) {
@@ -860,10 +879,7 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
         code = http.GET();
     }
     if (code != HTTP_CODE_OK) {
-        char ssl_err[80] = "";
-        int le = client.lastError(ssl_err, sizeof(ssl_err));
-        ulog("HTTP err %d (%s)", code, http.errorToString(code).c_str());
-        if (le) ulog("SSL err %d: %s", le, ssl_err);
+        log_https_error("Package GET", code, client, http);
         http.end();
         return false;
     }
@@ -883,7 +899,7 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     mbedtls_sha256_starts(&sha, 0);
 
     WiFiClient *stream = http.getStreamPtr();
-    static uint8_t dl_buf[2048];
+    uint8_t dl_buf[2048];
     int done = 0;
     uint32_t last_data = millis(), last_ui = 0;
     while ((http.connected() || stream->available() > 0) && (len <= 0 || done < len)) {

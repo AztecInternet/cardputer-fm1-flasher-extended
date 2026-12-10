@@ -114,8 +114,8 @@ Includes: `inspector_fonts.h`
 Includes: `ui_typography.h`
 - L5: `namespace inspector_fonts {`
 
-### `src/inspector_ui.cpp` (1503 lines)
-Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`, `ui_presentation.h`
+### `src/inspector_ui.cpp` (1518 lines)
+Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `firmware_catalog_owner.h`, `ui.h`, `inspector_fonts.h`, `sd_readonly.h`, `sdcard.h`
 - L9: `namespace inspector_ui {`
 - L18: `static void normalize_browser(BrowserState *state, const sdreadonly::FirmwareCatalog &catalog) {`
 - L31: `static bool live_is_findings(LiveView view) {`
@@ -142,7 +142,7 @@ Includes: `inspector_ui.h`, `stdio.h`, `string.h`, `hub_ui.h`, `ui_keys.h`, `ui.
 - L563: `void live_inspection_finished(LiveState *state, const inspection::Result &result) {`
 - L780: `uint8_t live_selected_row(const LiveState &state) {`
 - L785: `uint8_t live_first_visible_row(const LiveState &state) {`
-- L823: `namespace inspector_ui {`
+- L824: `namespace inspector_ui {`
 - L854: `enum BrowseLoadStatus : uint8_t {`
 - L883: `static void begin_screen(const char *title, const char *indicator) {`
 - L889: `static void end_screen(const contextual_ui::Actions &actions) {`

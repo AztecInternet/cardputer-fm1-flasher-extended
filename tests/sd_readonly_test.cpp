@@ -1,4 +1,5 @@
 #include "sd_readonly_core.h"
+#include "firmware_catalog_owner.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -115,6 +116,12 @@ static_assert(!has_write<TestStream>::value && !has_append<TestStream>::value &&
                   !has_truncate<TestStream>::value && !has_erase<TestStream>::value,
               "read-only stream must expose no mutation methods");
 static_assert(sdreadonly::MAX_CATALOG_ENTRIES == 48, "catalog capacity is a safety limit");
+static_assert(sizeof(sdreadonly::CatalogEntry) == 232, "catalog entry size affects bounded RAM usage");
+static_assert(sizeof(sdreadonly::FirmwareCatalog) == 11160, "catalog size affects Hub RAM headroom");
+static_assert(!std::is_copy_constructible<sdreadonly::FirmwareCatalogOwner>::value,
+              "catalog ownership must not be copied");
+static_assert(!std::is_move_constructible<sdreadonly::FirmwareCatalogOwner>::value,
+              "catalog ownership must not outlive its browser scope through moves");
 
 static int passed;
 static int failed;
@@ -354,6 +361,19 @@ bool catalog_bounded_forward_and_reverse_pages() {
     return true;
 }
 
+bool catalog_owner_supports_scoped_browser_storage() {
+    sdreadonly::FirmwareCatalogOwner owner;
+    CHECK(owner);
+    FakeFilesystem fs;
+    fs.directories.push_back(root("/", {{"scoped.fwsc", 1024, false, true}}));
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_FWSC;
+    owner.get().scan(fs, options);
+    CHECK(owner.get().count() == 1);
+    CHECK(strcmp(owner.get().entry(0).path, "/scoped.fwsc") == 0);
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) {
         ++passed;
@@ -374,6 +394,7 @@ int main() {
     run("catalog duplicates sizes and long paths", catalog_duplicates_sizes_and_long_paths);
     run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
     run("catalog bounded forward and reverse pages", catalog_bounded_forward_and_reverse_pages);
+    run("catalog owner supports scoped browser storage", catalog_owner_supports_scoped_browser_storage);
     printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",
            sizeof(sdreadonly::CatalogEntry), sizeof(sdreadonly::FirmwareCatalog), sizeof(TestStream));
     printf("%d passed, %d failed\n", passed, failed);

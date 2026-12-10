@@ -11,6 +11,7 @@
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "firmware_dispatch.h"
+#include "firmware_catalog_owner.h"
 #include "fm1_ota_preflight.h"
 #include "help_ui.h"
 #include "inspection_presenter.h"
@@ -35,7 +36,6 @@ namespace {
 #define APP_VERSION "not available"
 #endif
 
-static sdreadonly::FirmwareCatalog catalog;
 static fm1_ota_preflight::Workspace workspace;
 
 struct PreparationDiagnostics {
@@ -120,6 +120,17 @@ void wait_back() {
 
 bool select_fwsc(sdreadonly::CatalogEntry *selected) {
     if (!selected) return false;
+    sdreadonly::FirmwareCatalogOwner catalog_owner;
+    if (!catalog_owner) {
+        ui::clear_log();
+        ui::console("Install Firmware", ui::RED);
+        ulog("Not enough memory to open the SD firmware browser.");
+        ulog("No device operation was started.");
+        ui::status("Any key: back");
+        wait_back();
+        return false;
+    }
+    sdreadonly::FirmwareCatalog &catalog = catalog_owner.get();
     const SdReadOnlyMountStatus mount = sd_mount_read_only_status();
     if (mount != SD_READ_ONLY_MOUNTED) {
         ui::clear_log();
