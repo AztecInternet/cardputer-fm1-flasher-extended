@@ -31,6 +31,43 @@ bool confirmation_actions_and_transition_guard() {
     return true;
 }
 
+bool jamesos_to_shrub_warning_is_exact_and_advisory() {
+    const installation_ui::FirmwareWarning warning =
+        installation_ui::jamesos_to_shrub_warning("FM-1_9673539", "FM-1_901");
+    CHECK(warning.visible);
+    CHECK(strcmp(warning.headline, "Shrub may not install over JamesOS.") == 0);
+    CHECK(strcmp(warning.guidance, "Install Felucca first, then install Shrub.") == 0);
+
+    const contextual_ui::Actions actions = installation_ui::warning_actions();
+    CHECK(strcmp(actions.left, "BACK") == 0);
+    CHECK(actions.center == nullptr);
+    CHECK(strcmp(actions.right, "CONTINUE") == 0);
+    CHECK(installation_ui::warning_effect('4') == installation_ui::WARNING_EFFECT_BACK);
+    CHECK(installation_ui::warning_effect(27) == installation_ui::WARNING_EFFECT_BACK);
+    CHECK(installation_ui::warning_effect('6') == installation_ui::WARNING_EFFECT_CONTINUE);
+    CHECK(installation_ui::warning_effect('\n') == installation_ui::WARNING_EFFECT_CONTINUE);
+    CHECK(installation_ui::warning_effect('5') == installation_ui::WARNING_EFFECT_NONE);
+    help_ui::WrappedText wrapped;
+    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, warning.headline,
+                             installation_ui::BODY_WIDTH, &wrapped));
+    CHECK(wrapped.count > 0 && wrapped.count <= 2);
+    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, warning.guidance,
+                             installation_ui::BODY_WIDTH, &wrapped));
+    CHECK(wrapped.count > 0 && wrapped.count <= 2);
+    return true;
+}
+
+bool unrelated_firmware_combinations_have_no_warning() {
+    CHECK(!installation_ui::jamesos_to_shrub_warning("FM-1_9673539", "FM-1_722").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning("FM-1_722", "FM-1_901").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning("FM-1_9673538", "FM-1_901").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning("FM-1_9673539", "FM-1_0901").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning("jamesos.fwsc", "shrub.fwsc").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning(nullptr, "FM-1_901").visible);
+    CHECK(!installation_ui::jamesos_to_shrub_warning("FM-1_9673539", nullptr).visible);
+    return true;
+}
+
 bool measured_and_indeterminate_progress_mapping() {
     auto progress = installation_ui::progress_presentation(official_legacy_ota::STAGE_APPLICATION, 64);
     CHECK(progress.mode == installation_ui::PROGRESS_MEASURED);
@@ -186,6 +223,9 @@ bool geometry_typography_and_wrapping_fit() {
     const contextual_ui::Actions actions = installation_ui::confirmation_actions(true);
     for (const char *label : {actions.left, actions.center, actions.right})
         CHECK(ui_type::text_width(inspector_fonts::Barlow15, label) <= contextual_ui::ACTION_LABEL_MAX_WIDTH);
+    const contextual_ui::Actions warning_actions = installation_ui::warning_actions();
+    for (const char *label : {warning_actions.left, warning_actions.right})
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, label) <= contextual_ui::ACTION_LABEL_MAX_WIDTH);
     help_ui::WrappedText wrapped;
     CHECK(help_ui::wrap_text(inspector_fonts::Barlow15,
           "Firmware responded, but final verification was unsuccessful.",
@@ -205,6 +245,8 @@ void run(const char *name, bool (*test)()) {
 
 int main() {
     run("confirmation actions and transition guard", confirmation_actions_and_transition_guard);
+    run("JamesOS to Shrub warning is exact and advisory", jamesos_to_shrub_warning_is_exact_and_advisory);
+    run("unrelated firmware combinations have no warning", unrelated_firmware_combinations_have_no_warning);
     run("measured and indeterminate progress mapping", measured_and_indeterminate_progress_mapping);
     run("inactivity is detected without progress callbacks", inactivity_is_detected_without_progress_callbacks);
     run("writing timer and scanner are serviced periodically", writing_timer_and_scanner_are_serviced_periodically);

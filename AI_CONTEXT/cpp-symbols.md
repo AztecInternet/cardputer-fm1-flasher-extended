@@ -434,7 +434,7 @@ Includes: `stdint.h`, `inspection_service.h`
 - L56: `const char *category_name(Category category);`
 - L57: `const char *status_name(Status status);`
 
-### `src/fm1_installation_ui.cpp` (889 lines)
+### `src/fm1_installation_ui.cpp` (936 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
 - L31: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
@@ -451,18 +451,20 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
 - L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
 - L364: `fm1_ota_preflight::TargetReport identify_target() {`
-- L443: `struct ProgressUi {`
-- L452: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L475: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L486: `void draw_progress_screen(ProgressUi *state) {`
-- L519: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L578: `bool installation_cancel(void *context) {`
-- L607: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L675: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L842: `void run() {`
-- L848: `void run_from_home() {`
-- L854: `void run_path(const char *path) {`
-- L858: `void run_path(const char *path, Source source) {`
+- L443: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L456: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L466: `struct ProgressUi {`
+- L475: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L498: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L509: `void draw_progress_screen(ProgressUi *state) {`
+- L542: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L601: `bool installation_cancel(void *context) {`
+- L630: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L698: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L889: `void run() {`
+- L895: `void run_from_home() {`
+- L901: `void run_path(const char *path) {`
+- L905: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -1105,21 +1107,22 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
 - L37: `uint16_t wrapped_segment_count(const ui_type::Font &font, const char *text, int maximum_width);`
 - L40: `contextual_ui::Actions actions(Mode mode);`
 
-### `src/installation_ui.cpp` (265 lines)
-Includes: `installation_ui.h`, `stdio.h`
-- L5: `namespace installation_ui {`
-- L7: `contextual_ui::Actions confirmation_actions(bool ready) {`
-- L15: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {`
-- L30: `bool measured_stage(official_legacy_ota::Stage stage) {`
-- L35: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
-- L125: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
-- L231: `int measured_progress_width(uint8_t percent) {`
-- L236: `int indeterminate_progress_x(uint8_t phase) {`
-- L243: `int scanner_progress_x(uint8_t phase) {`
-- L251: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
-- L255: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
+### `src/installation_ui.cpp` (290 lines)
+Includes: `installation_ui.h`, `stdio.h`, `string.h`
+- L6: `namespace installation_ui {`
+- L8: `contextual_ui::Actions confirmation_actions(bool ready) {`
+- L18: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {`
+- L44: `WarningEffect warning_effect(int key) {`
+- L55: `bool measured_stage(official_legacy_ota::Stage stage) {`
+- L60: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
+- L150: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
+- L256: `int measured_progress_width(uint8_t percent) {`
+- L261: `int indeterminate_progress_x(uint8_t phase) {`
+- L268: `int scanner_progress_x(uint8_t phase) {`
+- L276: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
+- L280: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
 
-### `src/installation_ui.h` (104 lines)
+### `src/installation_ui.h` (120 lines)
 Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `official_legacy_ota_transport.h`
 - L10: `namespace installation_ui {`
 - L25: `enum ProgressMode : uint8_t {`
@@ -1128,17 +1131,21 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `o
 - L48: `struct ProgressState {`
 - L60: `enum ResultKind : uint8_t {`
 - L66: `struct ResultPresentation {`
-- L73: `enum ConfirmationEffect : uint8_t {`
-- L81: `contextual_ui::Actions confirmation_actions(bool ready);`
-- L82: `contextual_ui::Actions critical_actions();`
-- L83: `contextual_ui::Actions result_actions();`
-- L84: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);`
-- L92: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);`
-- L98: `int measured_progress_width(uint8_t percent);`
-- L99: `int indeterminate_progress_x(uint8_t phase);`
-- L100: `int scanner_progress_x(uint8_t phase);`
-- L101: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);`
-- L102: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);`
+- L73: `struct FirmwareWarning {`
+- L79: `enum WarningEffect : uint8_t {`
+- L85: `enum ConfirmationEffect : uint8_t {`
+- L93: `contextual_ui::Actions confirmation_actions(bool ready);`
+- L94: `contextual_ui::Actions warning_actions();`
+- L95: `contextual_ui::Actions critical_actions();`
+- L96: `contextual_ui::Actions result_actions();`
+- L97: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);`
+- L100: `WarningEffect warning_effect(int key);`
+- L108: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);`
+- L114: `int measured_progress_width(uint8_t percent);`
+- L115: `int indeterminate_progress_x(uint8_t phase);`
+- L116: `int scanner_progress_x(uint8_t phase);`
+- L117: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);`
+- L118: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);`
 
 ### `src/jl.cpp` (425 lines)
 Includes: `jl.h`, `stdio.h`, `string.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `mflr_loader.h`, `uboot_host.h`
@@ -1196,7 +1203,7 @@ Includes: `stdint.h`
 - L9: `enum Mode : uint32_t { GUIDED = 1, ADVANCED = 2, GUIDED_SWITCH_ON = 3 };`
 - L13: `Mode at_boot();`
 
-### `src/official_legacy_ota.cpp` (590 lines)
+### `src/official_legacy_ota.cpp` (592 lines)
 Includes: `official_legacy_ota.h`, `stdio.h`, `string.h`
 - L6: `namespace official_legacy_ota {`
 - L22: `void copy_text(char *out, size_t capacity, const char *text) {`
@@ -1223,13 +1230,13 @@ Includes: `official_legacy_ota.h`, `stdio.h`, `string.h`
 - L427: `bool Session::start_application(uint32_t now_ms, Action *action) {`
 - L432: `bool Session::resume_transfer(State state, uint32_t now_ms, Action *action) {`
 - L440: `bool Session::emit_activation(uint32_t, Action *action) {`
-- L461: `bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *action) {`
-- L512: `bool Session::handle_transfer(const Packet &packet, uint32_t now_ms, Action *action) {`
-- L530: `bool Session::fail(Failure failure, Action *action) {`
-- L544: `void Session::report(Stage stage, uint8_t percent) {`
-- L548: `void Session::mark_progress(uint32_t address, uint32_t length) {`
+- L463: `bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *action) {`
+- L514: `bool Session::handle_transfer(const Packet &packet, uint32_t now_ms, Action *action) {`
+- L532: `bool Session::fail(Failure failure, Action *action) {`
+- L546: `void Session::report(Stage stage, uint8_t percent) {`
+- L550: `void Session::mark_progress(uint32_t address, uint32_t length) {`
 
-### `src/official_legacy_ota.h` (183 lines)
+### `src/official_legacy_ota.h` (186 lines)
 Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `ota_capability.h`
 - L12: `namespace official_legacy_ota {`
 - L23: `enum CapabilityObservation : uint8_t {`
@@ -1246,21 +1253,21 @@ Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `ota_capability.h`
 - L94: `using ProgressCallback = void (*)(void *context, Stage stage, uint8_t percent);`
 - L96: `enum ActionType : uint8_t {`
 - L100: `struct Action {`
-- L107: `enum State : uint8_t {`
-- L117: `enum Failure : uint8_t {`
-- L127: `class Session {`
-- L132: `bool receive(const uint8_t *sysex, size_t length, uint32_t now_ms, Action *action);`
-- L133: `bool tick(uint32_t now_ms, Action *action);`
-- L134: `bool disconnected(uint32_t now_ms, Action *action);`
-- L135: `bool reconnected(uint32_t now_ms, Action *action);`
-- L140: `const char *failure_text() const;`
-- L143: `bool emit_query(uint8_t command, Action *action);`
-- L144: `bool emit_activation(uint32_t now_ms, Action *action);`
-- L145: `bool emit_arm(uint32_t now_ms, Action *action);`
-- L148: `bool handle_identity(const Packet &packet, uint32_t now_ms, Action *action);`
-- L149: `bool handle_transfer(const Packet &packet, uint32_t now_ms, Action *action);`
-- L150: `bool start_loader(uint32_t now_ms, Action *action);`
-- L151: `bool start_application(uint32_t now_ms, Action *action);`
+- L110: `enum State : uint8_t {`
+- L120: `enum Failure : uint8_t {`
+- L130: `class Session {`
+- L135: `bool receive(const uint8_t *sysex, size_t length, uint32_t now_ms, Action *action);`
+- L136: `bool tick(uint32_t now_ms, Action *action);`
+- L137: `bool disconnected(uint32_t now_ms, Action *action);`
+- L138: `bool reconnected(uint32_t now_ms, Action *action);`
+- L143: `const char *failure_text() const;`
+- L146: `bool emit_query(uint8_t command, Action *action);`
+- L147: `bool emit_activation(uint32_t now_ms, Action *action);`
+- L148: `bool emit_arm(uint32_t now_ms, Action *action);`
+- L151: `bool handle_identity(const Packet &packet, uint32_t now_ms, Action *action);`
+- L152: `bool handle_transfer(const Packet &packet, uint32_t now_ms, Action *action);`
+- L153: `bool start_loader(uint32_t now_ms, Action *action);`
+- L154: `bool start_application(uint32_t now_ms, Action *action);`
 
 ### `src/official_legacy_ota_hardware.cpp` (57 lines)
 Includes: `official_legacy_ota_hardware.h`
@@ -1277,7 +1284,7 @@ Includes: `official_legacy_ota_hardware.h`, `uboot_host.h`, `uboot_host_legacy_o
 - L6: `namespace official_legacy_ota_hardware {`
 - L22: `official_legacy_ota_transport::Adapter adapter(link);`
 
-### `src/official_legacy_ota_transport.cpp` (420 lines)
+### `src/official_legacy_ota_transport.cpp` (424 lines)
 Includes: `official_legacy_ota_transport.h`, `string.h`
 - L5: `namespace official_legacy_ota_transport {`
 - L13: `size_t event_count(uint8_t cin) {`
@@ -1291,11 +1298,11 @@ Includes: `official_legacy_ota_transport.h`, `string.h`
 - L204: `void Adapter::notify(Event event) {`
 - L208: `Result Adapter::send_frame(const uint8_t *sysex, size_t length) {`
 - L245: `Result Adapter::process_action() {`
-- L281: `Result Adapter::pump() {`
-- L363: `Result Adapter::disconnected() {`
-- L378: `Result Adapter::io_failure(IoResult result) {`
-- L393: `const char *result_text(Result result) {`
-- L408: `const char *event_text(Event event) {`
+- L285: `Result Adapter::pump() {`
+- L367: `Result Adapter::disconnected() {`
+- L382: `Result Adapter::io_failure(IoResult result) {`
+- L397: `const char *result_text(Result result) {`
+- L412: `const char *event_text(Event event) {`
 
 ### `src/official_legacy_ota_transport.h` (154 lines)
 Includes: `stddef.h`, `stdint.h`, `official_legacy_ota.h`
@@ -2365,24 +2372,26 @@ Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h
 - L91: `void run(const char *name, bool (*test)()) {`
 - L98: `int main() {`
 
-### `tests/installation_ui_test.cpp` (216 lines)
+### `tests/installation_ui_test.cpp` (258 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
-- L34: `bool measured_and_indeterminate_progress_mapping() {`
-- L55: `bool inactivity_is_detected_without_progress_callbacks() {`
-- L79: `bool writing_timer_and_scanner_are_serviced_periodically() {`
-- L113: `bool measured_progress_resumes_and_stage_transitions_win() {`
-- L154: `bool result_distinctions_are_evidence_based() {`
-- L182: `bool geometry_typography_and_wrapping_fit() {`
-- L199: `void run(const char *name, bool (*test)()) {`
-- L206: `int main() {`
+- L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
+- L60: `bool unrelated_firmware_combinations_have_no_warning() {`
+- L71: `bool measured_and_indeterminate_progress_mapping() {`
+- L92: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L191: `bool result_distinctions_are_evidence_based() {`
+- L219: `bool geometry_typography_and_wrapping_fit() {`
+- L239: `void run(const char *name, bool (*test)()) {`
+- L246: `int main() {`
 
 ### `tests/official_legacy_ota_hardware_enabled_test.cpp` (42 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L25: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (872 lines)
+### `tests/official_legacy_ota_test.cpp` (978 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -2405,15 +2414,15 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L309: `bool migration_restrictions() {`
 - L320: `bool tagged_complete_sequence_and_opaque_read() {`
 - L339: `bool community_completion_wrong_loader_and_source_failures() {`
-- L353: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L373: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L404: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L446: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L472: `class FakeLink : public transport::Link {`
-- L479: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L483: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
-- L492: `class ActiveDisconnectLink : public transport::Link {`
-- L503: `transport::IoResult open(uint32_t timeout) override {`
+- L357: `bool community_activation_wait_follows_kick_and_bounds_first_request() {`
+- L382: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L402: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L433: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L475: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L501: `class FakeLink : public transport::Link {`
+- L508: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L512: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L521: `class ActiveDisconnectLink : public transport::Link {`
 
 ### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`

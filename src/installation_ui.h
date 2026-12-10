@@ -70,6 +70,18 @@ struct ResultPresentation {
     const char *explanation = "The installation did not complete.";
 };
 
+struct FirmwareWarning {
+    bool visible = false;
+    const char *headline = nullptr;
+    const char *guidance = nullptr;
+};
+
+enum WarningEffect : uint8_t {
+    WARNING_EFFECT_NONE = 0,
+    WARNING_EFFECT_BACK,
+    WARNING_EFFECT_CONTINUE,
+};
+
 enum ConfirmationEffect : uint8_t {
     CONFIRM_EFFECT_NONE = 0,
     CONFIRM_EFFECT_BACK,
@@ -79,9 +91,13 @@ enum ConfirmationEffect : uint8_t {
 };
 
 contextual_ui::Actions confirmation_actions(bool ready);
+contextual_ui::Actions warning_actions();
 contextual_ui::Actions critical_actions();
 contextual_ui::Actions result_actions();
 ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);
+FirmwareWarning jamesos_to_shrub_warning(const char *current_identity,
+                                         const char *package_identity);
+WarningEffect warning_effect(int key);
 ProgressPresentation progress_presentation(official_legacy_ota::Stage stage,
                                            uint8_t measured_percent,
                                            bool waiting = false);

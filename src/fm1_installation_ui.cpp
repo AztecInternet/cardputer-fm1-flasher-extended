@@ -440,6 +440,29 @@ void draw_confirmation(const fm1_ota_preflight::PackageReport &package,
     lcd.endWrite();
 }
 
+void draw_warning_text(const char *text, int y, uint16_t color) {
+    help_ui::WrappedText wrapped;
+    if (!help_ui::wrap_text(inspector_fonts::Barlow15, text, 224, &wrapped)) return;
+    const ui_type::Rect clip = {8, static_cast<int16_t>(y), 224, 40};
+    for (uint8_t row = 0; row < wrapped.count && row < 2; ++row) {
+        const int x = 120 - ui_type::text_width(inspector_fonts::Barlow15,
+                                                wrapped.lines[row]) / 2;
+        ui_present::text(inspector_fonts::Barlow15, x,
+                         y + row * inspector_fonts::Barlow15.line_height,
+                         wrapped.lines[row], color, ui_present::COLOR_DARK_TEAL, 0, &clip);
+    }
+}
+
+void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Firmware Warning", "WARNING");
+    draw_warning_text(warning.headline, 31, ui_present::COLOR_WARNING);
+    draw_warning_text(warning.guidance, 69, ui_present::COLOR_PALE_TEAL);
+    ui_present::instrument_action_bar(installation_ui::warning_actions());
+    lcd.endWrite();
+}
+
 struct ProgressUi {
     installation_ui::ProgressState presentation;
     installation_log::Recorder *log = nullptr;
@@ -699,6 +722,30 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
                   selection.reason[0] ? selection.reason : target.reason);
         log->line(millis(), "Installation mode",
                   selected ? official_legacy_ota::mode_name(selection.mode) : "BLOCKED");
+    }
+    const installation_ui::FirmwareWarning warning =
+        installation_ui::jamesos_to_shrub_warning(target.identity,
+                                                  package_report.format_identity);
+    if (warning.visible && ready) {
+        if (log) log->line(millis(), "Compatibility warning",
+                           "JamesOS to Shrub; install Felucca first");
+        draw_compatibility_warning(warning);
+        ui::wait_released();
+        for (;;) {
+            const int key = ui::read_key();
+            if (!key) { delay(15); continue; }
+            const installation_ui::WarningEffect effect = installation_ui::warning_effect(key);
+            if (effect == installation_ui::WARNING_EFFECT_BACK) {
+                if (log) log->finish(millis(), "cancelled at compatibility warning");
+                ui::wait_released();
+                return;
+            }
+            if (effect == installation_ui::WARNING_EFFECT_CONTINUE) {
+                if (log) log->line(millis(), "Compatibility warning", "user continued");
+                ui::wait_released();
+                break;
+            }
+        }
     }
     bool armed = false;
     DetailLines details = installation_details(package_report, target, selection, selected);

@@ -247,12 +247,16 @@ Result Adapter::process_action() {
         case official_legacy_ota::ACTION_NONE:
             return RESULT_RUNNING;
         case official_legacy_ota::ACTION_SEND_FRAME: {
-            if (action_.delay_ms) {
-                const IoResult delayed = link_.delay_ms(action_.delay_ms);
+            if (action_.pre_send_delay_ms) {
+                const IoResult delayed = link_.delay_ms(action_.pre_send_delay_ms);
                 if (delayed != IO_OK) return io_failure(delayed);
             }
             const Result sent = send_frame(action_.bytes, action_.length);
             if (sent != RESULT_RUNNING) return sent;
+            if (action_.post_send_delay_ms) {
+                const IoResult delayed = link_.delay_ms(action_.post_send_delay_ms);
+                if (delayed != IO_OK) return io_failure(delayed);
+            }
             action_ = official_legacy_ota::Action{};
             return RESULT_RUNNING;
         }

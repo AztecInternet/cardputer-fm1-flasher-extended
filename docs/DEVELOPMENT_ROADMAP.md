@@ -15,8 +15,8 @@ an implementation task or a physical write without separate user approval.
 
 ## Current position and evidence limits
 
-- Current accepted development task: 8.6.3a (loader classification); latest
-  successful build: `8.6.3-r1`. User-supplied build output: RAM 172,632 / 327,680
+- Current implemented development source: `8.6.3-r6`; latest recorded successful
+  build remains `8.6.3-r1`. User-supplied build output: RAM 172,632 / 327,680
   bytes (52.7%), flash 1,615,275 / 3,342,336 bytes (48.3%), application SHA-256
   `819ba9fd7729b817247ac6c49a716e962d0ba86b7e82db71bba4c17205384fd5`.
   This is build evidence, not a new test run or physical acceptance record.
@@ -26,9 +26,12 @@ an implementation task or a physical write without separate user approval.
   Current release-wide hardware acceptance is not established.
 - Shrub, JIANT and ChoralRoot have recorded successful physical OTA installation
   and final verification; JIANT's packaged factory patches worked. JamesOS
-  required manual restart, without automatic final verification. Shrub failed
-  from JamesOS and ChoralRoot; Felucca had a lost-connection/update-mode failure.
-  These are observations, not blanket claims about every version or transition.
+  required manual restart, without automatic final verification. Direct
+  `FM-1_9673539` JamesOS to `FM-1_901` Shrub failed with both FM-1 Ninja and
+  Shrub's official web installer. The manual JamesOS -> Felucca -> Shrub route
+  was physically verified multiple times. Felucca had a separate
+  lost-connection/update-mode failure. These are observations, not blanket claims
+  about every version or transition.
 - Factory firmware restoration is not implemented. The exact missing protocol
   action is an unresolved technical question. Guided Rescue installs a rescue
   boot area and erases application/settings space while preserving protected
@@ -43,7 +46,7 @@ an implementation task or a physical write without separate user approval.
 | Milestone | Status | Bounded work | Acceptance / stopping point |
 |---|---|---|---|
 | R1 — Rescue verification | **NEXT / VALIDATION REQUIRED** | Verify existing Guided Rescue, target rejection, verified backup, protected-state preservation, restart and subsequent supported installation. Establish a safe recovery baseline first. | Controlled physical evidence of rescue and a subsequent working firmware installation; before/after protected-data verification; limitations recorded. Fix only demonstrated blockers. |
-| R2 — Reliable firmware installation and switching | **PLANNED** | Resolve real transition/restart/reconnect defects (including Shrub, Felucca, JamesOS). Reuse existing preflight and loader evidence. Establish a useful, bounded supported firmware scope and proven intermediate routes. | Supported advertised paths work and verify as applicable; known unsafe/unsupported or unestablished paths cannot activate; plain-English next steps; no generic automatic preparation or exhaustive Cartesian transition matrix. |
+| R2 — Reliable firmware installation and switching | **PLANNED** | Resolve remaining real transition/restart/reconnect defects. Reuse existing preflight and loader evidence. Establish a useful, bounded supported firmware scope and proven intermediate routes. The documented direct JamesOS-to-Shrub limitation is handled by targeted pre-install guidance and is not a v1.0 release blocker. | Supported advertised paths work and verify as applicable; known unsafe/unsupported or unestablished paths cannot activate; demonstrated compatibility limitations have plain-English next steps; no generic automatic preparation or exhaustive Cartesian transition matrix. |
 | R3 — Original M-VAVE firmware | **PLANNED / RESEARCH REQUIRED** | Establish the exact missing stock restoration step and implement the smallest safe path, ideally through the existing installer. | Exact approved stock package only; physically demonstrated, verified return to original firmware; actual restoration/preset effects documented. No unsupported direct writes. |
 | R4 — Firmware Hub | **PLANNED** | Correct server authentication and preserve browsing, categories, search and direct downloads to SD. Retain firmware validation and installation gates. | Catalogue and download routes authenticate the server; trust failures are rejected with understandable guidance; downloaded supported file can be installed. No removal of core Hub functionality as a scope reduction. |
 | R5 — Essential UX and release preparation | **PLANNED** | Plain-English progress/results; contextual troubleshooting using existing utilities; shared Firmware Tips; 4/5/6 navigation and ESC/return safeguards; essential display fixes; packaging, public version, README, supported scope, licences and credits. Retain useful existing features; hide only unsafe/unfinished operations where warranted. | Real Cardputer display/controls accepted; users understand state and safe next steps; unresolved result context can be reopened safely; correct distributable image and checksums; documentation matches tested scope. |
@@ -90,6 +93,15 @@ state-aware troubleshooting, not a blind attempt to flash X, Y or Z. General
 automatic preparation is deferred; any future automatic intermediate write needs
 separate approval, evidence and user confirmation. Do not routinely use destructive
 Rescue to change firmwares.
+
+Confirmed targeted limitation: direct installation from JamesOS identity
+`FM-1_9673539` to validated Shrub package identity `FM-1_901` fails in both
+FM-1 Ninja and Shrub's official web installer. The manually performed route
+JamesOS -> Felucca -> Shrub has been physically verified multiple times. Ninja
+must warn for that exact identity pair before installation and allow Back or
+Continue. It must not infer this limitation from filenames, generalise it to
+other releases, or install Felucca automatically. With that warning and documented
+workaround, direct JamesOS-to-Shrub installation is not a v1.0 release blocker.
 
 ### R5 — essential user experience
 

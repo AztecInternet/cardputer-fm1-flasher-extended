@@ -454,24 +454,26 @@ Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h
 - L91: `void run(const char *name, bool (*test)()) {`
 - L98: `int main() {`
 
-### `tests/installation_ui_test.cpp` (216 lines)
+### `tests/installation_ui_test.cpp` (258 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
-- L34: `bool measured_and_indeterminate_progress_mapping() {`
-- L55: `bool inactivity_is_detected_without_progress_callbacks() {`
-- L79: `bool writing_timer_and_scanner_are_serviced_periodically() {`
-- L113: `bool measured_progress_resumes_and_stage_transitions_win() {`
-- L154: `bool result_distinctions_are_evidence_based() {`
-- L182: `bool geometry_typography_and_wrapping_fit() {`
-- L199: `void run(const char *name, bool (*test)()) {`
-- L206: `int main() {`
+- L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
+- L60: `bool unrelated_firmware_combinations_have_no_warning() {`
+- L71: `bool measured_and_indeterminate_progress_mapping() {`
+- L92: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L191: `bool result_distinctions_are_evidence_based() {`
+- L219: `bool geometry_typography_and_wrapping_fit() {`
+- L239: `void run(const char *name, bool (*test)()) {`
+- L246: `int main() {`
 
 ### `tests/official_legacy_ota_hardware_enabled_test.cpp` (42 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L25: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (872 lines)
+### `tests/official_legacy_ota_test.cpp` (978 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -494,15 +496,15 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L309: `bool migration_restrictions() {`
 - L320: `bool tagged_complete_sequence_and_opaque_read() {`
 - L339: `bool community_completion_wrong_loader_and_source_failures() {`
-- L353: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L373: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L404: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L446: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L472: `class FakeLink : public transport::Link {`
-- L479: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L483: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
-- L492: `class ActiveDisconnectLink : public transport::Link {`
-- L503: `transport::IoResult open(uint32_t timeout) override {`
+- L357: `bool community_activation_wait_follows_kick_and_bounds_first_request() {`
+- L382: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L402: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L433: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L475: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L501: `class FakeLink : public transport::Link {`
+- L508: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L512: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L521: `class ActiveDisconnectLink : public transport::Link {`
 
 ### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`

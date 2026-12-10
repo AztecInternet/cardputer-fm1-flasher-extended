@@ -1,12 +1,15 @@
 #include "installation_ui.h"
 
 #include <stdio.h>
+#include <string.h>
 
 namespace installation_ui {
 
 contextual_ui::Actions confirmation_actions(bool ready) {
     return {"BACK", "DETAILS", ready ? "INSTALL" : nullptr};
 }
+
+contextual_ui::Actions warning_actions() { return {"BACK", nullptr, "CONTINUE"}; }
 
 contextual_ui::Actions critical_actions() { return {}; }
 
@@ -23,6 +26,28 @@ ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {
     // Preserve the historical lock key as a compatibility alias after arming.
     if (armed && key == 'l') return CONFIRM_EFFECT_INSTALL;
     return CONFIRM_EFFECT_NONE;
+}
+
+FirmwareWarning jamesos_to_shrub_warning(const char *current_identity,
+                                         const char *package_identity) {
+    FirmwareWarning warning;
+    if (!current_identity || !package_identity ||
+        strcmp(current_identity, "FM-1_9673539") != 0 ||
+        strcmp(package_identity, "FM-1_901") != 0)
+        return warning;
+    warning.visible = true;
+    warning.headline = "Shrub may not install over JamesOS.";
+    warning.guidance = "Install Felucca first, then install Shrub.";
+    return warning;
+}
+
+WarningEffect warning_effect(int key) {
+    const contextual_ui::Input input = contextual_ui::map_key(key);
+    if (input == contextual_ui::INPUT_ACTION_LEFT || input == contextual_ui::INPUT_BACK)
+        return WARNING_EFFECT_BACK;
+    if (input == contextual_ui::INPUT_ACTION_RIGHT || input == contextual_ui::INPUT_SELECT)
+        return WARNING_EFFECT_CONTINUE;
+    return WARNING_EFFECT_NONE;
 }
 
 namespace {

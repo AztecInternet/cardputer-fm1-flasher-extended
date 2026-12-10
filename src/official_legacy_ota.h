@@ -100,7 +100,10 @@ enum ActionType : uint8_t {
 struct Action {
     ActionType type = ACTION_NONE;
     uint16_t length = 0;
-    uint32_t delay_ms = 0;
+    // Reference community timing waits after the activation kick but before
+    // each command-0x30 response. Keep those two phases explicit.
+    uint32_t pre_send_delay_ms = 0;
+    uint32_t post_send_delay_ms = 0;
     uint8_t bytes[MAX_SYSEX] = {};
 };
 

@@ -339,14 +339,43 @@ bool tagged_complete_sequence_and_opaque_read() {
 bool community_completion_wrong_loader_and_source_failures() {
     Fixture f("FM-1_901"); ota::Selection s = selection(f, "FM-1_722", ota::CAPABILITY_TIMED_OUT); CHECK(s.mode == ota::MODE_COMMUNITY);
     ota::Session session; ota::Action a; auto id = identity("FM-1_722"); CHECK(session.begin(f.package, f.config, s, 0, &a));
-    CHECK(session.receive(id.data(), id.size(), 1, &a)); CHECK(a.delay_ms == f.config.community_kick_wait_ms);
+    CHECK(session.receive(id.data(), id.size(), 1, &a));
+    CHECK(a.pre_send_delay_ms == 0);
+    CHECK(a.post_send_delay_ms == f.config.community_kick_wait_ms);
     auto other_finish = request(1, ota::APPLICATION_FINISH, 8); CHECK(session.receive(other_finish.data(), other_finish.size(), 2, &a));
+    CHECK(a.pre_send_delay_ms == f.config.community_pace_ms);
+    CHECK(a.post_send_delay_ms == 0);
     CHECK(session.state() == ota::STATE_LOADER_TRANSFER);
     auto finish = request(2, ota::LOADER_FINISH, 8); CHECK(session.receive(finish.data(), finish.size(), 3, &a)); CHECK(session.disconnected(4, &a));
     CHECK(session.reconnected(5, &a)); auto wrong = identity("ota-FM-1_700"); CHECK(!session.receive(wrong.data(), wrong.size(), 6, &a));
     CHECK(session.failure() == ota::FAILURE_UNEXPECTED_IDENTITY);
     ota::Session changed; CHECK(changed.begin(f.package, f.config, s, 0, &a)); CHECK(changed.receive(id.data(), id.size(), 1, &a));
     f.stream.revision++; auto req = request(1, 0, 32); CHECK(!changed.receive(req.data(), req.size(), 2, &a)); CHECK(changed.failure() == ota::FAILURE_PACKAGE_READ);
+    return true;
+}
+
+bool community_activation_wait_follows_kick_and_bounds_first_request() {
+    Fixture shrub("FM-1_901", true, false, "ota-FM-1_901");
+    shrub.config.community_kick_wait_ms = 2000;
+    shrub.config.loader_idle_ms = 1000;
+    ota::Selection s = selection(shrub, "FM-1_9673539", ota::CAPABILITY_TIMED_OUT);
+    CHECK(s.mode == ota::MODE_COMMUNITY);
+
+    ota::Session session;
+    ota::Action action;
+    CHECK(session.begin(shrub.package, shrub.config, s, 0, &action));
+    auto james = identity("FM-1_9673539");
+    CHECK(session.receive(james.data(), james.size(), 1, &action));
+    static const uint8_t kick[] = {0xf0, 34, 36, 53, 127, 0xf7};
+    CHECK(action.type == ota::ACTION_SEND_FRAME);
+    CHECK(action.length == sizeof kick && !memcmp(action.bytes, kick, sizeof kick));
+    CHECK(action.pre_send_delay_ms == 0);
+    CHECK(action.post_send_delay_ms == shrub.config.community_kick_wait_ms);
+
+    CHECK(session.tick(3000, &action));
+    CHECK(session.state() == ota::STATE_LOADER_TRANSFER);
+    CHECK(!session.tick(3001, &action));
+    CHECK(session.failure() == ota::FAILURE_TRANSFER_TIMEOUT);
     return true;
 }
 
@@ -632,6 +661,81 @@ private:
     bool detach_after_failure_;
 };
 
+class ActivationOrderLink : public transport::Link {
+public:
+    std::vector<uint8_t> identity_reply;
+    std::vector<uint8_t> usb_reply;
+    size_t usb_reply_at = 0;
+    uint32_t now = 0;
+    int writes = 0;
+    bool connected_value = false;
+    bool identity_sent = false;
+    bool kick_written = false;
+    bool kick_wait_after_write = false;
+    bool stop_after_wait = false;
+
+    transport::IoResult open(uint32_t) override {
+        connected_value = true;
+        return transport::IO_OK;
+    }
+    void close() override { connected_value = false; }
+    bool connected() const override { return connected_value; }
+    transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {
+        ++writes;
+        *moved = length;
+        if (writes == 2) kick_written = true;
+        return transport::IO_OK;
+    }
+    transport::IoResult read(uint8_t *out, size_t capacity, uint32_t timeout,
+                             size_t *received) override {
+        if (!identity_sent) {
+            usb_reply.assign(transport::MAX_USB_MIDI_BYTES, 0);
+            size_t usb_n = 0;
+            if (!transport::packetize(identity_reply.data(), identity_reply.size(),
+                                      usb_reply.data(), usb_reply.size(), &usb_n))
+                return transport::IO_FAILED;
+            usb_reply.resize(usb_n);
+            identity_sent = true;
+        } else if (usb_reply_at >= usb_reply.size()) {
+            now += timeout;
+            *received = 0;
+            return transport::IO_TIMED_OUT;
+        }
+        size_t take = usb_reply.size() - usb_reply_at;
+        if (take > capacity) take = capacity - capacity % 4;
+        memcpy(out, usb_reply.data() + usb_reply_at, take);
+        usb_reply_at += take;
+        *received = take;
+        return transport::IO_OK;
+    }
+    uint32_t now_ms() const override { return now; }
+    bool cancelled() const override { return stop_after_wait; }
+    transport::IoResult delay_ms(uint32_t duration) override {
+        kick_wait_after_write = kick_written;
+        now += duration;
+        stop_after_wait = true;
+        return transport::IO_OK;
+    }
+};
+
+bool jamesos_to_shrub_kick_is_sent_before_reference_wait() {
+    Fixture shrub("FM-1_901", true, false, "ota-FM-1_901");
+    ota::Selection s = selection(shrub, "FM-1_9673539", ota::CAPABILITY_TIMED_OUT);
+    CHECK(s.mode == ota::MODE_COMMUNITY);
+
+    ActivationOrderLink link;
+    link.identity_reply = identity("FM-1_9673539");
+    ota::Session session;
+    transport::Adapter adapter(link);
+    CHECK(adapter.start(&session, shrub.package, shrub.config, s, 1000) ==
+          transport::RESULT_INTERRUPTED_ACTIVE_UPDATE);
+    CHECK(link.writes == 2);
+    CHECK(link.kick_written);
+    CHECK(link.kick_wait_after_write);
+    CHECK(link.now == shrub.config.community_kick_wait_ms);
+    return true;
+}
+
 class NoisyApplicationLink : public transport::Link {
 public:
     std::vector<uint8_t> identity_reply;
@@ -857,6 +961,7 @@ int main() {
     run("migration restrictions", migration_restrictions);
     run("tagged complete sequence and opaque read", tagged_complete_sequence_and_opaque_read);
     run("community completion loader and source failures", community_completion_wrong_loader_and_source_failures);
+    run("community activation wait follows kick", community_activation_wait_follows_kick_and_bounds_first_request);
     run("invalid requests reconnect and verification", invalid_requests_reconnect_timeout_and_final_build);
     run("authorization refusal and transfer idle boundary", explicit_authorization_refusal_and_transfer_idle_boundary);
     run("active transfer disconnect identity continuation", active_transfer_disconnects_resume_by_validated_identity);
@@ -867,6 +972,7 @@ int main() {
     run("write-side disconnect enters reconnect wait", write_side_disconnect_enters_reconnect_wait);
     run("community updater IO failure handover continues", community_updater_io_failure_handover_continues_after_verified_reconnect);
     run("persistent write IO failure remains terminal", persistent_write_io_failure_remains_terminal);
+    run("JamesOS to Shrub kick precedes reference wait", jamesos_to_shrub_kick_is_sent_before_reference_wait);
     run("unrelated MIDI and UI polling preserve transfer deadline", unrelated_midi_and_ui_polling_do_not_extend_transfer_deadline);
     printf("%d passed, %d failed\n", passed, failed); return failed ? 1 : 0;
 }

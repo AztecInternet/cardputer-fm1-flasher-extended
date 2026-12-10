@@ -440,7 +440,9 @@ bool Session::resume_transfer(State state, uint32_t now_ms, Action *action) {
 bool Session::emit_activation(uint32_t, Action *action) {
     constexpr uint8_t kick[] = {0xf0,34,36,53,127,0xf7}; memcpy(action->bytes, kick, sizeof kick);
     action->type = ACTION_SEND_FRAME; action->length = sizeof kick;
-    action->delay_ms = selection_.community_timing ? config_.community_kick_wait_ms : 0; return true;
+    action->post_send_delay_ms = selection_.community_timing ? config_.community_kick_wait_ms : 0;
+    transfer_last_request_ += action->post_send_delay_ms;
+    return true;
 }
 bool Session::emit_transfer_response(const Packet &packet, uint32_t address, uint32_t length,
                                      uint32_t now_ms, Action *action) {
@@ -450,7 +452,7 @@ bool Session::emit_transfer_response(const Packet &packet, uint32_t address, uin
     } else if (!package_.read(address, payload + 8, length)) return fail(FAILURE_PACKAGE_READ, action);
     size_t n = 0; if (!make_frame(0x30, payload, 8 + length, action->bytes, sizeof action->bytes, &n)) return fail(FAILURE_INVALID_ARGUMENT, action);
     action->type = ACTION_SEND_FRAME; action->length = (uint16_t)n;
-    action->delay_ms = selection_.community_timing ? config_.community_pace_ms : 0;
+    action->pre_send_delay_ms = selection_.community_timing ? config_.community_pace_ms : 0;
     if (address != LOADER_FINISH && address != APPLICATION_FINISH) {
         transfer_last_request_ = now_ms;
         if (state_ == STATE_LOADER_TRANSFER || state_ == STATE_APPLICATION_TRANSFER)

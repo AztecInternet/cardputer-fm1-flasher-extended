@@ -194,7 +194,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (889 lines)
+### `src/fm1_installation_ui.cpp` (936 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
 - L31: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
@@ -211,18 +211,20 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
 - L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
 - L364: `fm1_ota_preflight::TargetReport identify_target() {`
-- L443: `struct ProgressUi {`
-- L452: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L475: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L486: `void draw_progress_screen(ProgressUi *state) {`
-- L519: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L578: `bool installation_cancel(void *context) {`
-- L607: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L675: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L842: `void run() {`
-- L848: `void run_from_home() {`
-- L854: `void run_path(const char *path) {`
-- L858: `void run_path(const char *path, Source source) {`
+- L443: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L456: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L466: `struct ProgressUi {`
+- L475: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L498: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L509: `void draw_progress_screen(ProgressUi *state) {`
+- L542: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L601: `bool installation_cancel(void *context) {`
+- L630: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L698: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L889: `void run() {`
+- L895: `void run_from_home() {`
+- L901: `void run_path(const char *path) {`
+- L905: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -448,21 +450,22 @@ Includes: `installation_log_ui.h`, `M5Cardputer.h`, `SD.h`, `stdio.h`, `contextu
 - L3: `namespace installation_log_ui {`
 - L5: `void run();`
 
-### `src/installation_ui.cpp` (265 lines)
-Includes: `installation_ui.h`, `stdio.h`
-- L5: `namespace installation_ui {`
-- L7: `contextual_ui::Actions confirmation_actions(bool ready) {`
-- L15: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {`
-- L30: `bool measured_stage(official_legacy_ota::Stage stage) {`
-- L35: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
-- L125: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
-- L231: `int measured_progress_width(uint8_t percent) {`
-- L236: `int indeterminate_progress_x(uint8_t phase) {`
-- L243: `int scanner_progress_x(uint8_t phase) {`
-- L251: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
-- L255: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
+### `src/installation_ui.cpp` (290 lines)
+Includes: `installation_ui.h`, `stdio.h`, `string.h`
+- L6: `namespace installation_ui {`
+- L8: `contextual_ui::Actions confirmation_actions(bool ready) {`
+- L18: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {`
+- L44: `WarningEffect warning_effect(int key) {`
+- L55: `bool measured_stage(official_legacy_ota::Stage stage) {`
+- L60: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
+- L150: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
+- L256: `int measured_progress_width(uint8_t percent) {`
+- L261: `int indeterminate_progress_x(uint8_t phase) {`
+- L268: `int scanner_progress_x(uint8_t phase) {`
+- L276: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
+- L280: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
 
-### `src/installation_ui.h` (104 lines)
+### `src/installation_ui.h` (120 lines)
 Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `official_legacy_ota_transport.h`
 - L10: `namespace installation_ui {`
 - L25: `enum ProgressMode : uint8_t {`
@@ -471,17 +474,21 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `o
 - L48: `struct ProgressState {`
 - L60: `enum ResultKind : uint8_t {`
 - L66: `struct ResultPresentation {`
-- L73: `enum ConfirmationEffect : uint8_t {`
-- L81: `contextual_ui::Actions confirmation_actions(bool ready);`
-- L82: `contextual_ui::Actions critical_actions();`
-- L83: `contextual_ui::Actions result_actions();`
-- L84: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);`
-- L92: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);`
-- L98: `int measured_progress_width(uint8_t percent);`
-- L99: `int indeterminate_progress_x(uint8_t phase);`
-- L100: `int scanner_progress_x(uint8_t phase);`
-- L101: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);`
-- L102: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);`
+- L73: `struct FirmwareWarning {`
+- L79: `enum WarningEffect : uint8_t {`
+- L85: `enum ConfirmationEffect : uint8_t {`
+- L93: `contextual_ui::Actions confirmation_actions(bool ready);`
+- L94: `contextual_ui::Actions warning_actions();`
+- L95: `contextual_ui::Actions critical_actions();`
+- L96: `contextual_ui::Actions result_actions();`
+- L97: `ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);`
+- L100: `WarningEffect warning_effect(int key);`
+- L108: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);`
+- L114: `int measured_progress_width(uint8_t percent);`
+- L115: `int indeterminate_progress_x(uint8_t phase);`
+- L116: `int scanner_progress_x(uint8_t phase);`
+- L117: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms);`
+- L118: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity);`
 
 ### `src/rescue_ui.cpp` (22 lines)
 Includes: `rescue_ui.h`
@@ -797,17 +804,19 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L734: `bool live_component_detail_navigation_and_restore() {`
 - L830: `bool live_component_fields_expand_and_restore() {`
 
-### `tests/installation_ui_test.cpp` (216 lines)
+### `tests/installation_ui_test.cpp` (258 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
-- L34: `bool measured_and_indeterminate_progress_mapping() {`
-- L55: `bool inactivity_is_detected_without_progress_callbacks() {`
-- L79: `bool writing_timer_and_scanner_are_serviced_periodically() {`
-- L113: `bool measured_progress_resumes_and_stage_transitions_win() {`
-- L154: `bool result_distinctions_are_evidence_based() {`
-- L182: `bool geometry_typography_and_wrapping_fit() {`
-- L199: `void run(const char *name, bool (*test)()) {`
-- L206: `int main() {`
+- L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
+- L60: `bool unrelated_firmware_combinations_have_no_warning() {`
+- L71: `bool measured_and_indeterminate_progress_mapping() {`
+- L92: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L191: `bool result_distinctions_are_evidence_based() {`
+- L219: `bool geometry_typography_and_wrapping_fit() {`
+- L239: `void run(const char *name, bool (*test)()) {`
+- L246: `int main() {`
 
 ### `tests/rescue_ui_test.cpp` (123 lines)
 Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`
