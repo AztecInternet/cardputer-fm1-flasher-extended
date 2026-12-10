@@ -589,11 +589,11 @@ static size_t pack7(const uint8_t *bytes, size_t n, uint8_t *out, size_t capacit
     return used;
 }
 
-// Builds an empty-payload query for the two read-only commands allowed by this
+// Builds an empty-payload query for the three read-only commands allowed by this
 // diagnostic. Refusing every other command keeps update arming (0x32) and
 // firmware-transfer traffic (0x30) outside this path.
 static size_t read_only_query(uint8_t command, uint8_t *out, size_t capacity) {
-    if (command != 0x11 && command != 0x31) return 0;
+    if (command != 0x11 && command != 0x12 && command != 0x31) return 0;
     uint8_t raw[7] = {0, 89, command, 0, 0, 0, 0xFF};
     uint8_t sysex[10] = {0xF0};
     size_t packed = pack7(raw, sizeof raw, sysex + 1, sizeof sysex - 2);
@@ -705,11 +705,12 @@ static bool receive_identity(const MidiEndpoints &midi, char *identity, size_t i
 }
 
 static bool receive_capability(const MidiEndpoints &midi, MidiCapabilityDiagnostic *diagnostic,
-                               char *err, size_t errlen) {
+                                bool *refused, char *err, size_t errlen) {
     uint8_t sysex[MIDI_SYSEX_MAX];
     size_t sysex_n = 0;
     bool collecting = false;
     bool malformed = false;
+    if (refused) *refused = false;
     TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(MIDI_CAPABILITY_REPLY_MS);
     while (!gone.load(std::memory_order_acquire) && xTaskGetTickCount() < deadline) {
         TickType_t left = deadline - xTaskGetTickCount();
@@ -765,6 +766,10 @@ static bool receive_capability(const MidiEndpoints &midi, MidiCapabilityDiagnost
                                                  : MIDI_CAPABILITY_UNSUPPORTED;
                         return true;
                     }
+                    if (result == ota_capability::PARSE_REFUSED) {
+                        if (refused) *refused = true;
+                        return false;
+                    }
                     collecting = false;
                     sysex_n = 0;
                     malformed = true;
@@ -778,6 +783,59 @@ static bool receive_capability(const MidiEndpoints &midi, MidiCapabilityDiagnost
     } else {
         diagnostic->status = malformed ? MIDI_CAPABILITY_MALFORMED : MIDI_CAPABILITY_TIMED_OUT;
     }
+    return false;
+}
+
+static bool receive_bootloader_info(const MidiEndpoints &midi,
+                                    ota_capability::BootloaderInfo *info,
+                                    bool *transport_failed,
+                                    char *err, size_t errlen) {
+    uint8_t sysex[MIDI_SYSEX_MAX];
+    size_t sysex_n = 0;
+    bool collecting = false;
+    if (transport_failed) *transport_failed = false;
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(MIDI_CAPABILITY_REPLY_MS);
+    while (!gone.load(std::memory_order_acquire) && xTaskGetTickCount() < deadline) {
+        TickType_t left = deadline - xTaskGetTickCount();
+        uint32_t wait_ms = left * portTICK_PERIOD_MS;
+        if (!wait_ms) wait_ms = 1;
+        usb_transfer_status_t st = run_for(x_in, midi.in, midi.mps_in, wait_ms);
+        if (st == USB_TRANSFER_STATUS_TIMED_OUT) break;
+        if (st != USB_TRANSFER_STATUS_COMPLETED) {
+            if (transport_failed) *transport_failed = true;
+            snprintf(err, errlen, "MIDI bootloader info IN failed (%d)", (int)st);
+            return false;
+        }
+        const size_t received = x_in->actual_num_bytes;
+        if (received % 4) return false;
+        for (size_t at = 0; at + 3 < received; at += 4) {
+            const uint8_t cin = x_in->data_buffer[at] & 0x0F;
+            const size_t count = cin == 0x04 || cin == 0x07 ? 3 : cin == 0x06 ? 2 : cin == 0x05 ? 1 : 0;
+            if (!count) continue;
+            const bool ends = cin >= 0x05 && cin <= 0x07;
+            if ((ends && x_in->data_buffer[at + count] != 0xF7) ||
+                (!ends && (x_in->data_buffer[at + 1] == 0xF7 || x_in->data_buffer[at + 2] == 0xF7 ||
+                           x_in->data_buffer[at + 3] == 0xF7))) return false;
+            for (size_t i = 0; i < count; ++i) {
+                const uint8_t b = x_in->data_buffer[at + 1 + i];
+                if (!collecting) {
+                    if (b != 0xF0) continue;
+                    collecting = true;
+                    sysex_n = 0;
+                } else if (b == 0xF0) {
+                    return false;
+                }
+                if (sysex_n >= sizeof sysex) return false;
+                sysex[sysex_n++] = b;
+                if (b == 0xF7) {
+                    if (ota_capability::parse_bootloader_info(sysex, sysex_n, info)) return true;
+                    return false;
+                }
+            }
+        }
+    }
+    if (gone.load(std::memory_order_acquire))
+        snprintf(err, errlen, "USB device disconnected during bootloader info query");
     return false;
 }
 
@@ -870,7 +928,34 @@ bool midi_identity(uint32_t device_timeout_ms, char *identity, size_t identity_l
                             diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
                             snprintf(err, errlen, "MIDI capability send failed (%d)", (int)st);
                         } else {
-                            receive_capability(midi, diagnostic, err, errlen);
+                            bool refused = false;
+                            receive_capability(midi, diagnostic, &refused, err, errlen);
+                            if (refused && !gone.load(std::memory_order_acquire)) {
+                                uint8_t info_query[16];
+                                const size_t info_n = read_only_query(0x12, info_query, sizeof info_query);
+                                if (!info_n) {
+                                    diagnostic->status = MIDI_CAPABILITY_MALFORMED;
+                                } else {
+                                    memcpy(x_out->data_buffer, info_query, info_n);
+                                    log("0x31 refused; querying m-bootloader command 0x12...");
+                                    st = run(x_out, midi.out, info_n);
+                                    if (st != USB_TRANSFER_STATUS_COMPLETED) {
+                                        diagnostic->status = MIDI_CAPABILITY_TRANSPORT_FAILED;
+                                        snprintf(err, errlen, "MIDI bootloader info send failed (%d)", (int)st);
+                                    } else {
+                                        bool info_transport_failed = false;
+                                        if (receive_bootloader_info(midi, &diagnostic->bootloader,
+                                                                    &info_transport_failed,
+                                                                    err, errlen)) {
+                                        diagnostic->status = MIDI_CAPABILITY_RESCUE_LOADER;
+                                        } else {
+                                            diagnostic->status = info_transport_failed
+                                                ? MIDI_CAPABILITY_TRANSPORT_FAILED
+                                                : MIDI_CAPABILITY_MALFORMED;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

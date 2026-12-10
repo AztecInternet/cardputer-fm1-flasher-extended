@@ -356,6 +356,7 @@ fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus
         case host::MIDI_CAPABILITY_MALFORMED: return fm1_ota_preflight::CAPABILITY_MALFORMED;
         case host::MIDI_CAPABILITY_UNSUPPORTED: return fm1_ota_preflight::CAPABILITY_UNSUPPORTED;
         case host::MIDI_CAPABILITY_TRANSPORT_FAILED: return fm1_ota_preflight::CAPABILITY_TRANSPORT_FAILED;
+        case host::MIDI_CAPABILITY_RESCUE_LOADER: return fm1_ota_preflight::CAPABILITY_RESCUE_LOADER;
         default: return fm1_ota_preflight::CAPABILITY_NOT_QUERIED;
     }
 }
@@ -384,7 +385,9 @@ fm1_ota_preflight::TargetReport identify_target() {
                                                 &vid, &pid, ulog, error, sizeof error);
     fm1_ota_preflight::TargetReport target = fm1_ota_preflight::assess_target(
         vid, pid, identified ? identity : "", capability_status(diagnostic.status),
-        diagnostic.status == host::MIDI_CAPABILITY_OK ? &diagnostic.capability : nullptr);
+        diagnostic.status == host::MIDI_CAPABILITY_OK ? &diagnostic.capability : nullptr,
+        diagnostic.status == host::MIDI_CAPABILITY_RESCUE_LOADER
+            ? &diagnostic.bootloader : nullptr);
     if (!identified && error[0]) snprintf(target.reason, sizeof target.reason, "%s", error);
     return target;
 }

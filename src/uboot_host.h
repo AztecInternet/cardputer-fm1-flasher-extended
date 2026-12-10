@@ -18,11 +18,13 @@ enum MidiCapabilityStatus : uint8_t {
     MIDI_CAPABILITY_MALFORMED,
     MIDI_CAPABILITY_UNSUPPORTED,
     MIDI_CAPABILITY_TRANSPORT_FAILED,
+    MIDI_CAPABILITY_RESCUE_LOADER,
 };
 
 struct MidiCapabilityDiagnostic {
     MidiCapabilityStatus status = MIDI_CAPABILITY_NOT_QUERIED;
     ota_capability::Capability capability;
+    ota_capability::BootloaderInfo bootloader;
 };
 
 // Installs the USB host on the internal PHY (takes GPIO19/20 from the app).
@@ -45,8 +47,10 @@ bool connected();
 
 // Opens a running USB-MIDI device and sends only the manufacturer's read-only
 // command 17 identity query followed, only after identity succeeds, by the
-// manufacturer's read-only command 0x31 capability query. Identity success is
-// returned even when capability is unsupported, malformed or times out. No
+// manufacturer's read-only command 0x31 capability query. An exact refusal may
+// be followed by m-bootloader's read-only command 0x12 information query.
+// Identity success is returned even when capability is unsupported, malformed
+// or times out. No
 // command 0x30/0x32, loader soft key, erase or write operation is sent. The
 // caller must start with the USB pins floated and restart the Cardputer before
 // using another USB-host workflow.

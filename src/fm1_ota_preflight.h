@@ -26,12 +26,14 @@ enum CapabilityStatus : uint8_t {
     CAPABILITY_MALFORMED,
     CAPABILITY_UNSUPPORTED,
     CAPABILITY_TRANSPORT_FAILED,
+    CAPABILITY_RESCUE_LOADER,
 };
 
 enum TargetStatus : uint8_t {
     TARGET_BLOCKED = 0,
     TARGET_TIMEOUT_OBSERVED,
     TARGET_TAGGED_OBSERVED,
+    TARGET_RESCUE_LOADER_OBSERVED,
 };
 
 struct ComponentSummary {
@@ -75,6 +77,7 @@ struct TargetReport {
     uint16_t pid = 0;
     bool identity_valid = false;
     ota_capability::Capability capability_data;
+    ota_capability::BootloaderInfo bootloader_data;
     char identity[TARGET_IDENTITY_SIZE] = {};
     char method[40] = {};
     char reason[128] = {};
@@ -100,7 +103,8 @@ bool prepare_package(fw::Stream &source, const char *filename,
                      fm1_fwsc_package::Package *prepared_package = nullptr);
 TargetReport assess_target(uint16_t vid, uint16_t pid, const char *identity,
                            CapabilityStatus capability,
-                           const ota_capability::Capability *capability_data = nullptr);
+                           const ota_capability::Capability *capability_data = nullptr,
+                           const ota_capability::BootloaderInfo *bootloader_data = nullptr);
 bool select_installation(const fm1_fwsc_package::Package &package,
                          const TargetReport &target, bool force_confirmed,
                          official_legacy_ota::SessionConfig *config,

@@ -160,7 +160,7 @@ Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
 - L145: `void run(const char *name, bool (*test)()) {`
 - L157: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (641 lines)
+### `tests/fm1_ota_preflight_test.cpp` (682 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`
@@ -182,16 +182,16 @@ Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `s
 - L155: `bool valid_selection_and_preflight() {`
 - L170: `bool prepared_package_retains_source_and_revision() {`
 - L187: `bool community_selection_and_capability_handoff() {`
-- L213: `bool unavailable_metadata_and_stock_restore_are_specific() {`
-- L235: `bool invalid_fwsc_rejected() {`
-- L243: `bool unsupported_package_identity_rejected() {`
-- L252: `bool type_101_is_preserved_optional_data() {`
-- L262: `bool other_opaque_component_is_preserved() {`
-- L272: `bool supported_identity_classes_and_unregistered_release() {`
-- L286: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
-- L301: `bool community_trimmed_padding_only() {`
-- L319: `bool reference_logical_mapping_and_bounds() {`
-- L342: `bool cancellation_read_failure_and_repeat_cleanup() {`
+- L213: `bool verified_rescue_loader_selects_direct_application_mode() {`
+- L253: `bool unavailable_metadata_and_stock_restore_are_specific() {`
+- L275: `bool invalid_fwsc_rejected() {`
+- L283: `bool unsupported_package_identity_rejected() {`
+- L292: `bool type_101_is_preserved_optional_data() {`
+- L302: `bool other_opaque_component_is_preserved() {`
+- L312: `bool supported_identity_classes_and_unregistered_release() {`
+- L326: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
+- L341: `bool community_trimmed_padding_only() {`
+- L359: `bool reference_logical_mapping_and_bounds() {`
 
 ### `tests/fm1pkg_test.cpp` (1464 lines)
 Includes: `fm1pkg.h`, `fm1pkg_import.h`, `stdio.h`, `string.h`, `string`, `vector`, `filesystem`, `limits`
@@ -471,7 +471,7 @@ Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L25: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (683 lines)
+### `tests/official_legacy_ota_test.cpp` (740 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -485,36 +485,39 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L96: `std::vector<uint8_t> request(uint8_t seq, uint32_t address, uint32_t n) {`
 - L99: `std::vector<uint8_t> capability(const ota::SessionConfig &c, bool good = true) {`
 - L106: `const char *capability_name(ota::CapabilityObservation observation) {`
-- L145: `bool framing_vectors_and_maximum_response() {`
-- L172: `bool midi_discovery_and_reenumeration_generation() {`
-- L200: `bool fragmented_multiple_and_unrelated_midi() {`
-- L224: `bool mode_selection_branches() {`
-- L245: `bool migration_restrictions() {`
-- L256: `bool tagged_complete_sequence_and_opaque_read() {`
-- L275: `bool community_completion_wrong_loader_and_source_failures() {`
-- L289: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L309: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L340: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L382: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L408: `class FakeLink : public transport::Link {`
-- L415: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L419: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
-- L428: `class ActiveDisconnectLink : public transport::Link {`
-- L439: `transport::IoResult open(uint32_t timeout) override {`
-- L450: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L487: `transport::IoResult delay_ms(uint32_t duration) override {`
+- L146: `bool framing_vectors_and_maximum_response() {`
+- L173: `bool midi_discovery_and_reenumeration_generation() {`
+- L201: `bool fragmented_multiple_and_unrelated_midi() {`
+- L225: `bool mode_selection_branches() {`
+- L277: `bool rescue_loader_starts_application_without_package_loader_stage() {`
+- L301: `bool migration_restrictions() {`
+- L312: `bool tagged_complete_sequence_and_opaque_read() {`
+- L331: `bool community_completion_wrong_loader_and_source_failures() {`
+- L345: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L365: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L396: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L438: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L464: `class FakeLink : public transport::Link {`
+- L471: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L475: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L484: `class ActiveDisconnectLink : public transport::Link {`
+- L495: `transport::IoResult open(uint32_t timeout) override {`
+- L506: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
 
-### `tests/ota_capability_test.cpp` (150 lines)
+### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`
 - L21: `std::vector<uint8_t> pack7(const std::vector<uint8_t> &raw) {`
-- L39: `std::vector<uint8_t> frame_for(std::vector<uint8_t> payload) {`
-- L72: `bool valid_response() {`
-- L87: `bool incorrect_length() {`
-- L97: `bool invalid_framing_and_checksum() {`
-- L108: `bool unsupported_values() {`
-- L118: `bool malformed_fields() {`
-- L130: `void run(const char *name, bool (*test)()) {`
-- L142: `int main() {`
+- L39: `std::vector<uint8_t> frame_for(uint8_t command, std::vector<uint8_t> payload) {`
+- L48: `std::vector<uint8_t> frame_for(std::vector<uint8_t> payload) {`
+- L76: `bool valid_response() {`
+- L91: `bool incorrect_length() {`
+- L101: `bool invalid_framing_and_checksum() {`
+- L112: `bool unsupported_values() {`
+- L122: `bool malformed_fields() {`
+- L134: `bool exact_refusal_is_distinct_from_malformed() {`
+- L145: `bool bootloader_info_is_strictly_parsed() {`
+- L178: `void run(const char *name, bool (*test)()) {`
+- L190: `int main() {`
 
 ### `tests/preflight_test.cpp` (652 lines)
 Includes: `preflight.h`, `stdio.h`, `string.h`, `type_traits`

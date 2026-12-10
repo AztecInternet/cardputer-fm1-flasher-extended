@@ -72,31 +72,32 @@ Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_
 - L17: `void flash_path(const char *path);`
 - L18: `void flash_path(const char *path, FirmwareSource source);`
 
-### `src/fm1_ota_preflight.cpp` (194 lines)
+### `src/fm1_ota_preflight.cpp` (227 lines)
 Includes: `fm1_ota_preflight.h`, `stdio.h`, `string.h`
 - L6: `namespace fm1_ota_preflight {`
 - L9: `void copy_text(char *out, size_t capacity, const char *text) {`
-- L156: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
-- L171: `const char *package_status_name(PackageStatus status) {`
-- L175: `const char *target_status_name(TargetStatus status) {`
-- L183: `const char *capability_status_name(CapabilityStatus status) {`
+- L19: `bool same_ascii_case_insensitive(const char *a, const char *b) {`
+- L186: `bool preparation_ready(const PackageReport &package, const TargetReport &target) {`
+- L202: `const char *package_status_name(PackageStatus status) {`
+- L206: `const char *target_status_name(TargetStatus status) {`
+- L215: `const char *capability_status_name(CapabilityStatus status) {`
 
-### `src/fm1_ota_preflight.h` (115 lines)
+### `src/fm1_ota_preflight.h` (119 lines)
 Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `fm1_loader_classifier.h`, `official_legacy_ota.h`
 - L12: `namespace fm1_ota_preflight {`
 - L17: `enum PackageStatus : uint8_t {`
 - L22: `enum CapabilityStatus : uint8_t {`
-- L31: `enum TargetStatus : uint8_t {`
-- L37: `struct ComponentSummary {`
-- L47: `struct PackageReport {`
-- L67: `struct Workspace {`
-- L71: `struct TargetReport {`
-- L83: `enum ConfirmationState : uint8_t {`
-- L90: `enum ConfirmationInput : uint8_t {`
-- L108: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
-- L111: `const char *package_status_name(PackageStatus status);`
-- L112: `const char *target_status_name(TargetStatus status);`
-- L113: `const char *capability_status_name(CapabilityStatus status);`
+- L32: `enum TargetStatus : uint8_t {`
+- L39: `struct ComponentSummary {`
+- L49: `struct PackageReport {`
+- L69: `struct Workspace {`
+- L73: `struct TargetReport {`
+- L86: `enum ConfirmationState : uint8_t {`
+- L93: `enum ConfirmationInput : uint8_t {`
+- L112: `bool preparation_ready(const PackageReport &package, const TargetReport &target);`
+- L115: `const char *package_status_name(PackageStatus status);`
+- L116: `const char *target_status_name(TargetStatus status);`
+- L117: `const char *capability_status_name(CapabilityStatus status);`
 
 ### `src/preflight.cpp` (729 lines)
 Includes: `preflight.h`, `stdio.h`, `string.h`
@@ -226,7 +227,7 @@ Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `st
 - L187: `void run(const char *name, bool (*test)()) {`
 - L194: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (641 lines)
+### `tests/fm1_ota_preflight_test.cpp` (682 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`
@@ -248,16 +249,16 @@ Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `s
 - L155: `bool valid_selection_and_preflight() {`
 - L170: `bool prepared_package_retains_source_and_revision() {`
 - L187: `bool community_selection_and_capability_handoff() {`
-- L213: `bool unavailable_metadata_and_stock_restore_are_specific() {`
-- L235: `bool invalid_fwsc_rejected() {`
-- L243: `bool unsupported_package_identity_rejected() {`
-- L252: `bool type_101_is_preserved_optional_data() {`
-- L262: `bool other_opaque_component_is_preserved() {`
-- L272: `bool supported_identity_classes_and_unregistered_release() {`
-- L286: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
-- L301: `bool community_trimmed_padding_only() {`
-- L319: `bool reference_logical_mapping_and_bounds() {`
-- L342: `bool cancellation_read_failure_and_repeat_cleanup() {`
+- L213: `bool verified_rescue_loader_selects_direct_application_mode() {`
+- L253: `bool unavailable_metadata_and_stock_restore_are_specific() {`
+- L275: `bool invalid_fwsc_rejected() {`
+- L283: `bool unsupported_package_identity_rejected() {`
+- L292: `bool type_101_is_preserved_optional_data() {`
+- L302: `bool other_opaque_component_is_preserved() {`
+- L312: `bool supported_identity_classes_and_unregistered_release() {`
+- L326: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
+- L341: `bool community_trimmed_padding_only() {`
+- L359: `bool reference_logical_mapping_and_bounds() {`
 
 ### `tests/preflight_test.cpp` (652 lines)
 Includes: `preflight.h`, `stdio.h`, `string.h`, `type_traits`

@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (1075 lines)
+### `src/advanced.cpp` (1081 lines)
 Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
 - L30: `namespace advanced {`
 - L37: `static void draw_adv_menu(const advanced_ui::State &state) {`
@@ -21,12 +21,12 @@ Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monito
 - L784: `static bool prepare_midi_connection() {`
 - L799: `static void run_connected_session(connected_session::Method method) {`
 - L855: `static void run_midi_identity() {`
-- L913: `static void run_pin_test() {`
-- L925: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
-- L949: `static void run_pulse_test() {`
-- L972: `static void run_console_logs() {`
-- L1003: `static void end_session() {`
-- L1011: `void run() {`
+- L919: `static void run_pin_test() {`
+- L931: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
+- L955: `static void run_pulse_test() {`
+- L978: `static void run_console_logs() {`
+- L1009: `static void end_session() {`
+- L1017: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -194,7 +194,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (886 lines)
+### `src/fm1_installation_ui.cpp` (889 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
 - L31: `namespace fm1_installation_ui {`
 - L41: `struct PreparationDiagnostics {`
@@ -210,19 +210,19 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRT
 - L281: `void show_details(const char *title, const DetailLines &details) {`
 - L322: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
 - L352: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L363: `fm1_ota_preflight::TargetReport identify_target() {`
-- L440: `struct ProgressUi {`
-- L449: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L472: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L483: `void draw_progress_screen(ProgressUi *state) {`
-- L516: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L575: `bool installation_cancel(void *context) {`
-- L604: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L672: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L839: `void run() {`
-- L845: `void run_from_home() {`
-- L851: `void run_path(const char *path) {`
-- L855: `void run_path(const char *path, Source source) {`
+- L364: `fm1_ota_preflight::TargetReport identify_target() {`
+- L443: `struct ProgressUi {`
+- L452: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L475: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L486: `void draw_progress_screen(ProgressUi *state) {`
+- L519: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L578: `bool installation_cancel(void *context) {`
+- L607: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L675: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L842: `void run() {`
+- L848: `void run_from_home() {`
+- L854: `void run_path(const char *path) {`
+- L858: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`

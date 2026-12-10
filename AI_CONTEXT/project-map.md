@@ -2,7 +2,7 @@
 
 Navigation index only; verify in source.
 
-- `src/advanced.cpp` — 1075 lines
+- `src/advanced.cpp` — 1081 lines
 - `src/advanced.h` — 7 lines
 - `src/advanced_ui.cpp` — 217 lines
 - `src/advanced_ui.h` — 78 lines
@@ -39,11 +39,11 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 886 lines
+- `src/fm1_installation_ui.cpp` — 889 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
-- `src/fm1_ota_preflight.cpp` — 194 lines
-- `src/fm1_ota_preflight.h` — 115 lines
+- `src/fm1_ota_preflight.cpp` — 227 lines
+- `src/fm1_ota_preflight.h` — 119 lines
 - `src/fm1pkg_io.cpp` — 231 lines
 - `src/fm1pkg_io.h` — 64 lines
 - `src/fm1pkg_profile_recognition.cpp` — 236 lines
@@ -90,8 +90,8 @@ Navigation index only; verify in source.
 - `src/mflr_loader.h` — 768 lines
 - `src/modes.cpp` — 29 lines
 - `src/modes.h` — 15 lines
-- `src/official_legacy_ota.cpp` — 570 lines
-- `src/official_legacy_ota.h` — 181 lines
+- `src/official_legacy_ota.cpp` — 590 lines
+- `src/official_legacy_ota.h` — 183 lines
 - `src/official_legacy_ota_hardware.cpp` — 57 lines
 - `src/official_legacy_ota_hardware.h` — 33 lines
 - `src/official_legacy_ota_hardware_usb.cpp` — 31 lines
@@ -99,8 +99,8 @@ Navigation index only; verify in source.
 - `src/official_legacy_ota_transport.h` — 154 lines
 - `src/operation_log_support.cpp` — 68 lines
 - `src/operation_log_support.h` — 13 lines
-- `src/ota_capability.cpp` — 74 lines
-- `src/ota_capability.h` — 35 lines
+- `src/ota_capability.cpp` — 113 lines
+- `src/ota_capability.h` — 55 lines
 - `src/preflight.cpp` — 729 lines
 - `src/preflight.h` — 298 lines
 - `src/recipe.cpp` — 426 lines
@@ -119,8 +119,8 @@ Navigation index only; verify in source.
 - `src/sdcard.h` — 22 lines
 - `src/search_ui.cpp` — 34 lines
 - `src/search_ui.h` — 24 lines
-- `src/uboot_host.cpp` — 1076 lines
-- `src/uboot_host.h` — 62 lines
+- `src/uboot_host.cpp` — 1161 lines
+- `src/uboot_host.h` — 66 lines
 - `src/uboot_host_legacy_ota.h` — 17 lines
 - `src/ui.cpp` — 465 lines
 - `src/ui.h` — 62 lines
@@ -146,7 +146,7 @@ Navigation index only; verify in source.
 - `tests/device_safety_test.cpp` — 100 lines
 - `tests/firmware_dispatch_test.cpp` — 55 lines
 - `tests/fm1_installation_evidence_test.cpp` — 166 lines
-- `tests/fm1_ota_preflight_test.cpp` — 641 lines
+- `tests/fm1_ota_preflight_test.cpp` — 682 lines
 - `tests/fm1pkg_test.cpp` — 1464 lines
 - `tests/fm1pkg_writer_source_test.cpp` — 211 lines
 - `tests/fw_file_test.cpp` — 535 lines
@@ -160,8 +160,8 @@ Navigation index only; verify in source.
 - `tests/installation_log_viewer_test.cpp` — 105 lines
 - `tests/installation_ui_test.cpp` — 216 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 42 lines
-- `tests/official_legacy_ota_test.cpp` — 683 lines
-- `tests/ota_capability_test.cpp` — 150 lines
+- `tests/official_legacy_ota_test.cpp` — 740 lines
+- `tests/ota_capability_test.cpp` — 200 lines
 - `tests/preflight_test.cpp` — 652 lines
 - `tests/recipe_test.cpp` — 387 lines
 - `tests/recognition_test.cpp` — 377 lines

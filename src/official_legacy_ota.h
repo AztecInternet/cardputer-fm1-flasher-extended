@@ -23,6 +23,7 @@ static constexpr uint32_t MAX_RECONNECT_MS = 20000u;
 enum CapabilityObservation : uint8_t {
     CAPABILITY_NOT_OBSERVED = 0, CAPABILITY_VALID, CAPABILITY_TIMED_OUT,
     CAPABILITY_MALFORMED, CAPABILITY_UNSUPPORTED, CAPABILITY_TRANSPORT_FAILED,
+    CAPABILITY_RESCUE_LOADER,
 };
 
 enum Mode : uint8_t {
@@ -40,6 +41,7 @@ struct TargetObservation {
     CapabilityObservation capability_status = CAPABILITY_NOT_OBSERVED;
     ota_capability::Capability capability;
     bool force_confirmed = false;
+    bool rescue_loader = false;
     UpdaterRestriction updater_restriction = UPDATER_RESTRICTION_UNKNOWN;
     bool current_flash_head_known = false;
     uint16_t current_flash_head = 0;

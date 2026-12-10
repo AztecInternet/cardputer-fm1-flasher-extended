@@ -887,6 +887,12 @@ static void run_midi_identity() {
         } else if (diagnostic.status == host::MIDI_CAPABILITY_MALFORMED) {
             ulog("OTA capability: malformed 0x31 response.");
             ulog("Compatibility is unknown.");
+        } else if (diagnostic.status == host::MIDI_CAPABILITY_RESCUE_LOADER) {
+            ulog("OTA capability: verified m-bootloader rescue mode.");
+            ulog("Bootloader: %s, flash %06lX %luK",
+                 diagnostic.bootloader.version,
+                 (unsigned long)diagnostic.bootloader.jedec_id,
+                 (unsigned long)(diagnostic.bootloader.flash_size / 1024));
         } else if (diagnostic.status == host::MIDI_CAPABILITY_UNSUPPORTED) {
             const ota_capability::Capability &cap = diagnostic.capability;
             ulog("OTA capability: unsupported values.");

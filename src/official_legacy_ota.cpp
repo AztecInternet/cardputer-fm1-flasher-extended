@@ -180,6 +180,22 @@ bool select_mode(const fm1_fwsc_package::Package &package, const SessionConfig &
     }
     copy_text(out->target_identity, sizeof out->target_identity, target_identity);
     bool community = package.package_class == fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY;
+
+    // Rescue identification must never fall back to generic loader matching.
+    const bool rescue_identity =
+        strcmp(target_identity, "ota-FM-1_900") == 0;
+    const bool rescue_capability =
+        target.capability_status == CAPABILITY_RESCUE_LOADER;
+
+    if (rescue_identity || rescue_capability || target.rescue_loader) {
+        if (!community || !rescue_identity ||
+            !rescue_capability || !target.rescue_loader) {
+            copy_text(out->reason, sizeof out->reason,
+                      "rescue bootloader identification not verified");
+            return false;
+        }
+    }
+
     out->community_timing = community ||
                             (community_identity(target_identity) && strcmp(target_identity, "FM-1_015"));
     if (!loader_identity(target_identity) &&
@@ -191,10 +207,14 @@ bool select_mode(const fm1_fwsc_package::Package &package, const SessionConfig &
     }
     if (community) {
         if (loader_identity(target_identity)) {
-            if (!loader_matches(*out, true, target_identity)) {
+            if (target.rescue_loader && strcmp(target_identity, "ota-FM-1_900") == 0 &&
+                target.capability_status == CAPABILITY_RESCUE_LOADER) {
+                out->mode = MODE_LOADER;
+            } else if (!loader_matches(*out, true, target_identity)) {
                 copy_text(out->reason, sizeof out->reason, "device is in another firmware's loader"); return false;
+            } else {
+                out->mode = MODE_LOADER;
             }
-            out->mode = MODE_LOADER;
         } else if (community_identity(target_identity) && strcmp(target_identity, "FM-1_015")) {
             out->mode = MODE_COMMUNITY;
         } else if (!target.force_confirmed) {

@@ -1,5 +1,177 @@
 # Development roadmap
 
+**Active release plan — approved scope decisions, 10 December 2026**
+
+FM-1 Ninja v1.0 is a self-contained Cardputer ADV firmware manager and rescue
+utility for M-VAVE FM-1 owners. Deliver a demonstrably useful, superior product
+without making the original roadmap a prerequisite for release.
+
+Read the agreed [release choices](FM1-NINJA-RELEASE-CHOICES.md) and repository
+[agent instructions](../AGENTS.md). This active section supersedes earlier
+scheduling and feature priorities. [Architecture decisions](ARCHITECTURE_DECISIONS.md)
+and existing installation authority, device protection and safety gates remain
+in force. Report conflicts; do not bypass those gates. Nothing here authorises
+an implementation task or a physical write without separate user approval.
+
+## Current position and evidence limits
+
+- Current accepted development task: 8.6.3a (loader classification); latest
+  successful build: `8.6.3-r1`. User-supplied build output: RAM 172,632 / 327,680
+  bytes (52.7%), flash 1,615,275 / 3,342,336 bytes (48.3%), application SHA-256
+  `819ba9fd7729b817247ac6c49a716e962d0ba86b7e82db71bba4c17205384fd5`.
+  This is build evidence, not a new test run or physical acceptance record.
+- The 10 December Codex read-only release gap assessment reports the active
+  request-driven FWSC installer, SD browser, Hub, verified raw backup, Guided
+  Rescue, Advanced tools, Inspector, Operation Logs and help are implemented.
+  Current release-wide hardware acceptance is not established.
+- Shrub, JIANT and ChoralRoot have recorded successful physical OTA installation
+  and final verification; JIANT's packaged factory patches worked. JamesOS
+  required manual restart, without automatic final verification. Shrub failed
+  from JamesOS and ChoralRoot; Felucca had a lost-connection/update-mode failure.
+  These are observations, not blanket claims about every version or transition.
+- Factory firmware restoration is not implemented. The exact missing protocol
+  action is an unresolved technical question. Guided Rescue installs a rescue
+  boot area and erases application/settings space while preserving protected
+  data; its complete current physical acceptance is not established.
+- The Hub reportedly uses unauthenticated TLS. Fix it; retain the Hub as a core
+  release feature. Public packaging/version and documentation need alignment.
+- No source or hardware has been inspected or tested as part of this roadmap
+  edit. Findings above are based on the supplied assessment and build evidence.
+
+## Active sequence — only remaining v1.0 work
+
+| Milestone | Status | Bounded work | Acceptance / stopping point |
+|---|---|---|---|
+| R1 — Rescue verification | **NEXT / VALIDATION REQUIRED** | Verify existing Guided Rescue, target rejection, verified backup, protected-state preservation, restart and subsequent supported installation. Establish a safe recovery baseline first. | Controlled physical evidence of rescue and a subsequent working firmware installation; before/after protected-data verification; limitations recorded. Fix only demonstrated blockers. |
+| R2 — Reliable firmware installation and switching | **PLANNED** | Resolve real transition/restart/reconnect defects (including Shrub, Felucca, JamesOS). Reuse existing preflight and loader evidence. Establish a useful, bounded supported firmware scope and proven intermediate routes. | Supported advertised paths work and verify as applicable; known unsafe/unsupported or unestablished paths cannot activate; plain-English next steps; no generic automatic preparation or exhaustive Cartesian transition matrix. |
+| R3 — Original M-VAVE firmware | **PLANNED / RESEARCH REQUIRED** | Establish the exact missing stock restoration step and implement the smallest safe path, ideally through the existing installer. | Exact approved stock package only; physically demonstrated, verified return to original firmware; actual restoration/preset effects documented. No unsupported direct writes. |
+| R4 — Firmware Hub | **PLANNED** | Correct server authentication and preserve browsing, categories, search and direct downloads to SD. Retain firmware validation and installation gates. | Catalogue and download routes authenticate the server; trust failures are rejected with understandable guidance; downloaded supported file can be installed. No removal of core Hub functionality as a scope reduction. |
+| R5 — Essential UX and release preparation | **PLANNED** | Plain-English progress/results; contextual troubleshooting using existing utilities; shared Firmware Tips; 4/5/6 navigation and ESC/return safeguards; essential display fixes; packaging, public version, README, supported scope, licences and credits. Retain useful existing features; hide only unsafe/unfinished operations where warranted. | Real Cardputer display/controls accepted; users understand state and safe next steps; unresolved result context can be reopened safely; correct distributable image and checksums; documentation matches tested scope. |
+| R6 — Final acceptance and beta | **PLANNED** | One consolidated release test/build/export pass, focused physical acceptance and proportionate real-world beta; fix release blockers only. | All release criteria below met, supported hardware and firmware limits documented; affected tests rerun after fixes; explicit owner release approval. |
+| v1.0 — Public release | **NOT RELEASED** | Publish tested artifacts and instructions. Stop initial-release development. | Approved acceptance record and published release. Optional work stays deferred. |
+
+Implement related user guidance within R1–R4 when required to make an operation
+safe; consolidate remaining presentation work in R5. Do not duplicate that work.
+The R labels supersede old scheduling, not existing task/build history. Use the
+existing `TASK-rREVISION` build identifier convention for future implementation
+(e.g. `R2-r1` for an approved implementation task); documentation-only work and
+unchanged recompilation do not change the identifier.
+
+### Next action — R1
+
+Use the existing 8.6.3-r1 build and the current connection/backup utilities.
+Start with non-destructive device identification and verified backup, preserving
+logs and the protected-state baseline. Before any destructive rescue test,
+establish an agreed test device/state, verified backup, known working installation
+file, safe power/USB conditions, and a documented recovery fallback. If protected
+state cannot be checked with current tools or the fallback is not credible, stop
+and identify the specific evidence gap. No deliberate bricking, arbitrary erases,
+power interruption experiments or undocumented loader writes are authorised.
+The user performs physical operations; provide a short test plan and wait for
+observed results before proposing any repair. Existing Rescue's no-backup warning
+is not permission to perform a no-backup experiment during R1.
+
+### R2 — supported firmware and troubleshooting policy
+
+Investigate demonstrated defects first. Prefer protocol/state evidence and a
+small representative set of verified routes, not a new exact-release registry
+or a requirement to test every possible pair. A structurally valid or recognised
+package is not itself proof of a safe transition. Unknown devices, unsupported
+protocol classes and transitions whose safety cannot be established fail closed.
+Do not promise universal support; avoid arbitrary exact-release restrictions when
+existing validated evidence establishes a supported route. Record tested packages,
+source states, workarounds and limits. An unregistered release is not automatically
+an unknown protocol class under AD-011.
+
+For known difficult transitions, show Firmware Tips before retrying where useful.
+Recommend an intermediate firmware only after that route and the current device
+condition have been established as safe. Failure after activation requires
+state-aware troubleshooting, not a blind attempt to flash X, Y or Z. General
+automatic preparation is deferred; any future automatic intermediate write needs
+separate approval, evidence and user confirmation. Do not routinely use destructive
+Rescue to change firmwares.
+
+### R5 — essential user experience
+
+Keep the existing interface and 4/5/6 navigation wherever practical. Use existing
+help, logs, persistent results and connection utilities. Provide `?` Firmware Tips
+in relevant menus, without silently breaking existing shortcuts. Show actual steps
+in plain English: connecting, detecting the FM-1, checking the file/bootloader,
+installing, reconnecting, verifying — only when those stages actually occur.
+A failure identifies the step, the apparent device state, whether modification is
+known not to have begun, and a safe next action. Technical details remain available.
+Offer direct contextual navigation to the named existing utility, not a new
+parallel diagnostic system. ESC/Back must not abandon active operations; safe
+exit from unresolved results must preserve a clear route back to troubleshooting.
+Reopening results is not restarting a write; reassess state before any retry.
+
+## Disposition of previous outstanding work
+
+The following decisions apply to v1.0 only. Retain useful source and historical
+records; do not implement deferred work automatically.
+
+| Original task(s) | v1.0 disposition |
+|---|---|
+| 004D-UI; UI-02B-B/C/D/E; 4.6; 8.3/8.4/8.5 | Retain working features; verify relevant release paths; only fix genuine defects. No duplicate demonstration or redesign. |
+| 004C/004D | Retain existing host modules; no new production integration. |
+| 004E/004G; phase 10 | Defer manifest/backup restoration; verified backup creation stays. |
+| 004F/004H/004I/004J/004K | Shelve generic mock/simulation, planner UI, experimental live backend and cross-family extensibility. Existing authority restrictions remain. |
+| 004R | Defer broad recognition registry; preserve evidence rules for any real claim. |
+| 8.6.3a | Accepted diagnostic milestone; not proof of a switching fix. |
+| 8.6.3b | Superseded: no generic automatic preparation; use tested manual tips and targeted fixes under R2/R5. |
+| 8.6.4/8.6.5 | R2: real reconnect and transition reliability work, bounded support. |
+| 8.6.6; phase 15 | Consolidated in R6, with relevant physical tests during R1–R4. |
+| 8.7 | R5: plain-English progress, state-aware guidance and essential UI fixes. |
+| 9 | Shelve cleanup/refactoring unless required to fix a specific approved defect. |
+| 11 | R3: minimum safe stock restoration; no dedicated workflow unless required. |
+| 12/13; UI-02B-F | Defer optional file/settings/visual improvements; no undefined release blocker. |
+| 14 | R5: release packaging and documentation. |
+| Earlier C01–C06 / L01–L08 choices | See release choices for disposition; not separate release milestones. |
+
+## Finite release acceptance checklist
+
+- [ ] R1: Guided Rescue physically demonstrated, protected data unchanged,
+  backup verified and supported firmware installed afterwards; limitations clear.
+- [ ] R2: useful supported firmware switching demonstrated, known failures
+  resolved or safely restricted; return to a supported earlier firmware tested.
+- [ ] Existing device, package, write, reconnect and verification safeguards pass
+  relevant positive and negative tests. Unestablished/unsupported operations fail
+  closed. No unsupported hardware or universal firmware/recovery claims.
+- [ ] R3: verified original M-VAVE firmware restoration demonstrated.
+- [ ] R4: authenticated Firmware Hub catalogue/download, SD library and supported
+  downloaded firmware installation demonstrated.
+- [ ] R5: actual installation stages and failed-step guidance understandable;
+  contextual routes, Firmware Tips, 4/5/6 and ESC/recovery return behaviour checked
+  on the actual display. No misleading success, damage or reassurance claims.
+- [ ] Existing useful Inspector, backup creation, logs, help and supported Advanced
+  operations retained and checked. Unsupported raw/experimental write paths are
+  not offered as supported operations; no unsafe alternate entry route.
+- [ ] Supported FM-1 hardware variants tested, or scope explicitly restricted and
+  enforced where technically possible; no claim for untested variants.
+- [ ] Correct release binary, public version, checksums, installation procedure,
+  supported scope, known limitations, credits and licences. M5Launcher install and
+  normal startup demonstrated; no misleading legacy release branding.
+- [ ] User-run combined regression/build/export succeeds; current binary and
+  checksum recorded. Focused physical acceptance and proportionate beta complete;
+  release-blocking defects fixed and affected checks rerun.
+- [ ] Owner approves v1.0. Stop initial release work.
+
+No checklist item is marked passed by this documentation update. Test coverage
+must match risk; do not commission another broad audit or invent extra release
+milestones. Any change to the agreed release scope requires owner approval.
+
+---
+
+## Historical roadmap — preserved evidence, not an active work queue
+
+The original roadmap follows for historical task identifiers, implementation
+records, architecture dependencies and evidence. Its planned/required/blocked
+labels describe the old sequence, not current scheduling. The active R1–R6
+plan above determines release scope; technical authority and safety gates are
+not relaxed by this change. Do not resume the historical sequence automatically.
+
+##### Original roadmap record (pre-10 December scope revision)
+
 This roadmap distinguishes implemented and externally verified work from future
 plans, blocked work and research questions. A roadmap entry is not permission to
 start it. Dependency order or scope may change only through explicit user
@@ -8,7 +180,7 @@ approval.
 Architecture and safety requirements are authoritative in
 [`ARCHITECTURE_DECISIONS.md`](ARCHITECTURE_DECISIONS.md).
 
-## Status definitions
+#### Status definitions
 
 - **COMPLETED / VERIFIED:** Implementation or research is complete and the
   stated verification evidence was observed.
@@ -21,7 +193,7 @@ Architecture and safety requirements are authoritative in
 - **RESEARCH REQUIRED:** Evidence is insufficient for implementation or a
   trustworthy production claim.
 
-## Current sequence
+#### Current sequence
 
 | Task | Status | Scope and verified state | Dependency / gate |
 |---|---|---|---|
@@ -52,7 +224,7 @@ Architecture and safety requirements are authoritative in
 | Phase 4.5 — Read-only inspection results presenter | **COMPLETED / VERIFIED (software)** | Portable non-owning model converts `inspection::Result` plus optional source labels into bounded FILE/IDENTITY/PARTS/SAFETY semantic rows. User-supplied validation evidence records a successful Cardputer ADV build at 122,392 / 327,680 bytes RAM (37.4%) and 1,569,679 / 3,342,336 bytes flash (47.0%), with application SHA-256 `ace30eb3e60ce55d8dc02b1e9505779f98f91d35f973cb9c3b22d575f8921b93`. The submitted excerpt did not independently expose each individual host-test result. | Foundation for Phase 4.6. Physical presenter fit remained unclaimed. |
 | Phase 4.6 — Live read-only firmware inspection interface | **IMPLEMENTED / VALIDATION PENDING** | Browse SD now opens stable file metadata, starts the existing read-only inspection service on Enter, cooperatively accepts Esc cancellation during bounded reads, and renders the Phase 4.5 FILE/IDENTITY/PARTS/SAFETY rows with four-row scrolling and bounded row detail. Demo Inspection and existing SD Flash dispatch remain separate and unchanged. No installation action is exposed. | External host/regression tests, Cardputer ADV build/resource measurement, copy verification and physical 240 × 135 acceptance are required. Stop before Phase 4.7. |
 
-### Task 004D-UI boundary and acceptance
+##### Task 004D-UI boundary and acceptance
 
 Task 004D-UI is a separately approved visual demonstration milestone, not part
 of Task 004D implementation and not a substitute for the later Task 004I full UI
@@ -76,9 +248,9 @@ and controls. Acceptance requires an actual hardware demonstration and user
 feedback; a mockup, host rendering or successful compilation alone is
 insufficient.
 
-## Required recognition-evidence milestone
+#### Required recognition-evidence milestone
 
-### Task 004R — Genuine firmware-family evidence registry research
+##### Task 004R — Genuine firmware-family evidence registry research
 
 **Status:** RESEARCH REQUIRED
 
@@ -100,7 +272,7 @@ Required outputs before a production family rule is accepted include:
 The current empty production registry is the correct state until this evidence
 exists. Synthetic test markers are not production evidence.
 
-## Dependency and safety order
+#### Dependency and safety order
 
 The expected authority path is:
 
@@ -135,7 +307,7 @@ Shrub, JIANT and ChoralRoot packages through final verification. JamesOS remains
 a documented partial result because installation required a manual restart and
 automatic final verification did not complete.
 
-## Capabilities not yet established
+#### Capabilities not yet established
 
 Unless a later verified entry says otherwise, the roadmap does not claim:
 
@@ -153,7 +325,7 @@ Unless a later verified entry says otherwise, the roadmap does not claim:
 - cross-family compatibility;
 - Cardputer Zero support.
 
-## Change control
+#### Change control
 
 Work stops after each approved bounded task. Completion of one dependency does
 not authorise the next task. Update this roadmap only to record observed results,
@@ -162,7 +334,7 @@ into completed capabilities based on intent alone.
 
 <!-- FM1-GOVERNANCE-2026-11 -->
 
-## Product boundaries and UI validation
+#### Product boundaries and UI validation
 
 The M-VAVE FM-1 is the primary hardware target. The firmware-management architecture may accommodate multiple FM-1 firmware families, but new physical devices require an explicit project decision.
 
@@ -177,3 +349,28 @@ UI-02A implementation includes Barlow typography, corrected glyph orientation an
 Future UI milestones, including UI-02B, must preserve one-handed navigation where practical, normal text-entry behaviour, bounded rendering and physical hardware validation.
 
 Maintain evidence-based recognition, trusted recipes, preflight checks and fail-closed behaviour for unknown firmware and unsupported devices.
+
+## Physical recovery acceptance — 2026-12-10
+
+Status: PASS on original FM-1 hardware (JEDEC 0x856014).
+Development build: 8.6.3-r2.
+
+- Verified full flash backup.
+- Successful Guided Rescue using 8.6.3-r1.
+- Verified m-bootloader 2.3-6BC8F45 recognition.
+- Successful post-rescue Shrub V1.27 installation using 8.6.3-r2.
+- Automatic restart and USB reconnection.
+- Final installation verification passed.
+- Sound output and multiple presets physically tested successfully.
+- Protected factory region 0xFF000–0xFFFFF unchanged throughout.
+- Recovery completed without an external FM-1 installer.
+
+Protected region SHA-256:
+f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6
+
+Accepted firmware binary SHA-256:
+82d2160a60f133e7278dbbdc24f136fa478245fbcac32d4b286c0856d101f286
+
+End-to-end recovery accepted on the tested hardware variant.
+Other hardware variants remain unverified.
+No further Rescue development required unless a genuine defect is identified.

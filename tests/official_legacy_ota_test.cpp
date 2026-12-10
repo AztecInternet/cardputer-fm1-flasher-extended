@@ -110,6 +110,7 @@ const char *capability_name(ota::CapabilityObservation observation) {
         case ota::CAPABILITY_MALFORMED: return "MALFORMED";
         case ota::CAPABILITY_UNSUPPORTED: return "UNSUPPORTED";
         case ota::CAPABILITY_TRANSPORT_FAILED: return "TRANSPORT_FAILED";
+        case ota::CAPABILITY_RESCUE_LOADER: return "RESCUE_LOADER";
         default: return "NOT_OBSERVED";
     }
 }
@@ -239,6 +240,61 @@ bool mode_selection_branches() {
     t.force_confirmed = true; CHECK(expect_mode(community.package, community.config, t, ota::MODE_COMMUNITY, &s));
     t.identity = "FM-1_722"; t.force_confirmed = false; CHECK(expect_mode(community.package, community.config, t, ota::MODE_COMMUNITY, &s));
     t.capability_status = ota::CAPABILITY_TRANSPORT_FAILED; CHECK(!ota::select_mode(community.package, community.config, t, &s));
+    t = {}; t.identity = "ota-FM-1_900"; t.capability_status = ota::CAPABILITY_RESCUE_LOADER;
+    t.rescue_loader = true;
+    CHECK(expect_mode(community.package, community.config, t, ota::MODE_LOADER, &s));
+    t.rescue_loader = false;
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+
+    t.force_confirmed = true;
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+    t.force_confirmed = false;
+
+    t.capability_status = ota::CAPABILITY_TIMED_OUT;
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+
+    t.capability_status = ota::CAPABILITY_MALFORMED;
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+
+    t.rescue_loader = true;
+    t.capability_status = ota::CAPABILITY_TIMED_OUT;
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+
+    t.capability_status = ota::CAPABILITY_RESCUE_LOADER;
+    t.identity = "ota-FM-1_901";
+    CHECK(!ota::select_mode(community.package, community.config, t, &s));
+
+    t.identity = "ota-FM-1_900";
+    CHECK(!ota::select_mode(open.package, open.config, t, &s));
+
+    t = {};
+    t.identity = "ota-FM-1_901";
+    t.capability_status = ota::CAPABILITY_TIMED_OUT;
+    CHECK(expect_mode(community.package, community.config, t, ota::MODE_LOADER, &s));
+    return true;
+}
+
+bool rescue_loader_starts_application_without_package_loader_stage() {
+    Fixture f("FM-1_901");
+    ota::TargetObservation target;
+    target.identity = "ota-FM-1_900";
+    target.capability_status = ota::CAPABILITY_RESCUE_LOADER;
+    target.rescue_loader = true;
+    ota::Selection selection;
+    CHECK(ota::select_mode(f.package, f.config, target, &selection));
+    CHECK(selection.mode == ota::MODE_LOADER);
+    ota::Session session;
+    ota::Action action;
+    CHECK(session.begin(f.package, f.config, selection, 0, &action));
+    auto id = identity("ota-FM-1_900");
+    CHECK(session.receive(id.data(), id.size(), 1, &action));
+    CHECK(session.state() == ota::STATE_APPLICATION_TRANSFER);
+    CHECK(action.type == ota::ACTION_SEND_FRAME && action.length == 6);
+    auto request_bytes = request(1, 0, 32);
+    CHECK(session.receive(request_bytes.data(), request_bytes.size(), 2, &action));
+    ota::Packet response;
+    CHECK(action_packet(action, &response));
+    CHECK(response.command == 0x30 && response.length == 40);
     return true;
 }
 
@@ -667,6 +723,7 @@ int main() {
     run("MIDI discovery and re-enumeration generation", midi_discovery_and_reenumeration_generation);
     run("fragmented multiple and unrelated MIDI", fragmented_multiple_and_unrelated_midi);
     run("mode selection branches", mode_selection_branches);
+    run("rescue loader direct application sequence", rescue_loader_starts_application_without_package_loader_stage);
     run("migration restrictions", migration_restrictions);
     run("tagged complete sequence and opaque read", tagged_complete_sequence_and_opaque_read);
     run("community completion loader and source failures", community_completion_wrong_loader_and_source_failures);

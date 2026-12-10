@@ -16,6 +16,18 @@ void digest_hex(const fm1pkg::Digest &digest, char out[65]) {
     }
 }
 
+bool same_ascii_case_insensitive(const char *a, const char *b) {
+    if (!a || !b) return false;
+    while (*a && *b) {
+        char ca = *a >= 'A' && *a <= 'Z' ? *a - 'A' + 'a' : *a;
+        char cb = *b >= 'A' && *b <= 'Z' ? *b - 'A' + 'a' : *b;
+        if (ca != cb) return false;
+        ++a;
+        ++b;
+    }
+    return *a == *b;
+}
+
 }  // namespace
 
 bool prepare_package(fw::Stream &source, const char *filename,
@@ -74,12 +86,14 @@ bool prepare_package(fw::Stream &source, const char *filename,
 
 TargetReport assess_target(uint16_t vid, uint16_t pid, const char *identity,
                            CapabilityStatus capability,
-                           const ota_capability::Capability *capability_data) {
+                           const ota_capability::Capability *capability_data,
+                           const ota_capability::BootloaderInfo *bootloader_data) {
     TargetReport report;
     report.vid = vid;
     report.pid = pid;
     report.capability = capability;
     if (capability_data) report.capability_data = *capability_data;
+    if (bootloader_data) report.bootloader_data = *bootloader_data;
     copy_text(report.identity, sizeof report.identity, identity);
     if (identity && identity[0] && strlen(identity) < sizeof report.identity) {
         report.identity_valid = true;
@@ -101,6 +115,18 @@ TargetReport assess_target(uint16_t vid, uint16_t pid, const char *identity,
         copy_text(report.method, sizeof report.method, "Reference tagged selection");
         copy_text(report.reason, sizeof report.reason,
                   "Valid 0x31 response; package-specific tagged compatibility remains separate");
+    } else if (capability == CAPABILITY_RESCUE_LOADER &&
+               strcmp(report.identity, "ota-FM-1_900") == 0 && bootloader_data &&
+               bootloader_data->protocol_version == 1 && bootloader_data->kind == 1 &&
+               bootloader_data->flags == 1 && bootloader_data->chip_key == 0x980F &&
+               bootloader_data->flash_size == 1048576 &&
+               (bootloader_data->jedec_id == 0x856014 ||
+                bootloader_data->jedec_id == 0xB36014) &&
+               same_ascii_case_insensitive(bootloader_data->version, "2.3-6bc8f45")) {
+        report.status = TARGET_RESCUE_LOADER_OBSERVED;
+        copy_text(report.method, sizeof report.method, "Verified rescue bootloader");
+        copy_text(report.reason, sizeof report.reason,
+                  "m-bootloader 2.3 rescue MIDI mode verified by read-only command 0x12");
     } else {
         copy_text(report.reason, sizeof report.reason,
                   "OTA capability result is not suitable for installation preparation");
@@ -130,6 +156,7 @@ bool select_installation(const fm1_fwsc_package::Package &package,
     observation.identity = target.identity;
     observation.force_confirmed = force_confirmed;
     observation.capability = target.capability_data;
+    observation.rescue_loader = target.status == TARGET_RESCUE_LOADER_OBSERVED;
     switch (target.capability) {
         case CAPABILITY_VALID:
             observation.capability_status = official_legacy_ota::CAPABILITY_VALID;
@@ -146,6 +173,9 @@ bool select_installation(const fm1_fwsc_package::Package &package,
         case CAPABILITY_TRANSPORT_FAILED:
             observation.capability_status = official_legacy_ota::CAPABILITY_TRANSPORT_FAILED;
             break;
+        case CAPABILITY_RESCUE_LOADER:
+            observation.capability_status = official_legacy_ota::CAPABILITY_RESCUE_LOADER;
+            break;
         default:
             observation.capability_status = official_legacy_ota::CAPABILITY_NOT_OBSERVED;
             break;
@@ -156,7 +186,8 @@ bool select_installation(const fm1_fwsc_package::Package &package,
 bool preparation_ready(const PackageReport &package, const TargetReport &target) {
     return package.status == PACKAGE_PREPARED_CANDIDATE &&
            (target.status == TARGET_TIMEOUT_OBSERVED ||
-            target.status == TARGET_TAGGED_OBSERVED);
+            target.status == TARGET_TAGGED_OBSERVED ||
+            target.status == TARGET_RESCUE_LOADER_OBSERVED);
 }
 
 ConfirmationState confirm_transition(ConfirmationState state, ConfirmationInput input,
@@ -176,6 +207,7 @@ const char *target_status_name(TargetStatus status) {
     switch (status) {
         case TARGET_TIMEOUT_OBSERVED: return "TIMEOUT OBSERVED";
         case TARGET_TAGGED_OBSERVED: return "TAGGED OBSERVED";
+        case TARGET_RESCUE_LOADER_OBSERVED: return "RESCUE LOADER VERIFIED";
         default: return "BLOCKED";
     }
 }
@@ -187,6 +219,7 @@ const char *capability_status_name(CapabilityStatus status) {
         case CAPABILITY_MALFORMED: return "MALFORMED 0x31 RESPONSE";
         case CAPABILITY_UNSUPPORTED: return "UNSUPPORTED 0x31 VALUES";
         case CAPABILITY_TRANSPORT_FAILED: return "0x31 TRANSPORT FAILED";
+        case CAPABILITY_RESCUE_LOADER: return "RESCUE LOADER VERIFIED";
         default: return "NOT QUERIED";
     }
 }

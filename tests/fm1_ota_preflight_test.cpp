@@ -210,6 +210,46 @@ bool community_selection_and_capability_handoff() {
     return true;
 }
 
+bool verified_rescue_loader_selects_direct_application_mode() {
+    MemoryStream stream = package_with_identity("FM-1_901");
+    fm1_ota_preflight::Workspace workspace;
+    fm1_ota_preflight::PackageReport report;
+    fm1_fwsc_package::Package package;
+    CHECK(fm1_ota_preflight::prepare_package(stream, "shrub.fwsc", &report,
+                                             &workspace, {}, &package));
+    ota_capability::BootloaderInfo bootloader;
+    bootloader.protocol_version = 1;
+    bootloader.kind = 1;
+    bootloader.flags = 1;
+    bootloader.chip_key = 0x980F;
+    bootloader.flash_size = 1048576;
+    bootloader.jedec_id = 0x856014;
+    snprintf(bootloader.version, sizeof bootloader.version, "2.3-6BC8F45");
+    const auto target = fm1_ota_preflight::assess_target(
+        0x1209, 0x0001, "ota-FM-1_900",
+        fm1_ota_preflight::CAPABILITY_RESCUE_LOADER, nullptr, &bootloader);
+    CHECK(target.status == fm1_ota_preflight::TARGET_RESCUE_LOADER_OBSERVED);
+    CHECK(fm1_ota_preflight::preparation_ready(report, target));
+    official_legacy_ota::SessionConfig config;
+    official_legacy_ota::Selection selection;
+    CHECK(fm1_ota_preflight::select_installation(package, target, false,
+                                                 &config, &selection));
+    CHECK(selection.mode == official_legacy_ota::MODE_LOADER);
+    CHECK(strcmp(selection.target_identity, "ota-FM-1_900") == 0);
+
+    bootloader.kind = 2;
+    const auto stage = fm1_ota_preflight::assess_target(
+        0x1209, 0x0001, "ota-FM-1_900",
+        fm1_ota_preflight::CAPABILITY_RESCUE_LOADER, nullptr, &bootloader);
+    CHECK(stage.status == fm1_ota_preflight::TARGET_BLOCKED);
+    bootloader.kind = 1;
+    const auto other_loader = fm1_ota_preflight::assess_target(
+        0x1209, 0x0001, "ota-FM-1_901",
+        fm1_ota_preflight::CAPABILITY_RESCUE_LOADER, nullptr, &bootloader);
+    CHECK(other_loader.status == fm1_ota_preflight::TARGET_BLOCKED);
+    return true;
+}
+
 bool unavailable_metadata_and_stock_restore_are_specific() {
     MemoryStream open_stream = valid_package();
     fm1_ota_preflight::Workspace workspace;
@@ -621,6 +661,7 @@ int main(int argc, char **argv) {
     run("valid package selection and preflight", valid_selection_and_preflight);
     run("prepared package retains source and revision", prepared_package_retains_source_and_revision);
     run("community selection and capability handoff", community_selection_and_capability_handoff);
+    run("verified rescue loader direct application mode", verified_rescue_loader_selects_direct_application_mode);
     run("unavailable metadata and stock restore are specific", unavailable_metadata_and_stock_restore_are_specific);
     run("invalid FWSC rejection", invalid_fwsc_rejected);
     run("unsupported package identity rejection", unsupported_package_identity_rejected);

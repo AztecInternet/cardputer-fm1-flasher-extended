@@ -36,13 +36,17 @@ std::vector<uint8_t> pack7(const std::vector<uint8_t> &raw) {
     return out;
 }
 
-std::vector<uint8_t> frame_for(std::vector<uint8_t> payload) {
-    std::vector<uint8_t> raw = {0, 89, 0x31, (uint8_t)payload.size(), 0, 0};
+std::vector<uint8_t> frame_for(uint8_t command, std::vector<uint8_t> payload) {
+    std::vector<uint8_t> raw = {0, 89, command, (uint8_t)payload.size(), 0, 0};
     raw.insert(raw.end(), payload.begin(), payload.end());
     uint8_t sum = 0;
     for (uint8_t byte : payload) sum = (uint8_t)(sum + byte);
     raw.push_back((uint8_t)~sum);
     return pack7(raw);
+}
+
+std::vector<uint8_t> frame_for(std::vector<uint8_t> payload) {
+    return frame_for(0x31, payload);
 }
 
 std::vector<uint8_t> capability_payload(uint8_t protocol = 1, uint8_t family = 7, uint8_t updater = 1,
@@ -127,6 +131,50 @@ bool malformed_fields() {
     return true;
 }
 
+bool exact_refusal_is_distinct_from_malformed() {
+    ota_capability::Capability cap;
+    const std::vector<uint8_t> refused = frame_for(0, {1});
+    CHECK(ota_capability::parse_response(refused.data(), refused.size(), &cap) ==
+          ota_capability::PARSE_REFUSED);
+    const std::vector<uint8_t> wrong_body = frame_for(0, {2});
+    CHECK(ota_capability::parse_response(wrong_body.data(), wrong_body.size(), &cap) ==
+          ota_capability::PARSE_MALFORMED);
+    return true;
+}
+
+bool bootloader_info_is_strictly_parsed() {
+    std::vector<uint8_t> payload(41, 0);
+    memcpy(payload.data(), "MBOOT", 5);
+    payload[5] = 1;
+    payload[6] = 1;
+    payload[7] = 1;
+    payload[8] = 0x0F;
+    payload[9] = 0x98;
+    payload[10] = 0x00;
+    payload[11] = 0x00;
+    payload[12] = 0x10;
+    payload[13] = 0x00;
+    payload[14] = 0x14;
+    payload[15] = 0x60;
+    payload[16] = 0x85;
+    memcpy(payload.data() + 28, "2.3-6bc8f45", 12);
+    ota_capability::BootloaderInfo info;
+    std::vector<uint8_t> frame = frame_for(0x12, payload);
+    CHECK(ota_capability::parse_bootloader_info(frame.data(), frame.size(), &info));
+    CHECK(info.protocol_version == 1 && info.kind == 1 && info.flags == 1);
+    CHECK(info.chip_key == 0x980F && info.flash_size == 1048576);
+    CHECK(info.jedec_id == 0x856014);
+    CHECK(strcmp(info.version, "2.3-6bc8f45") == 0);
+
+    payload[6] = 2;
+    frame = frame_for(0x12, payload);
+    CHECK(ota_capability::parse_bootloader_info(frame.data(), frame.size(), &info));
+    payload[0] = 'X';
+    frame = frame_for(0x12, payload);
+    CHECK(!ota_capability::parse_bootloader_info(frame.data(), frame.size(), &info));
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) {
         passed++;
@@ -145,6 +193,8 @@ int main() {
     run("invalid framing and checksum", invalid_framing_and_checksum);
     run("unsupported values", unsupported_values);
     run("malformed fields", malformed_fields);
+    run("exact refusal is distinct from malformed", exact_refusal_is_distinct_from_malformed);
+    run("bootloader info is strictly parsed", bootloader_info_is_strictly_parsed);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }
