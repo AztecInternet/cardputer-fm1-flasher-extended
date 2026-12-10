@@ -8,6 +8,7 @@ namespace {
 
 static constexpr uint32_t IO_SLICE_MS = 250;
 static constexpr uint32_t WRITE_TIMEOUT_MS = 5000;
+static constexpr uint32_t DISCONNECT_CONFIRM_MS = 20;
 
 size_t event_count(uint8_t cin) {
     if (cin == 0x04 || cin == 0x07) return 3;
@@ -218,7 +219,22 @@ Result Adapter::send_frame(const uint8_t *sysex, size_t length) {
         const IoResult result = link_.write(usb_midi + sent, usb_length - sent,
                                             WRITE_TIMEOUT_MS, &moved);
         if (result == IO_DISCONNECTED) return disconnected();
-        if (result != IO_OK) return io_failure(result);
+        if (result != IO_OK) {
+            // A firmware handover can complete the USB transfer with a generic
+            // host error just before the asynchronous detach event becomes
+            // visible. Only reclassify that error when the link independently
+            // confirms the device has gone; a persistent I/O error remains
+            // terminal and the session still decides whether this protocol
+            // state is safe to reconnect.
+            if (result == IO_FAILED) {
+                if (link_.connected()) {
+                    const IoResult observed = link_.delay_ms(DISCONNECT_CONFIRM_MS);
+                    if (observed != IO_OK) return io_failure(observed);
+                }
+                if (!link_.connected()) return disconnected();
+            }
+            return io_failure(result);
+        }
         if (moved == 0 || moved > usb_length - sent || moved % 4 != 0)
             return io_failure(IO_FAILED);
         sent += moved;

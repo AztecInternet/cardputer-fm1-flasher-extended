@@ -67,15 +67,23 @@ std::vector<uint8_t> make_fwsc(const char *identity, std::vector<Component> comp
     memcpy(physical.data() + 960, logical.data() + 940, logical.size() - 940); return physical;
 }
 
+std::vector<uint8_t> fixture_loader(const char *identity) {
+    auto data = bytes(777, 5);
+    if (identity) {
+        memcpy(data.data() + 64, identity, strlen(identity) + 1);
+    }
+    return data;
+}
+
 struct Fixture {
     MemoryStream stream;
     fm1_fwsc_package::Workspace workspace;
     fm1_fwsc_package::Package package;
     ota::SessionConfig config;
     explicit Fixture(const char *identity = "FM1_OFFICIAL_OPEN", bool type101 = true,
-                     bool official_loader = false)
+                     bool official_loader = false, const char *loader_identity = nullptr)
         : stream(make_fwsc(identity, {{"flash.bin",0,bytes(0x4000,3)},
-                                     {"ota.bin",100,bytes(777,5)},
+                                     {"ota.bin",100,fixture_loader(loader_identity)},
                                      {"opaque.bin",101,type101 ? bytes(733,9) : std::vector<uint8_t>{}}},
                            official_loader)) {
         char error[128] = {};
@@ -546,6 +554,84 @@ public:
     }
 };
 
+class CommunityHandoverLink : public transport::Link {
+public:
+    explicit CommunityHandoverLink(bool detach_after_failure)
+        : detach_after_failure_(detach_after_failure) {}
+
+    std::vector<std::vector<uint8_t>> replies;
+    size_t next_reply = 0;
+    std::vector<uint8_t> usb_reply;
+    size_t usb_reply_at = 0;
+    uint32_t now = 0;
+    int opens = 0;
+    int writes = 0;
+    int disconnects = 0;
+    bool connected_value = false;
+
+    transport::IoResult open(uint32_t) override {
+        ++opens;
+        connected_value = true;
+        return transport::IO_OK;
+    }
+    void close() override { connected_value = false; }
+    bool connected() const override { return connected_value; }
+    transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {
+        ++writes;
+        if (writes == 3) {
+            *moved = 0;
+            return transport::IO_FAILED;
+        }
+        *moved = length;
+        return transport::IO_OK;
+    }
+    transport::IoResult read(uint8_t *out, size_t capacity, uint32_t timeout,
+                             size_t *received) override {
+        if (detach_after_failure_ &&
+            usb_reply_at >= usb_reply.size() &&
+            next_reply + 1 == replies.size() && opens < 3) {
+            now += timeout;
+            *received = 0;
+            return transport::IO_TIMED_OUT;
+        }
+        if (usb_reply_at >= usb_reply.size() && next_reply >= replies.size()) {
+            now += timeout;
+            *received = 0;
+            return transport::IO_TIMED_OUT;
+        }
+        if (usb_reply_at >= usb_reply.size()) {
+            usb_reply.assign(transport::MAX_USB_MIDI_BYTES, 0);
+            size_t usb_n = 0;
+            if (!transport::packetize(replies[next_reply].data(), replies[next_reply].size(),
+                                      usb_reply.data(), usb_reply.size(), &usb_n))
+                return transport::IO_FAILED;
+            usb_reply.resize(usb_n);
+            usb_reply_at = 0;
+            ++next_reply;
+        }
+        size_t take = usb_reply.size() - usb_reply_at;
+        if (take > capacity) take = capacity - capacity % 4;
+        if (!take) return transport::IO_FAILED;
+        memcpy(out, usb_reply.data() + usb_reply_at, take);
+        usb_reply_at += take;
+        *received = take;
+        return transport::IO_OK;
+    }
+    uint32_t now_ms() const override { return now; }
+    bool cancelled() const override { return false; }
+    transport::IoResult delay_ms(uint32_t duration) override {
+        now += duration;
+        if (writes == 3 && detach_after_failure_ && connected_value) {
+            connected_value = false;
+            ++disconnects;
+        }
+        return transport::IO_OK;
+    }
+
+private:
+    bool detach_after_failure_;
+};
+
 class NoisyApplicationLink : public transport::Link {
 public:
     std::vector<uint8_t> identity_reply;
@@ -647,6 +733,50 @@ bool write_side_disconnect_enters_reconnect_wait() {
     return true;
 }
 
+bool community_updater_io_failure_handover_continues_after_verified_reconnect() {
+    Fixture f("FM-1_901", true, false, "ota-FM-1_901");
+    ota::Selection s = selection(f, "FM-1_918", ota::CAPABILITY_TIMED_OUT);
+    CHECK(s.mode == ota::MODE_COMMUNITY);
+    CHECK(strcmp(s.loader_identity, "ota-FM-1_901") == 0);
+
+    CommunityHandoverLink link(true);
+    link.replies.push_back(identity("FM-1_918"));
+    link.replies.push_back(request(1, 0, 32));
+    link.replies.push_back(identity("ota-FM-1_901"));
+    link.replies.push_back(request(2, 0, 32));
+    link.replies.push_back(request(3, ota::APPLICATION_FINISH, 8));
+    link.replies.push_back(identity("FM-1_901"));
+
+    ota::Session session;
+    transport::Adapter adapter(link);
+    CHECK(adapter.start(&session, f.package, f.config, s, 1000) ==
+          transport::RESULT_COMPLETE);
+    CHECK(session.state() == ota::STATE_COMPLETE);
+    CHECK(session.failure() == ota::FAILURE_NONE);
+    CHECK(link.disconnects == 1);
+    CHECK(link.opens == 3);
+    CHECK(link.next_reply == link.replies.size());
+    return true;
+}
+
+bool persistent_write_io_failure_remains_terminal() {
+    Fixture f("FM-1_901", true, false, "ota-FM-1_901");
+    ota::Selection s = selection(f, "FM-1_918", ota::CAPABILITY_TIMED_OUT);
+    CommunityHandoverLink link(false);
+    link.replies.push_back(identity("FM-1_918"));
+    link.replies.push_back(request(1, 0, 32));
+
+    ota::Session session;
+    transport::Adapter adapter(link);
+    CHECK(adapter.start(&session, f.package, f.config, s, 1000) ==
+          transport::RESULT_IO_FAILED);
+    CHECK(link.disconnects == 0);
+    CHECK(link.opens == 1);
+    CHECK(link.writes == 3);
+    CHECK(link.next_reply == link.replies.size());
+    return true;
+}
+
 bool transport_partial_disconnect_and_repeated_cleanup() {
     Fixture f; ota::Selection s = selection(f, "FM1_OFFICIAL_OPEN", ota::CAPABILITY_VALID);
     ota::Session session; FakeLink partial; partial.maximum_write = 4;
@@ -735,6 +865,8 @@ int main() {
     run("reconnect progress while waiting and verifying", reconnect_progress_is_reported_while_waiting_and_verifying);
     run("transport partial disconnect and repeated cleanup", transport_partial_disconnect_and_repeated_cleanup);
     run("write-side disconnect enters reconnect wait", write_side_disconnect_enters_reconnect_wait);
+    run("community updater IO failure handover continues", community_updater_io_failure_handover_continues_after_verified_reconnect);
+    run("persistent write IO failure remains terminal", persistent_write_io_failure_remains_terminal);
     run("unrelated MIDI and UI polling preserve transfer deadline", unrelated_midi_and_ui_polling_do_not_extend_transfer_deadline);
     printf("%d passed, %d failed\n", passed, failed); return failed ? 1 : 0;
 }

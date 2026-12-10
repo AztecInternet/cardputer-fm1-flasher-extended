@@ -95,7 +95,7 @@ Navigation index only; verify in source.
 - `src/official_legacy_ota_hardware.cpp` — 57 lines
 - `src/official_legacy_ota_hardware.h` — 33 lines
 - `src/official_legacy_ota_hardware_usb.cpp` — 31 lines
-- `src/official_legacy_ota_transport.cpp` — 404 lines
+- `src/official_legacy_ota_transport.cpp` — 420 lines
 - `src/official_legacy_ota_transport.h` — 154 lines
 - `src/operation_log_support.cpp` — 68 lines
 - `src/operation_log_support.h` — 13 lines
@@ -160,7 +160,7 @@ Navigation index only; verify in source.
 - `tests/installation_log_viewer_test.cpp` — 105 lines
 - `tests/installation_ui_test.cpp` — 216 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 42 lines
-- `tests/official_legacy_ota_test.cpp` — 740 lines
+- `tests/official_legacy_ota_test.cpp` — 872 lines
 - `tests/ota_capability_test.cpp` — 200 lines
 - `tests/preflight_test.cpp` — 652 lines
 - `tests/recipe_test.cpp` — 387 lines

@@ -1277,25 +1277,25 @@ Includes: `official_legacy_ota_hardware.h`, `uboot_host.h`, `uboot_host_legacy_o
 - L6: `namespace official_legacy_ota_hardware {`
 - L22: `official_legacy_ota_transport::Adapter adapter(link);`
 
-### `src/official_legacy_ota_transport.cpp` (404 lines)
+### `src/official_legacy_ota_transport.cpp` (420 lines)
 Includes: `official_legacy_ota_transport.h`, `string.h`
 - L5: `namespace official_legacy_ota_transport {`
-- L12: `size_t event_count(uint8_t cin) {`
-- L57: `uint32_t ConnectionGeneration::attached() {`
-- L66: `void ConnectionGeneration::detached() {`
-- L72: `void ConnectionGeneration::opened() {`
-- L77: `void ConnectionGeneration::closed() {`
-- L82: `bool ConnectionGeneration::current() const {`
-- L112: `void Decoder::reset() {`
-- L193: `void Adapter::close() {`
-- L203: `void Adapter::notify(Event event) {`
-- L207: `Result Adapter::send_frame(const uint8_t *sysex, size_t length) {`
-- L229: `Result Adapter::process_action() {`
-- L265: `Result Adapter::pump() {`
-- L347: `Result Adapter::disconnected() {`
-- L362: `Result Adapter::io_failure(IoResult result) {`
-- L377: `const char *result_text(Result result) {`
-- L392: `const char *event_text(Event event) {`
+- L13: `size_t event_count(uint8_t cin) {`
+- L58: `uint32_t ConnectionGeneration::attached() {`
+- L67: `void ConnectionGeneration::detached() {`
+- L73: `void ConnectionGeneration::opened() {`
+- L78: `void ConnectionGeneration::closed() {`
+- L83: `bool ConnectionGeneration::current() const {`
+- L113: `void Decoder::reset() {`
+- L194: `void Adapter::close() {`
+- L204: `void Adapter::notify(Event event) {`
+- L208: `Result Adapter::send_frame(const uint8_t *sysex, size_t length) {`
+- L245: `Result Adapter::process_action() {`
+- L281: `Result Adapter::pump() {`
+- L363: `Result Adapter::disconnected() {`
+- L378: `Result Adapter::io_failure(IoResult result) {`
+- L393: `const char *result_text(Result result) {`
+- L408: `const char *event_text(Event event) {`
 
 ### `src/official_legacy_ota_transport.h` (154 lines)
 Includes: `stddef.h`, `stdint.h`, `official_legacy_ota.h`
@@ -2382,7 +2382,7 @@ Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L25: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (740 lines)
+### `tests/official_legacy_ota_test.cpp` (872 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -2391,29 +2391,29 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L30: `struct Component { const char *name; uint16_t type; std::vector<uint8_t> data; };`
 - L32: `void put32(std::vector<uint8_t> &b, size_t at, uint32_t v) {`
 - L35: `std::vector<uint8_t> bytes(size_t n, uint8_t seed) {`
-- L70: `struct Fixture {`
-- L90: `std::vector<uint8_t> frame(uint8_t cmd, const std::vector<uint8_t> &payload = {}) {`
-- L96: `std::vector<uint8_t> request(uint8_t seq, uint32_t address, uint32_t n) {`
-- L99: `std::vector<uint8_t> capability(const ota::SessionConfig &c, bool good = true) {`
-- L106: `const char *capability_name(ota::CapabilityObservation observation) {`
-- L146: `bool framing_vectors_and_maximum_response() {`
-- L173: `bool midi_discovery_and_reenumeration_generation() {`
-- L201: `bool fragmented_multiple_and_unrelated_midi() {`
-- L225: `bool mode_selection_branches() {`
-- L277: `bool rescue_loader_starts_application_without_package_loader_stage() {`
-- L301: `bool migration_restrictions() {`
-- L312: `bool tagged_complete_sequence_and_opaque_read() {`
-- L331: `bool community_completion_wrong_loader_and_source_failures() {`
-- L345: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L365: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L396: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L438: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L464: `class FakeLink : public transport::Link {`
-- L471: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L475: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
-- L484: `class ActiveDisconnectLink : public transport::Link {`
-- L495: `transport::IoResult open(uint32_t timeout) override {`
-- L506: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L70: `std::vector<uint8_t> fixture_loader(const char *identity) {`
+- L78: `struct Fixture {`
+- L98: `std::vector<uint8_t> frame(uint8_t cmd, const std::vector<uint8_t> &payload = {}) {`
+- L104: `std::vector<uint8_t> request(uint8_t seq, uint32_t address, uint32_t n) {`
+- L107: `std::vector<uint8_t> capability(const ota::SessionConfig &c, bool good = true) {`
+- L114: `const char *capability_name(ota::CapabilityObservation observation) {`
+- L154: `bool framing_vectors_and_maximum_response() {`
+- L181: `bool midi_discovery_and_reenumeration_generation() {`
+- L209: `bool fragmented_multiple_and_unrelated_midi() {`
+- L233: `bool mode_selection_branches() {`
+- L285: `bool rescue_loader_starts_application_without_package_loader_stage() {`
+- L309: `bool migration_restrictions() {`
+- L320: `bool tagged_complete_sequence_and_opaque_read() {`
+- L339: `bool community_completion_wrong_loader_and_source_failures() {`
+- L353: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L373: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L404: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L446: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L472: `class FakeLink : public transport::Link {`
+- L479: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L483: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L492: `class ActiveDisconnectLink : public transport::Link {`
+- L503: `transport::IoResult open(uint32_t timeout) override {`
 
 ### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`
