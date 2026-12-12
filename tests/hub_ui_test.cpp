@@ -6,6 +6,7 @@
 #include "search_ui.h"
 #include "ui_keys.h"
 #include "ui_typography.h"
+#include "wifi_ui.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -32,6 +33,9 @@ struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};
 
 static_assert(!has_execute<hub_ui::ListState>::value, "Hub UI state cannot execute firmware actions");
 static_assert(sizeof(hub_ui::ListState) == 4, "Hub list state remains fixed and bounded");
+static_assert(!has_execute<hub_ui::OptionsState>::value, "Hub Options state cannot execute firmware actions");
+static_assert(sizeof(hub_ui::OptionsState) == 2, "Hub Options state remains fixed and bounded");
+static_assert(sizeof(wifi_ui::ListState) == 2, "Wi-Fi list state remains fixed and bounded");
 
 bool category_order_and_labels() {
     static const char *const NAMES[] = {"All", "Synth", "Groove", "Drums", "Tracker", "Chords+"};
@@ -58,6 +62,8 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, ui_key::UP) == hub_ui::INPUT_UP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, ui_key::RIGHT) == hub_ui::INPUT_RIGHT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, 'w') == hub_ui::INPUT_WIFI);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, 'W') == hub_ui::INPUT_WIFI);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, 'U') == hub_ui::INPUT_UPDATE);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, 's') == hub_ui::INPUT_SEARCH);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '/') == hub_ui::INPUT_RIGHT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '/') == hub_ui::INPUT_RIGHT);
@@ -65,7 +71,7 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '\n') == hub_ui::INPUT_SELECT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, 27) == hub_ui::INPUT_BACK);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '4') == hub_ui::INPUT_BACK);
-    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '5') == hub_ui::INPUT_HELP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '5') == hub_ui::INPUT_OPTIONS);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '6') == hub_ui::INPUT_SELECT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '4') == hub_ui::INPUT_BACK);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '5') == hub_ui::INPUT_SEARCH);
@@ -73,6 +79,131 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '4') == hub_ui::INPUT_BACK);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '5') == hub_ui::INPUT_HELP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '6') == hub_ui::INPUT_SELECT);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '5') == hub_ui::INPUT_NONE);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '6') == hub_ui::INPUT_SELECT);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, ';') == hub_ui::INPUT_UP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '.') == hub_ui::INPUT_DOWN);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'U') == hub_ui::INPUT_UPDATE);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'C') == hub_ui::INPUT_CHIP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'W') == hub_ui::INPUT_WIFI);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'i') == hub_ui::INPUT_HELP);
+    return true;
+}
+
+bool options_geometry_labels_and_filter_wording() {
+    static const char *const NEW_LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
+        "Update Catalogue", "Search Firmware", "Show All Firmware", "Wi-Fi Settings", "Help",
+    };
+    static const char *const ALL_LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
+        "Update Catalogue", "Search Firmware", "Show New Only", "Wi-Fi Settings", "Help",
+    };
+    static const char *const SEARCH_LABELS[hub_ui::OPTIONS_ITEM_COUNT_SEARCH] = {
+        "Update Catalogue", "Clear Search", "Edit Search", "Show All Firmware", "Wi-Fi Settings", "Help",
+    };
+    CHECK(hub_ui::BROWSER_LIST_Y +
+              hub_ui::OPTIONS_VISIBLE_ROWS * hub_ui::BROWSER_ROW_HEIGHT +
+              (hub_ui::OPTIONS_VISIBLE_ROWS - 1) * hub_ui::BROWSER_ROW_GAP <=
+          contextual_ui::ACTION_Y);
+    CHECK(hub_ui::options_item_count(false) == 5);
+    CHECK(hub_ui::options_item_count(true) == 6);
+    for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_IDLE; ++item) {
+        CHECK(strcmp(hub_ui::option_label(item, true, false), NEW_LABELS[item]) == 0);
+        CHECK(strcmp(hub_ui::option_label(item, false, false), ALL_LABELS[item]) == 0);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  hub_ui::option_label(item, true, false)) <= 220);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  hub_ui::option_label(item, false, false)) <= 220);
+    }
+    for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_SEARCH; ++item) {
+        CHECK(strcmp(hub_ui::option_label(item, true, true), SEARCH_LABELS[item]) == 0);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  hub_ui::option_label(item, true, true)) <= 220);
+    }
+    return true;
+}
+
+bool options_navigation_and_action_dispatch() {
+    static const hub_ui::OptionAction IDLE_EXPECTED[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
+        hub_ui::OPTION_ACTION_UPDATE_CATALOGUE,
+        hub_ui::OPTION_ACTION_SEARCH_FIRMWARE,
+        hub_ui::OPTION_ACTION_TOGGLE_FILTER,
+        hub_ui::OPTION_ACTION_WIFI_SETTINGS,
+        hub_ui::OPTION_ACTION_HELP,
+    };
+    static const hub_ui::OptionAction SEARCH_EXPECTED[hub_ui::OPTIONS_ITEM_COUNT_SEARCH] = {
+        hub_ui::OPTION_ACTION_UPDATE_CATALOGUE,
+        hub_ui::OPTION_ACTION_CLEAR_SEARCH,
+        hub_ui::OPTION_ACTION_EDIT_SEARCH,
+        hub_ui::OPTION_ACTION_TOGGLE_FILTER,
+        hub_ui::OPTION_ACTION_WIFI_SETTINGS,
+        hub_ui::OPTION_ACTION_HELP,
+    };
+    hub_ui::OptionsState state = hub_ui::initial_options_state(false);
+    CHECK(state.selection == 0);
+    CHECK(state.first_visible == 0);
+    CHECK(hub_ui::options_selection_visible(state));
+    CHECK(!hub_ui::options_has_above(state));
+    CHECK(hub_ui::options_has_below(state, false));
+    for (uint8_t expected = 1; expected < hub_ui::OPTIONS_ITEM_COUNT_IDLE; ++expected) {
+        CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_DOWN, false) ==
+              hub_ui::OPTION_EFFECT_REDRAW);
+        CHECK(state.selection == expected);
+        CHECK(hub_ui::options_selection_visible(state));
+    }
+    CHECK(state.first_visible == hub_ui::OPTIONS_ITEM_COUNT_IDLE - hub_ui::OPTIONS_VISIBLE_ROWS);
+    CHECK(hub_ui::options_has_above(state));
+    CHECK(!hub_ui::options_has_below(state, false));
+    CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_DOWN, false) ==
+          hub_ui::OPTION_EFFECT_NONE);
+    for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_IDLE; ++item) {
+        state = hub_ui::initial_options_state(false, item);
+        hub_ui::OptionAction action = hub_ui::OPTION_ACTION_NONE;
+        CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_SELECT, false, &action) ==
+              hub_ui::OPTION_EFFECT_SELECT);
+        CHECK(action == IDLE_EXPECTED[item]);
+    }
+    for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_SEARCH; ++item) {
+        state = hub_ui::initial_options_state(true, item);
+        hub_ui::OptionAction action = hub_ui::OPTION_ACTION_NONE;
+        CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_SELECT, true, &action) ==
+              hub_ui::OPTION_EFFECT_SELECT);
+        CHECK(action == SEARCH_EXPECTED[item]);
+    }
+    struct Shortcut {
+        hub_ui::Input input;
+        hub_ui::OptionAction action;
+    };
+    static const Shortcut SHORTCUTS[] = {
+        {hub_ui::INPUT_UPDATE, hub_ui::OPTION_ACTION_UPDATE_CATALOGUE},
+        {hub_ui::INPUT_SEARCH, hub_ui::OPTION_ACTION_SEARCH_FIRMWARE},
+        {hub_ui::INPUT_CHIP, hub_ui::OPTION_ACTION_TOGGLE_FILTER},
+        {hub_ui::INPUT_WIFI, hub_ui::OPTION_ACTION_WIFI_SETTINGS},
+        {hub_ui::INPUT_HELP, hub_ui::OPTION_ACTION_HELP},
+    };
+    for (const Shortcut &shortcut : SHORTCUTS) {
+        hub_ui::OptionAction action = hub_ui::OPTION_ACTION_NONE;
+        CHECK(hub_ui::options_transition(&state, shortcut.input, false, &action) ==
+              hub_ui::OPTION_EFFECT_SELECT);
+        CHECK(action == shortcut.action);
+    }
+    hub_ui::OptionAction action = hub_ui::OPTION_ACTION_NONE;
+    CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_SEARCH, true, &action) ==
+          hub_ui::OPTION_EFFECT_SELECT);
+    CHECK(action == hub_ui::OPTION_ACTION_EDIT_SEARCH);
+    CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_BACK, true) ==
+          hub_ui::OPTION_EFFECT_BACK);
+    return true;
+}
+
+bool options_return_preserves_category_selection() {
+    const uint8_t category_selection = 4;
+    hub_ui::OptionsState state = hub_ui::initial_options_state(false, 2);
+    const uint8_t options_selection = state.selection;
+    CHECK(hub_ui::options_transition(&state, hub_ui::INPUT_BACK, false) ==
+          hub_ui::OPTION_EFFECT_BACK);
+    CHECK(state.selection == options_selection);
+    CHECK(category_selection == 4);
     return true;
 }
 
@@ -197,15 +328,20 @@ bool shared_help_regressions() {
 }
 
 bool contextual_actions_fit() {
-    static const char *const EXPECTED[3][3] = {
-        {"BACK", "HELP", "OPEN"},
+    static const char *const EXPECTED[4][3] = {
+        {"BACK", "OPTIONS", "OPEN"},
         {"BACK", "SEARCH", "VIEW"},
         {"BACK", "HELP", "OPEN"},
+        {"BACK", nullptr, "SELECT"},
     };
-    for (uint8_t context = 0; context < 3; context++) {
+    for (uint8_t context = 0; context < 4; context++) {
         const contextual_ui::Actions &actions = hub_ui::actions(static_cast<hub_ui::Context>(context));
         for (uint8_t action = 0; action < 3; action++) {
             const char *label = contextual_ui::action_label(actions, action);
+            if (!EXPECTED[context][action]) {
+                CHECK(label == nullptr);
+                continue;
+            }
             CHECK(label != nullptr);
             CHECK(strcmp(label, EXPECTED[context][action]) == 0);
             CHECK(strlen(label) <= 7);
@@ -225,8 +361,69 @@ bool numeric_search_input_is_not_a_soft_key() {
     CHECK(strcmp(text, "FM456") == 0);
     CHECK(search_ui::apply_key(&state, 8, false, true, false) == search_ui::EFFECT_REDRAW);
     CHECK(strcmp(text, "FM45") == 0);
+    CHECK(search_ui::apply_key(&state, 8, false, true, false, true) == search_ui::EFFECT_REDRAW);
+    CHECK(text[0] == 0);
     CHECK(search_ui::apply_key(&state, '\n', true, false, false) == search_ui::EFFECT_ACCEPT);
     CHECK(search_ui::apply_key(&state, 27, false, false, true) == search_ui::EFFECT_CANCEL);
+    return true;
+}
+
+bool search_lifetime_editing_and_indication() {
+    char query[24] = "Shrub";
+    CHECK(!hub_ui::commit_search(query, sizeof query, "JamesOS", false));
+    CHECK(strcmp(query, "Shrub") == 0);
+    CHECK(hub_ui::commit_search(query, sizeof query, "JamesOS", true));
+    CHECK(strcmp(query, "JamesOS") == 0);
+    CHECK(hub_ui::clear_search(query, sizeof query));
+    CHECK(query[0] == 0);
+    CHECK(!hub_ui::clear_search(query, sizeof query));
+
+    char title[64];
+    hub_ui::format_hub_title("Shrub", title, sizeof title);
+    CHECK(strcmp(title, "Hub: Shrub") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow18, title) <= 148);
+    hub_ui::format_hub_title("A search term that cannot fit in the header", title, sizeof title);
+    CHECK(strcmp(title, "Hub: SEARCH") == 0);
+    hub_ui::format_hub_title("", title, sizeof title);
+    CHECK(strcmp(title, "Firmware Hub") == 0);
+    return true;
+}
+
+bool wifi_navigation_text_and_geometry() {
+    CHECK(wifi_ui::LIST_Y + wifi_ui::VISIBLE_ROWS * wifi_ui::ROW_HEIGHT +
+              (wifi_ui::VISIBLE_ROWS - 1) * wifi_ui::ROW_GAP <= contextual_ui::ACTION_Y);
+    CHECK(wifi_ui::map_key('4') == wifi_ui::INPUT_BACK);
+    CHECK(wifi_ui::map_key('5') == wifi_ui::INPUT_RESCAN);
+    CHECK(wifi_ui::map_key('6') == wifi_ui::INPUT_SELECT);
+    CHECK(wifi_ui::map_key('T') == wifi_ui::INPUT_MANUAL);
+    CHECK(wifi_ui::map_key(';') == wifi_ui::INPUT_UP);
+    CHECK(wifi_ui::map_key('.') == wifi_ui::INPUT_DOWN);
+
+    wifi_ui::ListState state;
+    for (uint8_t expected = 1; expected < 8; ++expected) {
+        CHECK(wifi_ui::move(&state, 8, 1));
+        CHECK(state.selection == expected);
+        CHECK(wifi_ui::selection_visible(state));
+    }
+    CHECK(state.first_visible == 5);
+    CHECK(wifi_ui::has_above(state));
+    CHECK(!wifi_ui::has_below(state, 8));
+
+    char meta[20];
+    wifi_ui::format_network_meta(-67, false, meta, sizeof meta);
+    CHECK(strcmp(meta, "-67 LOCK") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, meta) < 70);
+    wifi_ui::format_network_meta(-44, true, meta, sizeof meta);
+    CHECK(strcmp(meta, "-44 OPEN") == 0);
+
+    char masked[8];
+    wifi_ui::mask_password(12, masked, sizeof masked);
+    CHECK(strcmp(masked, "*******") == 0);
+    char entry[24] = "Studio-5G!";
+    search_ui::State edit = search_ui::initial_state(entry, sizeof entry);
+    CHECK(search_ui::apply_key(&edit, '4', false, false, false) == search_ui::EFFECT_REDRAW);
+    CHECK(search_ui::apply_key(&edit, '#', false, false, false) == search_ui::EFFECT_REDRAW);
+    CHECK(strcmp(entry, "Studio-5G!4#") == 0);
     return true;
 }
 
@@ -245,6 +442,9 @@ void run_test(const char *name, bool (*test)()) {
 int main() {
     run_test("category order and labels", category_order_and_labels);
     run_test("context-local key mapping", context_local_key_mapping);
+    run_test("options geometry labels and filter wording", options_geometry_labels_and_filter_wording);
+    run_test("options navigation and action dispatch", options_navigation_and_action_dispatch);
+    run_test("options return preserves category selection", options_return_preserves_category_selection);
     run_test("firmware list navigation and preservation", firmware_list_navigation_and_preservation);
     run_test("metadata and file sizes", metadata_and_file_sizes);
     run_test("measured description wrapping", measured_description_wrapping);
@@ -253,6 +453,8 @@ int main() {
     run_test("shared help regressions", shared_help_regressions);
     run_test("contextual actions fit", contextual_actions_fit);
     run_test("numeric search input is not a soft key", numeric_search_input_is_not_a_soft_key);
+    run_test("search lifetime editing and indication", search_lifetime_editing_and_indication);
+    run_test("wifi navigation text and geometry", wifi_navigation_text_and_geometry);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

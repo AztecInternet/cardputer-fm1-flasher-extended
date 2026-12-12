@@ -11,6 +11,10 @@ namespace hub_ui {
 
 static constexpr uint8_t CATEGORY_COUNT = 6;
 static constexpr uint8_t BROWSER_VISIBLE_ROWS = 3;
+static constexpr uint8_t OPTIONS_ITEM_COUNT_IDLE = 5;
+static constexpr uint8_t OPTIONS_ITEM_COUNT_SEARCH = 6;
+static constexpr uint8_t OPTIONS_ITEM_COUNT_MAX = OPTIONS_ITEM_COUNT_SEARCH;
+static constexpr uint8_t OPTIONS_VISIBLE_ROWS = 3;
 static constexpr uint8_t DETAIL_VISIBLE_LINES = 3;
 static constexpr size_t WRAP_LINE_CHARS = 128;
 static constexpr int CATEGORY_TILE_X = 4;
@@ -28,6 +32,7 @@ enum Context : uint8_t {
     CONTEXT_CATEGORIES = 0,
     CONTEXT_BROWSER,
     CONTEXT_DETAIL,
+    CONTEXT_OPTIONS,
 };
 
 enum Input : uint8_t {
@@ -43,11 +48,35 @@ enum Input : uint8_t {
     INPUT_CHIP,
     INPUT_UPDATE,
     INPUT_WIFI,
+    INPUT_OPTIONS,
+};
+
+enum OptionAction : uint8_t {
+    OPTION_ACTION_NONE = 0,
+    OPTION_ACTION_UPDATE_CATALOGUE,
+    OPTION_ACTION_SEARCH_FIRMWARE,
+    OPTION_ACTION_CLEAR_SEARCH,
+    OPTION_ACTION_EDIT_SEARCH,
+    OPTION_ACTION_TOGGLE_FILTER,
+    OPTION_ACTION_WIFI_SETTINGS,
+    OPTION_ACTION_HELP,
+};
+
+enum OptionEffect : uint8_t {
+    OPTION_EFFECT_NONE = 0,
+    OPTION_EFFECT_REDRAW,
+    OPTION_EFFECT_SELECT,
+    OPTION_EFFECT_BACK,
 };
 
 struct ListState {
     uint16_t selection = 0;
     uint16_t first_visible = 0;
+};
+
+struct OptionsState {
+    uint8_t selection = 0;
+    uint8_t first_visible = 0;
 };
 
 struct TextLine {
@@ -61,6 +90,18 @@ bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BR
 bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
 bool has_above(const ListState &state);
 bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
+
+uint8_t options_item_count(bool search_active);
+OptionsState initial_options_state(bool search_active, int selection = 0);
+OptionEffect options_transition(OptionsState *state, Input input,
+                                bool search_active, OptionAction *action = nullptr);
+bool options_selection_visible(const OptionsState &state);
+bool options_has_above(const OptionsState &state);
+bool options_has_below(const OptionsState &state, bool search_active);
+const char *option_label(uint8_t item, bool new_filter_active, bool search_active);
+void format_hub_title(const char *search, char *output, size_t output_size);
+bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);
+bool clear_search(char *query, size_t query_size);
 
 const char *category_name(uint8_t category);
 const char *category_subtitle(uint8_t category);

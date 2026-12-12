@@ -2,7 +2,7 @@
 
 // Implemented-source identifier. This is intentionally separate from the
 // public APP_VERSION release number and does not imply test or hardware status.
-#define FM1_DEVELOPMENT_BUILD_IDENTIFIER "8.6.3-r10"
+#define FM1_DEVELOPMENT_BUILD_IDENTIFIER "8.6.3-r12"
 
 namespace development_build {
 

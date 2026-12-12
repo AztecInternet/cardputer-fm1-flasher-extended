@@ -833,38 +833,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1311 lines)
+### `src/hub.cpp` (1457 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
-- L28: `namespace hub {`
-- L37: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
-- L39: `struct __attribute__((packed)) HubEntry {`
-- L52: `struct IndexHeader {`
-- L57: `enum CatId : uint8_t {`
-- L82: `static void free_ram_buf() {`
-- L90: `static bool ensure_ram_buf() {`
-- L97: `static void wifi_off() {`
-- L135: `static bool ensure_network_time() {`
-- L165: `static void configure_secure_http(HTTPClient &http) {`
-- L203: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L234: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L279: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L305: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L321: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L365: `static bool wifi_setup_ui() {`
-- L507: `static bool ensure_wifi() {`
-- L517: `static bool ensure_secure_network() {`
-- L523: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L553: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L564: `static CatId kind_to_cat(const char *kind) {`
-- L572: `static bool fetch_catalog() {`
-- L758: `static bool ci_contains(const char *hay, const char *needle) {`
-- L769: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L779: `static void rebuild_view(CatId cat) {`
-- L820: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L834: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
-- L877: `static void draw_category_menu(int sel) {`
-- L897: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L951: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
+- L29: `namespace hub {`
+- L38: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L40: `struct __attribute__((packed)) HubEntry {`
+- L53: `struct IndexHeader {`
+- L58: `enum CatId : uint8_t {`
+- L83: `static void free_ram_buf() {`
+- L91: `static bool ensure_ram_buf() {`
+- L98: `static void wifi_off() {`
+- L136: `static bool ensure_network_time() {`
+- L166: `static void configure_secure_http(HTTPClient &http) {`
+- L293: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L319: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L335: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L401: `static bool wifi_setup_ui() {`
+- L540: `static bool ensure_wifi() {`
+- L550: `static bool ensure_secure_network() {`
+- L556: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L586: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L597: `static CatId kind_to_cat(const char *kind) {`
+- L605: `static bool fetch_catalog() {`
+- L791: `static bool ci_contains(const char *hay, const char *needle) {`
+- L802: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L812: `static void rebuild_view(CatId cat) {`
+- L853: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L867: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L910: `static void draw_category_menu(int sel) {`
+- L932: `static void draw_options_menu(const hub_ui::OptionsState &state) {`
+- L959: `static void update_catalogue(CatId cat) {`
+- L963: `static bool search_firmware(CatId cat) {`
+- L973: `static void clear_search(CatId cat) {`
 
 ### `src/hub.h` (17 lines)
 Includes: `backup_metadata.h`
@@ -894,47 +894,67 @@ Includes: `stddef.h`, `stdint.h`
 - L15: `bool certificate_error(int ssl_code, const char *ssl_message);`
 - L16: `bool memory_error(int http_code, const char *ssl_message);`
 
-### `src/hub_ui.cpp` (260 lines)
-Includes: `hub_ui.h`, `stdio.h`, `string.h`, `ui_keys.h`
-- L8: `namespace hub_ui {`
-- L49: `static bool equals_ignore_case(const char *left, const char *right) {`
-- L61: `static void normalize(ListState *state, int count, uint8_t visible_rows) {`
-- L79: `Input map_key(Context context, int key) {`
-- L109: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
-- L119: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
-- L125: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
-- L131: `const char *category_subtitle(uint8_t category) {`
-- L135: `const char *human_kind(const char *kind) {`
-- L147: `void format_size(uint32_t bytes, char *output, size_t output_size) {`
-- L162: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size) {`
-- L174: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line) {`
-- L215: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width) {`
-- L246: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {`
-- L250: `const help_ui::HelpTopic &help_topic(Context context) {`
-- L255: `const contextual_ui::Actions &actions(Context context) {`
+### `src/hub_ui.cpp` (419 lines)
+Includes: `hub_ui.h`, `stdio.h`, `string.h`, `inspector_fonts.h`, `ui_keys.h`
+- L9: `namespace hub_ui {`
+- L90: `static bool equals_ignore_case(const char *left, const char *right) {`
+- L102: `static void normalize(ListState *state, int count, uint8_t visible_rows) {`
+- L118: `static void normalize_options(OptionsState *state, uint8_t count) {`
+- L132: `Input map_key(Context context, int key) {`
+- L172: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
+- L182: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
+- L188: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
+- L192: `uint8_t options_item_count(bool search_active) {`
+- L196: `OptionsState initial_options_state(bool search_active, int selection) {`
+- L205: `OptionEffect options_transition(OptionsState *state, Input input, bool search_active, OptionAction *action) {`
+- L241: `bool options_selection_visible(const OptionsState &state) {`
+- L248: `bool options_has_below(const OptionsState &state, bool search_active) {`
+- L252: `const char *option_label(uint8_t item, bool new_filter_active, bool search_active) {`
+- L260: `void format_hub_title(const char *search, char *output, size_t output_size) {`
+- L275: `bool commit_search(char *query, size_t query_size, const char *edited, bool accepted) {`
+- L282: `bool clear_search(char *query, size_t query_size) {`
+- L290: `const char *category_subtitle(uint8_t category) {`
+- L294: `const char *human_kind(const char *kind) {`
+- L306: `void format_size(uint32_t bytes, char *output, size_t output_size) {`
+- L321: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size) {`
+- L333: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line) {`
+- L374: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width) {`
+- L405: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {`
+- L409: `const help_ui::HelpTopic &help_topic(Context context) {`
+- L414: `const contextual_ui::Actions &actions(Context context) {`
 
-### `src/hub_ui.h` (80 lines)
+### `src/hub_ui.h` (121 lines)
 Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `help_ui.h`, `ui_typography.h`
 - L10: `namespace hub_ui {`
-- L27: `enum Context : uint8_t {`
-- L33: `enum Input : uint8_t {`
-- L48: `struct ListState {`
-- L53: `struct TextLine {`
-- L59: `Input map_key(Context context, int key);`
-- L60: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L61: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L62: `bool has_above(const ListState &state);`
-- L63: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L65: `const char *category_name(uint8_t category);`
-- L66: `const char *category_subtitle(uint8_t category);`
-- L67: `const char *human_kind(const char *kind);`
-- L68: `void format_size(uint32_t bytes, char *output, size_t output_size);`
-- L69: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);`
-- L71: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line);`
-- L72: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width);`
-- L75: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);`
-- L77: `const help_ui::HelpTopic &help_topic(Context context);`
-- L78: `const contextual_ui::Actions &actions(Context context);`
+- L31: `enum Context : uint8_t {`
+- L38: `enum Input : uint8_t {`
+- L54: `enum OptionAction : uint8_t {`
+- L65: `enum OptionEffect : uint8_t {`
+- L72: `struct ListState {`
+- L77: `struct OptionsState {`
+- L82: `struct TextLine {`
+- L88: `Input map_key(Context context, int key);`
+- L89: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L90: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L91: `bool has_above(const ListState &state);`
+- L92: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L94: `uint8_t options_item_count(bool search_active);`
+- L98: `bool options_selection_visible(const OptionsState &state);`
+- L99: `bool options_has_above(const OptionsState &state);`
+- L100: `bool options_has_below(const OptionsState &state, bool search_active);`
+- L101: `const char *option_label(uint8_t item, bool new_filter_active, bool search_active);`
+- L102: `void format_hub_title(const char *search, char *output, size_t output_size);`
+- L103: `bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);`
+- L104: `bool clear_search(char *query, size_t query_size);`
+- L106: `const char *category_name(uint8_t category);`
+- L107: `const char *category_subtitle(uint8_t category);`
+- L108: `const char *human_kind(const char *kind);`
+- L109: `void format_size(uint32_t bytes, char *output, size_t output_size);`
+- L110: `void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);`
+- L112: `bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line);`
+- L113: `uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width);`
+- L116: `uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);`
+- L118: `const help_ui::HelpTopic &help_topic(Context context);`
 
 ### `src/inspection_presenter.cpp` (546 lines)
 Includes: `inspection_presenter.h`, `stdio.h`, `string.h`
@@ -1771,19 +1791,18 @@ Includes: `SD.h`
 - L20: `SdReadOnlyMountStatus sd_mount_read_only_status();`
 - L22: `bool sd_ready();`
 
-### `src/search_ui.cpp` (34 lines)
+### `src/search_ui.cpp` (40 lines)
 Includes: `search_ui.h`, `string.h`
 - L5: `namespace search_ui {`
 - L7: `State initial_state(char *text, size_t capacity) {`
-- L17: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape) {`
+- L17: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape, bool clear) {`
 
-### `src/search_ui.h` (24 lines)
+### `src/search_ui.h` (25 lines)
 Includes: `stddef.h`, `stdint.h`
 - L6: `namespace search_ui {`
 - L8: `enum Effect : uint8_t {`
 - L15: `struct State {`
 - L21: `State initial_state(char *text, size_t capacity);`
-- L22: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape);`
 
 ### `src/system_time.cpp` (37 lines)
 Includes: `system_time.h`
@@ -2003,6 +2022,30 @@ Includes: `stdint.h`
 - L3: `namespace engine {`
 - L5: `void usbkey_diagnostic_begin();`
 - L6: `bool usbkey_diagnostic_save(const char *outcome);`
+
+### `src/wifi_ui.cpp` (72 lines)
+Includes: `wifi_ui.h`, `stdio.h`, `string.h`, `ui_keys.h`
+- L8: `namespace wifi_ui {`
+- L12: `void normalize(ListState *state, int count) {`
+- L29: `Input map_key(int key) {`
+- L39: `bool move(ListState *state, int count, int delta) {`
+- L49: `bool selection_visible(const ListState &state) {`
+- L56: `bool has_below(const ListState &state, int count) {`
+- L60: `void format_network_meta(int32_t rssi, bool open, char *output, size_t output_size) {`
+- L65: `void mask_password(size_t length, char *output, size_t output_size) {`
+
+### `src/wifi_ui.h` (36 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace wifi_ui {`
+- L13: `enum Input : uint8_t {`
+- L23: `struct ListState {`
+- L28: `Input map_key(int key);`
+- L29: `bool move(ListState *state, int count, int delta);`
+- L30: `bool selection_visible(const ListState &state);`
+- L31: `bool has_above(const ListState &state);`
+- L32: `bool has_below(const ListState &state, int count);`
+- L33: `void format_network_meta(int32_t rssi, bool open, char *output, size_t output_size);`
+- L34: `void mask_password(size_t length, char *output, size_t output_size);`
 
 ### `src/writer.cpp` (201 lines)
 Includes: `writer.h`, `stdio.h`, `string.h`, `jl.h`, `rescue_info.h`
@@ -2387,22 +2430,28 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L53: `void run(const char *name, bool (*test)()) {`
 - L59: `int main() {`
 
-### `tests/hub_ui_test.cpp` (258 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
-- L29: `struct has_execute : std::false_type {};`
-- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L36: `bool category_order_and_labels() {`
-- L53: `bool context_local_key_mapping() {`
-- L79: `bool firmware_list_navigation_and_preservation() {`
-- L105: `bool metadata_and_file_sizes() {`
-- L129: `bool measured_description_wrapping() {`
-- L143: `bool long_description_has_no_ui_line_cap() {`
-- L161: `bool help_topics_and_action_isolation() {`
-- L179: `bool shared_help_regressions() {`
-- L199: `bool contextual_actions_fit() {`
-- L219: `bool numeric_search_input_is_not_a_soft_key() {`
-- L233: `void run_test(const char *name, bool (*test)()) {`
-- L245: `int main() {`
+### `tests/hub_ui_test.cpp` (460 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `wifi_ui.h`, `stdio.h`
+- L30: `struct has_execute : std::false_type {};`
+- L32: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L40: `bool category_order_and_labels() {`
+- L57: `bool context_local_key_mapping() {`
+- L94: `bool options_geometry_labels_and_filter_wording() {`
+- L126: `bool options_navigation_and_action_dispatch() {`
+- L173: `struct Shortcut {`
+- L199: `bool options_return_preserves_category_selection() {`
+- L210: `bool firmware_list_navigation_and_preservation() {`
+- L236: `bool metadata_and_file_sizes() {`
+- L260: `bool measured_description_wrapping() {`
+- L274: `bool long_description_has_no_ui_line_cap() {`
+- L292: `bool help_topics_and_action_isolation() {`
+- L310: `bool shared_help_regressions() {`
+- L330: `bool contextual_actions_fit() {`
+- L355: `bool numeric_search_input_is_not_a_soft_key() {`
+- L371: `bool search_lifetime_editing_and_indication() {`
+- L392: `bool wifi_navigation_text_and_geometry() {`
+- L430: `void run_test(const char *name, bool (*test)()) {`
+- L442: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

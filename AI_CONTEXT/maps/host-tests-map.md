@@ -349,22 +349,28 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L53: `void run(const char *name, bool (*test)()) {`
 - L59: `int main() {`
 
-### `tests/hub_ui_test.cpp` (258 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
-- L29: `struct has_execute : std::false_type {};`
-- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L36: `bool category_order_and_labels() {`
-- L53: `bool context_local_key_mapping() {`
-- L79: `bool firmware_list_navigation_and_preservation() {`
-- L105: `bool metadata_and_file_sizes() {`
-- L129: `bool measured_description_wrapping() {`
-- L143: `bool long_description_has_no_ui_line_cap() {`
-- L161: `bool help_topics_and_action_isolation() {`
-- L179: `bool shared_help_regressions() {`
-- L199: `bool contextual_actions_fit() {`
-- L219: `bool numeric_search_input_is_not_a_soft_key() {`
-- L233: `void run_test(const char *name, bool (*test)()) {`
-- L245: `int main() {`
+### `tests/hub_ui_test.cpp` (460 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `wifi_ui.h`, `stdio.h`
+- L30: `struct has_execute : std::false_type {};`
+- L32: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L40: `bool category_order_and_labels() {`
+- L57: `bool context_local_key_mapping() {`
+- L94: `bool options_geometry_labels_and_filter_wording() {`
+- L126: `bool options_navigation_and_action_dispatch() {`
+- L173: `struct Shortcut {`
+- L199: `bool options_return_preserves_category_selection() {`
+- L210: `bool firmware_list_navigation_and_preservation() {`
+- L236: `bool metadata_and_file_sizes() {`
+- L260: `bool measured_description_wrapping() {`
+- L274: `bool long_description_has_no_ui_line_cap() {`
+- L292: `bool help_topics_and_action_isolation() {`
+- L310: `bool shared_help_regressions() {`
+- L330: `bool contextual_actions_fit() {`
+- L355: `bool numeric_search_input_is_not_a_soft_key() {`
+- L371: `bool search_lifetime_editing_and_indication() {`
+- L392: `bool wifi_navigation_text_and_geometry() {`
+- L430: `void run_test(const char *name, bool (*test)()) {`
+- L442: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

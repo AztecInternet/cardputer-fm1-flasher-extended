@@ -69,12 +69,12 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 1311 lines
+- `src/hub.cpp` — 1457 lines
 - `src/hub.h` — 17 lines
 - `src/hub_security.cpp` — 79 lines
 - `src/hub_security.h` — 18 lines
-- `src/hub_ui.cpp` — 260 lines
-- `src/hub_ui.h` — 80 lines
+- `src/hub_ui.cpp` — 419 lines
+- `src/hub_ui.h` — 121 lines
 - `src/inspection_presenter.cpp` — 546 lines
 - `src/inspection_presenter.h` — 80 lines
 - `src/inspection_service.cpp` — 489 lines
@@ -126,8 +126,8 @@ Navigation index only; verify in source.
 - `src/sd_readonly.h` — 51 lines
 - `src/sd_readonly_core.h` — 378 lines
 - `src/sdcard.h` — 22 lines
-- `src/search_ui.cpp` — 34 lines
-- `src/search_ui.h` — 24 lines
+- `src/search_ui.cpp` — 40 lines
+- `src/search_ui.h` — 25 lines
 - `src/system_time.cpp` — 37 lines
 - `src/system_time.h` — 19 lines
 - `src/uboot_host.cpp` — 1217 lines
@@ -143,6 +143,8 @@ Navigation index only; verify in source.
 - `src/usbkey.cpp` — 420 lines
 - `src/usbkey.h` — 60 lines
 - `src/usbkey_diagnostic.h` — 7 lines
+- `src/wifi_ui.cpp` — 72 lines
+- `src/wifi_ui.h` — 36 lines
 - `src/writer.cpp` — 201 lines
 - `src/writer.h` — 58 lines
 - `src/writer_policy.cpp` — 13 lines
@@ -166,7 +168,7 @@ Navigation index only; verify in source.
 - `tests/help_ui_test.cpp` — 215 lines
 - `tests/home_ui_test.cpp` — 278 lines
 - `tests/hub_security_test.cpp` — 66 lines
-- `tests/hub_ui_test.cpp` — 258 lines
+- `tests/hub_ui_test.cpp` — 460 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
 - `tests/inspector_ui_test.cpp` — 1555 lines

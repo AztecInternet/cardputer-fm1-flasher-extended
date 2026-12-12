@@ -19,6 +19,7 @@ struct State {
 };
 
 State initial_state(char *text, size_t capacity);
-Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape);
+Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape,
+                 bool clear = false);
 
 }  // namespace search_ui

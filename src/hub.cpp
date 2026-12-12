@@ -24,6 +24,7 @@
 #include "system_time.h"
 #include "ui.h"
 #include "ui_presentation.h"
+#include "wifi_ui.h"
 
 namespace hub {
 
@@ -200,10 +201,12 @@ static int authenticated_get(WiFiClientSecure &client, HTTPClient &http,
     }
 }
 
-static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {
+static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr,
+                          bool *is_esc = nullptr, bool *is_clear = nullptr) {
     if (is_enter) *is_enter = false;
     if (is_bs) *is_bs = false;
     if (is_esc) *is_esc = false;
+    if (is_clear) *is_clear = false;
     if (ui::g0_pressed()) {
         if (is_enter) *is_enter = true;
         return '\n';
@@ -217,6 +220,7 @@ static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool 
         return '\n';
     }
     if (st.del) {
+        if (st.fn && is_clear) *is_clear = true;
         if (is_bs) *is_bs = true;
         return 8;
     }
@@ -231,39 +235,49 @@ static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool 
     return 0;
 }
 
-static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {
+static bool prompt_text(const char *title, const char *subtitle, const char *submit_label,
+                        char *out, size_t maxlen, bool mask) {
     search_ui::State state = search_ui::initial_state(out, maxlen);
     auto redraw = [&]() {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_header(title, "SEARCH");
+        ui_present::instrument_header(title, mask ? "SECURE" :
+                                      (strcmp(submit_label, "SEARCH") == 0 ? "SEARCH" : "EDIT"));
         ui_present::fitted_text(inspector_fonts::Barlow15, 8, 27, 224, subtitle,
                                 ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
         lcd.fillRoundRect(6, 51, 228, 31, 2, ui_present::COLOR_INSTRUMENT_SELECTED);
         lcd.drawRoundRect(6, 51, 228, 31, 2, ui_present::COLOR_PALE_TEAL);
-        char shown[24];
+        char shown[64];
         if (mask) {
-            const size_t count = state.length < sizeof shown - 1 ? state.length : sizeof shown - 1;
-            memset(shown, '*', count);
-            shown[count] = 0;
+            wifi_ui::mask_password(state.length, shown, sizeof shown);
         } else {
             ui_type::ellipsize(inspector_fonts::BarlowMedium18, out, 214, shown, sizeof shown);
         }
-        ui_present::fitted_text(inspector_fonts::BarlowMedium18, 12, 55, 214, shown,
+        char visible[64];
+        ui_type::ellipsize(inspector_fonts::BarlowMedium18, shown, 210, visible, sizeof visible);
+        ui_present::fitted_text(inspector_fonts::BarlowMedium18, 12, 55, 210, visible,
                                 ui_present::COLOR_SELECTED_TEXT, ui_present::COLOR_INSTRUMENT_SELECTED);
-        ui_present::instrument_input_bar("ESC CANCEL", "ENTER SEARCH");
+        int cursor_x = 12 + ui_type::text_width(inspector_fonts::BarlowMedium18, visible);
+        if (cursor_x > 222) cursor_x = 222;
+        lcd.drawFastVLine(cursor_x, 57, 18, ui_present::COLOR_DARK_ORANGE);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, 87, 224,
+                                "Fn+DEL clears the whole field",
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+        char submit[32];
+        snprintf(submit, sizeof submit, "ENTER %s", submit_label);
+        ui_present::instrument_input_bar("ESC BACK", submit);
         lcd.endWrite();
     };
     redraw();
     ui::wait_released();
     for (;;) {
-        bool ent = false, bs = false, esc = false;
-        int c = read_ascii_key(&ent, &bs, &esc);
+        bool ent = false, bs = false, esc = false, clear = false;
+        int c = read_ascii_key(&ent, &bs, &esc, &clear);
         if (!c) {
             delay(15);
             continue;
         }
-        const search_ui::Effect effect = search_ui::apply_key(&state, c, ent, bs, esc);
+        const search_ui::Effect effect = search_ui::apply_key(&state, c, ent, bs, esc, clear);
         if (effect == search_ui::EFFECT_CANCEL) {
             ui::wait_released();
             return false;
@@ -321,9 +335,20 @@ static void save_wifi_creds(const char *ssid, const char *pass) {
 static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {
     if (want_scan) *want_scan = false;
     ui::clear_log();
-    ui::console("Wi-Fi", ui::CYAN);
     ulog("Connecting to: %s", ssid);
-    ui::status("W: pick other SSID   ESC: cancel");
+    auto draw_status = [&](const char *title, const char *message, const char *state,
+                           const contextual_ui::Actions &actions) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header(title, state);
+        ui_present::instrument_body_line(42, message);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, 69, 224, ssid,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_action_bar(actions);
+        lcd.endWrite();
+    };
+    static const contextual_ui::Actions CONNECT_ACTIONS{"BACK", "OTHER", nullptr};
+    draw_status("Wi-Fi", "Connecting to Wi-Fi...", "CONNECTING", CONNECT_ACTIONS);
     WiFi.mode(WIFI_STA);
     if (strcasecmp(ssid, "office2") == 0) {
         IPAddress ip(192, 168, 5, 218);
@@ -342,15 +367,23 @@ static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_sca
         if (millis() - t0 > 15000) {
             ulog("Wi-Fi connection timed out.");
             wifi_off();
+            static const contextual_ui::Actions NO_ACTIONS{};
+            draw_status("Wi-Fi", "Unable to connect.", "FAILED", NO_ACTIONS);
+            lcd.startWrite();
+            ui_present::fitted_text(inspector_fonts::Barlow15, 8, 88, 224,
+                                    "Check the password and try again.",
+                                    ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+            lcd.endWrite();
+            delay(900);
             return false;
         }
         int k = ui::read_key();
-        if (k == 27) {
+        if (k == 27 || k == '4') {
             ulog("Cancelled.");
             wifi_off();
             return false;
         }
-        if (k == 'w') {
+        if (k == 'w' || k == '5') {
             if (want_scan) *want_scan = true;
             WiFi.disconnect();
             return false;
@@ -359,86 +392,102 @@ static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_sca
     }
     ulog("Connected! IP: %s", WiFi.localIP().toString().c_str());
     ulog("GW: %s  DNS: %s", WiFi.gatewayIP().toString().c_str(), WiFi.dnsIP(0).toString().c_str());
+    static const contextual_ui::Actions NO_ACTIONS{};
+    draw_status("Wi-Fi", "Wi-Fi connected.", "CONNECTED", NO_ACTIONS);
+    delay(600);
     return true;
 }
 
 static bool wifi_setup_ui() {
+    auto enter_manual = []() {
+        char ssid[64] = "", pass[64] = "";
+        if (!prompt_text("Wi-Fi Network", "Enter 2.4 GHz network name", "NEXT",
+                         ssid, sizeof ssid, false)) return false;
+        if (!prompt_text("Wi-Fi Password", ssid, "CONNECT",
+                         pass, sizeof pass, true)) return false;
+        if (!connect_wifi_with(ssid, pass)) return false;
+        save_wifi_creds(ssid, pass);
+        return true;
+    };
+
     for (;;) {
         ui::clear_log();
-        ui::console("Scanning Wi-Fi", ui::CYAN);
         ulog("Scanning 2.4 GHz networks...");
-        ui::status("Please wait (~2s)...");
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("Wi-Fi Settings", "SCANNING");
+        ui_present::instrument_body_line(43, "Scanning for networks...");
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, 70, 224,
+                                "2.4 GHz networks", ui_present::COLOR_PALE_TEAL,
+                                ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_action_bar({});
+        lcd.endWrite();
         WiFi.mode(WIFI_STA);
         delay(100);
-        int n = WiFi.scanNetworks(false, false, false, 300);
-        if (n <= 0) {
-            ui::clear_log();
-            ui::console("No Wi-Fi Found", ui::ORANGE);
+        const int scanned = WiFi.scanNetworks(false, false, false, 300);
+        if (scanned <= 0) {
             ulog("No 2.4 GHz networks detected.");
-            ulog("Press R to rescan, T to type SSID,");
-            ulog("or ESC to go back.");
-            ui::status("R: rescan   T: type SSID   ESC: back");
+            auto draw_empty = []() {
+                lcd.startWrite();
+                lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+                ui_present::instrument_header("Wi-Fi Settings", "NO NETWORKS");
+                ui_present::instrument_body_line(36, "No networks found.");
+                ui_present::fitted_text(inspector_fonts::Barlow15, 8, 63, 224,
+                                        "T: enter a network name manually",
+                                        ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+                ui_present::instrument_action_bar({"BACK", "RESCAN", nullptr});
+                lcd.endWrite();
+            };
+            draw_empty();
             ui::wait_released();
             for (;;) {
-                int k = ui::read_key();
-                if (k == 27) {
+                const wifi_ui::Input input = wifi_ui::map_key(ui::read_key());
+                if (input == wifi_ui::INPUT_BACK) {
                     wifi_off();
                     return false;
                 }
-                if (k == 'r' || k == '\n') break;
-                if (k == 't') {
-                    char ssid[64] = "", pass[64] = "";
-                    if (!prompt_text("Wi-Fi SSID", "Enter 2.4GHz SSID:", ssid, sizeof(ssid), false)) {
-                        wifi_off();
-                        return false;
-                    }
-                    if (!prompt_text("Wi-Fi Password", ssid, pass, sizeof(pass), true)) {
-                        wifi_off();
-                        return false;
-                    }
-                    if (connect_wifi_with(ssid, pass)) {
-                        save_wifi_creds(ssid, pass);
-                        return true;
-                    }
-                    break;
+                if (input == wifi_ui::INPUT_RESCAN || input == wifi_ui::INPUT_SELECT) break;
+                if (input == wifi_ui::INPUT_MANUAL) {
+                    if (enter_manual()) return true;
+                    draw_empty();
+                    ui::wait_released();
                 }
-                delay(20);
+                delay(15);
             }
             continue;
         }
 
-        int count = n > 24 ? 24 : n;
-        int sel = 0, scroll = 0;
-        static constexpr int VISIBLE = 8;
+        const int count = scanned > 24 ? 24 : scanned;
+        wifi_ui::ListState state;
         auto draw = [&]() {
             lcd.startWrite();
-            lcd.fillScreen(TFT_BLACK);
-            lcd.setFont(&fonts::Font0);
-            lcd.setTextSize(2);
-            lcd.setTextColor(ui::CYAN, TFT_BLACK);
-            lcd.setCursor(4, 2);
-            lcd.print("Select Wi-Fi");
-            lcd.setTextSize(1);
-            for (int i = 0; i < VISIBLE && scroll + i < count; i++) {
-                int idx = scroll + i;
-                int y = 24 + i * 12;
-                if (idx == sel) {
-                    lcd.fillRect(0, y - 1, 240, 11, 0x0210);
-                    lcd.setTextColor(TFT_WHITE, 0x0210);
-                } else {
-                    lcd.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-                }
-                String s = WiFi.SSID(idx);
-                if (s.isEmpty()) s = "<Hidden SSID>";
-                char line[41];
-                snprintf(line, sizeof(line), "%c%-30.30s %4lddB", idx == sel ? '>' : ' ', s.c_str(),
-                         (long)WiFi.RSSI(idx));
-                lcd.setCursor(2, y);
-                lcd.print(line);
+            lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+            ui_present::instrument_header("Select Wi-Fi", "2.4 GHz");
+            ui_present::fitted_text(inspector_fonts::Barlow15, 8, 23, 224,
+                                    "T: manual network entry", ui_present::COLOR_PALE_TEAL,
+                                    ui_present::COLOR_DARK_TEAL);
+            for (int row = 0; row < wifi_ui::VISIBLE_ROWS && state.first_visible + row < count; ++row) {
+                const int index = state.first_visible + row;
+                const int y = wifi_ui::LIST_Y + row * (wifi_ui::ROW_HEIGHT + wifi_ui::ROW_GAP);
+                String ssid = WiFi.SSID(index);
+                if (ssid.isEmpty()) ssid = "<Hidden network>";
+                char meta[20];
+                wifi_ui::format_network_meta(WiFi.RSSI(index),
+                                             WiFi.encryptionType(index) == WIFI_AUTH_OPEN,
+                                             meta, sizeof meta);
+                const bool selected = index == state.selection;
+                ui_present::list_row(5, y, 230, wifi_ui::ROW_HEIGHT, ssid.c_str(), selected,
+                                     ui_present::ICON_NONE, meta);
+                if (!selected) lcd.drawFastHLine(10, y + wifi_ui::ROW_HEIGHT - 1, 220,
+                                                ui_present::COLOR_TEAL_DIVIDER);
             }
-            lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-            lcd.setCursor(2, 124);
-            lcd.print(";/ . move  ENTER ok  R scan  T type");
+            if (wifi_ui::has_above(state)) {
+                lcd.fillTriangle(237, 33, 233, 38, 239, 38, ui_present::COLOR_PALE_ORANGE);
+            }
+            if (wifi_ui::has_below(state, count)) {
+                lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
+            }
+            ui_present::instrument_action_bar({"BACK", "RESCAN", "SELECT"});
             lcd.endWrite();
         };
         draw();
@@ -446,53 +495,37 @@ static bool wifi_setup_ui() {
 
         bool rescan = false;
         while (!rescan) {
-            int k = ui::read_key();
-            if (!k) {
+            const int key = ui::read_key();
+            if (!key) {
                 delay(15);
                 continue;
             }
-            if (k == 27) {
+            const wifi_ui::Input input = wifi_ui::map_key(key);
+            if (input == wifi_ui::INPUT_BACK) {
                 WiFi.scanDelete();
                 wifi_off();
                 return false;
             }
-            if (k == 'r') {
+            if (input == wifi_ui::INPUT_RESCAN) {
                 WiFi.scanDelete();
                 rescan = true;
-            } else if (k == ';' || k == 'w' || k == 'k' || k == ',') {
-                if (sel > 0) sel--;
-                if (sel < scroll) scroll = sel;
+            } else if (input == wifi_ui::INPUT_UP && wifi_ui::move(&state, count, -1)) {
                 draw();
-            } else if (k == '.' || k == 's' || k == 'j' || k == '/') {
-                if (sel + 1 < count) sel++;
-                if (sel >= scroll + VISIBLE) scroll = sel - VISIBLE + 1;
+            } else if (input == wifi_ui::INPUT_DOWN && wifi_ui::move(&state, count, 1)) {
                 draw();
-            } else if (k == 't') {
-                char ssid[64] = "", pass[64] = "";
+            } else if (input == wifi_ui::INPUT_MANUAL) {
                 WiFi.scanDelete();
-                if (!prompt_text("Wi-Fi SSID", "Enter SSID:", ssid, sizeof(ssid), false)) {
-                    rescan = true;
-                    break;
-                }
-                if (!prompt_text("Wi-Fi Password", ssid, pass, sizeof(pass), true)) {
-                    rescan = true;
-                    break;
-                }
-                if (connect_wifi_with(ssid, pass)) {
-                    save_wifi_creds(ssid, pass);
-                    return true;
-                }
+                if (enter_manual()) return true;
                 rescan = true;
-            } else if (k == '\n') {
+            } else if (input == wifi_ui::INPUT_SELECT) {
                 char ssid[64] = "", pass[64] = "";
-                snprintf(ssid, sizeof(ssid), "%s", WiFi.SSID(sel).c_str());
-                bool open_net = (WiFi.encryptionType(sel) == WIFI_AUTH_OPEN);
+                snprintf(ssid, sizeof ssid, "%s", WiFi.SSID(state.selection).c_str());
+                const bool open_network = WiFi.encryptionType(state.selection) == WIFI_AUTH_OPEN;
                 WiFi.scanDelete();
-                if (!open_net) {
-                    if (!prompt_text("Wi-Fi Password", ssid, pass, sizeof(pass), true)) {
-                        rescan = true;
-                        break;
-                    }
+                if (!open_network &&
+                    !prompt_text("Wi-Fi Password", ssid, "CONNECT", pass, sizeof pass, true)) {
+                    rescan = true;
+                    continue;
                 }
                 if (connect_wifi_with(ssid, pass)) {
                     save_wifi_creds(ssid, pass);
@@ -877,7 +910,9 @@ bool lookup_package_identity(const char *sha256, backup_metadata::Identity *iden
 static void draw_category_menu(int sel) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-    ui_present::instrument_header("Firmware Hub", filter_new_only ? "NEW" : "ALL");
+    char title[64];
+    hub_ui::format_hub_title(search_q, title, sizeof title);
+    ui_present::instrument_header(title, filter_new_only ? "NEW" : "ALL");
 
     for (int i = 0; i < CAT_COUNT; i++) {
         int col = i % 3;
@@ -894,6 +929,106 @@ static void draw_category_menu(int sel) {
     lcd.endWrite();
 }
 
+static void draw_options_menu(const hub_ui::OptionsState &state) {
+    const bool search_active = search_q[0] != 0;
+    const uint8_t item_count = hub_ui::options_item_count(search_active);
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Hub Options", filter_new_only ? "NEW" : "ALL");
+    for (uint8_t row = 0; row < hub_ui::OPTIONS_VISIBLE_ROWS; ++row) {
+        const uint8_t item = state.first_visible + row;
+        if (item >= item_count) break;
+        const int y = hub_ui::BROWSER_LIST_Y +
+                      row * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
+        const bool selected = item == state.selection;
+        ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT,
+                             hub_ui::option_label(item, filter_new_only, search_active), selected);
+        if (!selected) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
+                                        ui_present::COLOR_TEAL_DIVIDER);
+    }
+    if (hub_ui::options_has_above(state)) {
+        lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
+    }
+    if (hub_ui::options_has_below(state, search_active)) {
+        lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
+    }
+    ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_OPTIONS));
+    lcd.endWrite();
+}
+
+static void update_catalogue(CatId cat) {
+    if (fetch_catalog()) rebuild_view(cat);
+}
+
+static bool search_firmware(CatId cat) {
+    char editing[sizeof search_q];
+    snprintf(editing, sizeof editing, "%s", search_q);
+    if (!prompt_text("Search Firmware", "Names, authors and descriptions", "SEARCH",
+                     editing, sizeof editing, false)) return false;
+    hub_ui::commit_search(search_q, sizeof search_q, editing, true);
+    rebuild_view(cat);
+    return true;
+}
+
+static void clear_search(CatId cat) {
+    hub_ui::clear_search(search_q, sizeof search_q);
+    rebuild_view(cat);
+}
+
+static void toggle_firmware_filter(CatId cat) {
+    filter_new_only = !filter_new_only;
+    rebuild_view(cat);
+}
+
+static void configure_hub_wifi(CatId cat) {
+    if (wifi_setup_ui() && fetch_catalog()) rebuild_view(cat);
+}
+
+static void show_options(CatId cat) {
+    bool search_active = search_q[0] != 0;
+    hub_ui::OptionsState state = hub_ui::initial_options_state(search_active);
+    draw_options_menu(state);
+    ui::wait_released();
+    for (;;) {
+        const int key = ui::read_key();
+        if (!key) {
+            delay(15);
+            continue;
+        }
+        hub_ui::OptionAction action = hub_ui::OPTION_ACTION_NONE;
+        const hub_ui::OptionEffect effect = hub_ui::options_transition(
+            &state, hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, key), search_active, &action);
+        if (effect == hub_ui::OPTION_EFFECT_BACK) {
+            ui::wait_released();
+            return;
+        }
+        if (effect == hub_ui::OPTION_EFFECT_REDRAW) {
+            draw_options_menu(state);
+            continue;
+        }
+        if (effect != hub_ui::OPTION_EFFECT_SELECT) continue;
+        if (action == hub_ui::OPTION_ACTION_UPDATE_CATALOGUE) {
+            update_catalogue(cat);
+        } else if (action == hub_ui::OPTION_ACTION_SEARCH_FIRMWARE) {
+            search_firmware(cat);
+        } else if (action == hub_ui::OPTION_ACTION_CLEAR_SEARCH) {
+            clear_search(cat);
+        } else if (action == hub_ui::OPTION_ACTION_EDIT_SEARCH) {
+            search_firmware(cat);
+        } else if (action == hub_ui::OPTION_ACTION_TOGGLE_FILTER) {
+            toggle_firmware_filter(cat);
+        } else if (action == hub_ui::OPTION_ACTION_WIFI_SETTINGS) {
+            configure_hub_wifi(cat);
+        } else if (action == hub_ui::OPTION_ACTION_HELP) {
+            help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES));
+        }
+        search_active = search_q[0] != 0;
+        state = hub_ui::initial_options_state(search_active, state.selection);
+        draw_options_menu(state);
+        ui::wait_released();
+    }
+}
+
 static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -904,7 +1039,10 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     } else {
         snprintf(status, sizeof status, "%s 0/0", filter_new_only ? "NEW" : "ALL");
     }
-    ui_present::instrument_header(hub_ui::category_name(cat), status);
+    char title[64];
+    if (search_q[0]) hub_ui::format_hub_title(search_q, title, sizeof title);
+    else snprintf(title, sizeof title, "%s", hub_ui::category_name(cat));
+    ui_present::instrument_header(title, status);
 
     if (view_count == 0) {
         ui_present::instrument_body_line(38,
@@ -1214,18 +1352,16 @@ static void browse_category(CatId cat) {
             help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_BROWSER));
             draw_fw_browser(cat, state);
         } else if (input == hub_ui::INPUT_CHIP) {
-            filter_new_only = !filter_new_only;
-            rebuild_view(cat);
+            toggle_firmware_filter(cat);
             state = hub_ui::ListState{};
             draw_fw_browser(cat, state);
         } else if (input == hub_ui::INPUT_UPDATE) {
-            if (fetch_catalog()) rebuild_view(cat);
+            update_catalogue(cat);
             state = hub_ui::ListState{};
             draw_fw_browser(cat, state);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_SEARCH) {
-            prompt_text("Search Hub", "Name / Author / Desc (empty=all):", search_q, sizeof(search_q), false);
-            rebuild_view(cat);
+            search_firmware(cat);
             state = hub_ui::ListState{};
             draw_fw_browser(cat, state);
             ui::wait_released();
@@ -1247,6 +1383,7 @@ static void browse_category(CatId cat) {
 }
 
 void run() {
+    hub_ui::clear_search(search_q, sizeof search_q);
     rebuild_view(CAT_ALL);
 
     // Always connect Wi-Fi / fetch catalog on first entry if no cache yet
@@ -1268,6 +1405,8 @@ void run() {
         }
         const hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, k);
         if (input == hub_ui::INPUT_BACK) {
+            hub_ui::clear_search(search_q, sizeof search_q);
+            rebuild_view(CAT_ALL);
             wifi_off();
             ui::wait_released();
             return;
@@ -1275,6 +1414,14 @@ void run() {
         if (input == hub_ui::INPUT_HELP) {
             help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES));
             draw_category_menu(cat_sel);
+        } else if (input == hub_ui::INPUT_OPTIONS) {
+            show_options((CatId)cat_sel);
+            draw_category_menu(cat_sel);
+            ui::wait_released();
+        } else if (input == hub_ui::INPUT_SEARCH) {
+            search_firmware((CatId)cat_sel);
+            draw_category_menu(cat_sel);
+            ui::wait_released();
         } else if (input == hub_ui::INPUT_LEFT) {
             cat_sel = (cat_sel + CAT_COUNT - 1) % CAT_COUNT;
             draw_category_menu(cat_sel);
@@ -1288,15 +1435,14 @@ void run() {
             cat_sel = (cat_sel + 3) % CAT_COUNT;
             draw_category_menu(cat_sel);
         } else if (input == hub_ui::INPUT_CHIP) {
-            filter_new_only = !filter_new_only;
-            rebuild_view((CatId)cat_sel);
+            toggle_firmware_filter((CatId)cat_sel);
             draw_category_menu(cat_sel);
         } else if (input == hub_ui::INPUT_UPDATE) {
-            if (fetch_catalog()) rebuild_view((CatId)cat_sel);
+            update_catalogue((CatId)cat_sel);
             draw_category_menu(cat_sel);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_WIFI) {
-            if (wifi_setup_ui() && fetch_catalog()) rebuild_view((CatId)cat_sel);
+            configure_hub_wifi((CatId)cat_sel);
             draw_category_menu(cat_sel);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_SELECT) {

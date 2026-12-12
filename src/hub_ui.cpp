@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "inspector_fonts.h"
 #include "ui_keys.h"
 
 namespace hub_ui {
@@ -25,8 +26,8 @@ static const char *const CATEGORY_SUBTITLES[CATEGORY_COUNT] = {
 static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Categories",
-        "Choose a category with the directional keys. The bottom boxes map 4 to Back, 5 to Help and 6 to Open. C changes "
-        "the chip filter, U updates the catalog and W opens Wi-Fi setup. Catalog entries do not prove compatibility or authorise flashing.",
+        "Choose a category with the directional keys. The bottom boxes map 4 to Back, 5 to Options and 6 to Open. Options "
+        "adds Clear and Edit while a search is active. C, S, U and W remain shortcuts. Catalog entries do not prove compatibility or authorise flashing.",
     },
     {
         "Hub Browser",
@@ -38,12 +39,52 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
         "Read the description with Up and Down. The bottom boxes map 4 to Back, 5 to Help and 6 to the existing Open/download "
         "action. Catalog descriptions and ratings do not establish compatibility or permission to flash.",
     },
+    {
+        "Hub Options",
+        "Choose an existing Firmware Hub action with Up and Down. The bottom boxes map 4 to Back and 6 to Select. "
+        "Updating and Wi-Fi need a network; cached catalogue browsing remains available offline.",
+    },
 };
 
 static const contextual_ui::Actions ACTIONS[] = {
-    {"BACK", "HELP", "OPEN"},
+    {"BACK", "OPTIONS", "OPEN"},
     {"BACK", "SEARCH", "VIEW"},
     {"BACK", "HELP", "OPEN"},
+    {"BACK", nullptr, "SELECT"},
+};
+
+static const char *const OPTION_LABELS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
+    "Update Catalogue",
+    "Search Firmware",
+    nullptr,
+    "Wi-Fi Settings",
+    "Help",
+};
+
+static const OptionAction OPTION_ACTIONS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
+    OPTION_ACTION_UPDATE_CATALOGUE,
+    OPTION_ACTION_SEARCH_FIRMWARE,
+    OPTION_ACTION_TOGGLE_FILTER,
+    OPTION_ACTION_WIFI_SETTINGS,
+    OPTION_ACTION_HELP,
+};
+
+static const char *const OPTION_LABELS_SEARCH[OPTIONS_ITEM_COUNT_SEARCH] = {
+    "Update Catalogue",
+    "Clear Search",
+    "Edit Search",
+    nullptr,
+    "Wi-Fi Settings",
+    "Help",
+};
+
+static const OptionAction OPTION_ACTIONS_SEARCH[OPTIONS_ITEM_COUNT_SEARCH] = {
+    OPTION_ACTION_UPDATE_CATALOGUE,
+    OPTION_ACTION_CLEAR_SEARCH,
+    OPTION_ACTION_EDIT_SEARCH,
+    OPTION_ACTION_TOGGLE_FILTER,
+    OPTION_ACTION_WIFI_SETTINGS,
+    OPTION_ACTION_HELP,
 };
 
 static bool equals_ignore_case(const char *left, const char *right) {
@@ -74,29 +115,51 @@ static void normalize(ListState *state, int count, uint8_t visible_rows) {
     }
 }
 
+static void normalize_options(OptionsState *state, uint8_t count) {
+    if (!state) return;
+    if (state->selection >= count) state->selection = count ? count - 1 : 0;
+    const uint8_t maximum_first = count > OPTIONS_VISIBLE_ROWS
+                                      ? count - OPTIONS_VISIBLE_ROWS : 0;
+    if (state->first_visible > maximum_first) state->first_visible = maximum_first;
+    if (state->selection < state->first_visible) state->first_visible = state->selection;
+    if (state->selection >= state->first_visible + OPTIONS_VISIBLE_ROWS) {
+        state->first_visible = state->selection - OPTIONS_VISIBLE_ROWS + 1;
+    }
+}
+
 }  // namespace
 
 Input map_key(Context context, int key) {
     if (key == '4') return INPUT_BACK;
-    if (key == '5') return context == CONTEXT_BROWSER ? INPUT_SEARCH : INPUT_HELP;
+    if (key == '5') {
+        if (context == CONTEXT_CATEGORIES) return INPUT_OPTIONS;
+        if (context == CONTEXT_BROWSER) return INPUT_SEARCH;
+        if (context == CONTEXT_DETAIL) return INPUT_HELP;
+        return INPUT_NONE;
+    }
     if (key == '6') return INPUT_SELECT;
     if (key == 'i') return INPUT_HELP;
     if (key == 27) return INPUT_BACK;
     if (key == '\n') return INPUT_SELECT;
-    if (key == 'c') return INPUT_CHIP;
-    if (key == 'u') return INPUT_UPDATE;
+    if (key == 'c' || key == 'C') return INPUT_CHIP;
+    if (key == 'u' || key == 'U') return INPUT_UPDATE;
     if (context == CONTEXT_CATEGORIES) {
         if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
         if (key == ui_key::DOWN || key == '.' || key == 'j' || key == 's') return INPUT_DOWN;
         if (key == ui_key::LEFT || key == ',' || key == 'a' || key == 'h') return INPUT_LEFT;
         if (key == ui_key::RIGHT || key == '/' || key == 'd' || key == 'l') return INPUT_RIGHT;
-        if (key == 'w') return INPUT_WIFI;
+        if (key == 'w' || key == 'W') return INPUT_WIFI;
     } else if (context == CONTEXT_BROWSER) {
         if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
         if (key == ui_key::DOWN || key == '.' || key == 'j') return INPUT_DOWN;
         if (key == ui_key::LEFT || key == ',') return INPUT_LEFT;
         if (key == ui_key::RIGHT || key == '/') return INPUT_RIGHT;
-        if (key == 's') return INPUT_SEARCH;
+        if (key == 's' || key == 'S') return INPUT_SEARCH;
+    } else if (context == CONTEXT_OPTIONS) {
+        if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
+        if (key == ui_key::DOWN || key == '.' || key == 'j') return INPUT_DOWN;
+        if (key == 's' || key == 'S') return INPUT_SEARCH;
+        if (key == 'w' || key == 'W') return INPUT_WIFI;
     } else {
         if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
         if (key == ui_key::DOWN || key == '.' || key == 'j') return INPUT_DOWN;
@@ -124,6 +187,102 @@ bool has_above(const ListState &state) { return state.first_visible > 0; }
 
 bool has_below(const ListState &state, int count, uint8_t visible_rows) {
     return count > 0 && state.first_visible + visible_rows < static_cast<uint16_t>(count);
+}
+
+uint8_t options_item_count(bool search_active) {
+    return search_active ? OPTIONS_ITEM_COUNT_SEARCH : OPTIONS_ITEM_COUNT_IDLE;
+}
+
+OptionsState initial_options_state(bool search_active, int selection) {
+    OptionsState state;
+    const uint8_t count = options_item_count(search_active);
+    state.selection = selection >= 0 && selection < count
+                          ? static_cast<uint8_t>(selection) : 0;
+    normalize_options(&state, count);
+    return state;
+}
+
+OptionEffect options_transition(OptionsState *state, Input input, bool search_active, OptionAction *action) {
+    if (!state) return OPTION_EFFECT_NONE;
+    const uint8_t count = options_item_count(search_active);
+    normalize_options(state, count);
+    if (input == INPUT_UP && state->selection > 0) {
+        state->selection--;
+        normalize_options(state, count);
+        return OPTION_EFFECT_REDRAW;
+    }
+    if (input == INPUT_DOWN && state->selection + 1 < count) {
+        state->selection++;
+        normalize_options(state, count);
+        return OPTION_EFFECT_REDRAW;
+    }
+    if (input == INPUT_SELECT) {
+        if (action) {
+            *action = search_active ? OPTION_ACTIONS_SEARCH[state->selection]
+                                    : OPTION_ACTIONS_IDLE[state->selection];
+        }
+        return OPTION_EFFECT_SELECT;
+    }
+    OptionAction shortcut = OPTION_ACTION_NONE;
+    if (input == INPUT_UPDATE) shortcut = OPTION_ACTION_UPDATE_CATALOGUE;
+    else if (input == INPUT_SEARCH) shortcut = search_active ? OPTION_ACTION_EDIT_SEARCH
+                                                              : OPTION_ACTION_SEARCH_FIRMWARE;
+    else if (input == INPUT_CHIP) shortcut = OPTION_ACTION_TOGGLE_FILTER;
+    else if (input == INPUT_WIFI) shortcut = OPTION_ACTION_WIFI_SETTINGS;
+    else if (input == INPUT_HELP) shortcut = OPTION_ACTION_HELP;
+    if (shortcut != OPTION_ACTION_NONE) {
+        if (action) *action = shortcut;
+        return OPTION_EFFECT_SELECT;
+    }
+    if (input == INPUT_BACK) return OPTION_EFFECT_BACK;
+    return OPTION_EFFECT_NONE;
+}
+
+bool options_selection_visible(const OptionsState &state) {
+    return state.selection >= state.first_visible &&
+           state.selection < state.first_visible + OPTIONS_VISIBLE_ROWS;
+}
+
+bool options_has_above(const OptionsState &state) { return state.first_visible > 0; }
+
+bool options_has_below(const OptionsState &state, bool search_active) {
+    return state.first_visible + OPTIONS_VISIBLE_ROWS < options_item_count(search_active);
+}
+
+const char *option_label(uint8_t item, bool new_filter_active, bool search_active) {
+    const uint8_t count = options_item_count(search_active);
+    if (item >= count) return "";
+    const uint8_t filter_item = search_active ? 3 : 2;
+    if (item == filter_item) return new_filter_active ? "Show All Firmware" : "Show New Only";
+    return search_active ? OPTION_LABELS_SEARCH[item] : OPTION_LABELS_IDLE[item];
+}
+
+void format_hub_title(const char *search, char *output, size_t output_size) {
+    if (!output || output_size == 0) return;
+    if (!search || !search[0]) {
+        snprintf(output, output_size, "Firmware Hub");
+        return;
+    }
+    char candidate[64];
+    snprintf(candidate, sizeof candidate, "Hub: %s", search);
+    if (ui_type::text_width(inspector_fonts::Barlow18, candidate) <= 148) {
+        snprintf(output, output_size, "%s", candidate);
+    } else {
+        snprintf(output, output_size, "Hub: SEARCH");
+    }
+}
+
+bool commit_search(char *query, size_t query_size, const char *edited, bool accepted) {
+    if (!query || query_size == 0 || !edited || !accepted) return false;
+    const bool changed = strncmp(query, edited, query_size) != 0;
+    snprintf(query, query_size, "%s", edited);
+    return changed;
+}
+
+bool clear_search(char *query, size_t query_size) {
+    if (!query || query_size == 0 || !query[0]) return false;
+    query[0] = 0;
+    return true;
 }
 
 const char *category_name(uint8_t category) { return category < CATEGORY_COUNT ? CATEGORY_NAMES[category] : ""; }
@@ -248,12 +407,12 @@ uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {
 }
 
 const help_ui::HelpTopic &help_topic(Context context) {
-    const uint8_t index = context <= CONTEXT_DETAIL ? static_cast<uint8_t>(context) : 0;
+    const uint8_t index = context <= CONTEXT_OPTIONS ? static_cast<uint8_t>(context) : 0;
     return HELP_TOPICS[index];
 }
 
 const contextual_ui::Actions &actions(Context context) {
-    const uint8_t index = context <= CONTEXT_DETAIL ? static_cast<uint8_t>(context) : 0;
+    const uint8_t index = context <= CONTEXT_OPTIONS ? static_cast<uint8_t>(context) : 0;
     return ACTIONS[index];
 }
 

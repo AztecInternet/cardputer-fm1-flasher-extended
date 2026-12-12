@@ -14,10 +14,16 @@ State initial_state(char *text, size_t capacity) {
     return state;
 }
 
-Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape) {
+Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape, bool clear) {
     if (!state || !state->text || state->capacity == 0) return EFFECT_NONE;
     if (escape) return EFFECT_CANCEL;
     if (enter) return EFFECT_ACCEPT;
+    if (clear) {
+        if (state->length == 0) return EFFECT_NONE;
+        state->length = 0;
+        state->text[0] = 0;
+        return EFFECT_REDRAW;
+    }
     if (backspace) {
         if (state->length == 0) return EFFECT_NONE;
         state->text[--state->length] = 0;
