@@ -37,9 +37,11 @@ validated; the roadmap status should not be silently overridden.
   `/fm1/firmware`, checks its catalog-supplied SHA-256, turns Wi-Fi off and calls
   `flasher::flash_path()`. Hub flashing therefore uses exactly the same live
   parser and writer as SD flashing; it is not a separate multi-part installer.
-- Hub HTTPS uses `WiFiClientSecure::setInsecure()`. Its hash detects accidental
-  corruption but does not establish an authenticated distribution or recipe
-  trust chain.
+- Historical audit finding: Hub HTTPS used `WiFiClientSecure::setInsecure()`.
+  Development build `8.6.3-r10` supersedes that transport implementation with
+  authenticated framework CA-bundle TLS and HTTPS-only bounded redirects;
+  external build/integration and physical validation remain pending. Package
+  SHA-256 remains a separate integrity check, not a digital signature.
 
 ### USB connection and target identification
 

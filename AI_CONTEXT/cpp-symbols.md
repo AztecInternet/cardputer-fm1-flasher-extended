@@ -321,25 +321,25 @@ Includes: `stdint.h`
 ### `src/development_build.h` (11 lines)
 - L7: `namespace development_build {`
 
-### `src/engine.cpp` (504 lines)
-Includes: `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `firmware_identity_store.h`, `M5Cardputer.h`, `Arduino.h`, `mbedtls/sha256.h`, `string.h`, `sdcard.h`, `uboot_host.h`
-- L15: `namespace engine {`
-- L23: `struct UsbKeyDiagnostic {`
-- L38: `void usbkey_diagnostic_begin() {`
-- L44: `static const char *key_result_name(usbkey::KeyResult r) {`
-- L59: `bool usbkey_diagnostic_save(const char *outcome) {`
-- L108: `EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey::KeyStats *ks) {`
-- L161: `static Unit identify_unit(const jl::Info &info) {`
-- L174: `const char *flash_chip_name(uint32_t flash_id) {`
-- L187: `static ConnectResult finish_connect(jl::Info *info, char *err, size_t errlen) {`
-- L201: `static ConnectResult connect_common(bool midi, jl::Info *info, char *err, size_t errlen) {`
-- L260: `ConnectResult connect(jl::Info *info, char *err, size_t errlen) {`
-- L264: `ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {`
-- L268: `void reset_session() {`
-- L274: `firmware_identity::Observation installed_firmware_observation() {`
-- L283: `static const char *model_hint(uint32_t jedec, bool trimdat, bool trimcopy) {`
-- L350: `static backup_metadata::DateTime backup_date_time() {`
-- L367: `static bool write_metadata(const char *path, const backup_metadata::Record &record) {`
+### `src/engine.cpp` (494 lines)
+Includes: `engine.h`, `usbkey_diagnostic.h`, `development_build.h`, `firmware_identity_store.h`, `system_time.h`, `M5Cardputer.h`, `Arduino.h`, `mbedtls/sha256.h`, `string.h`, `sdcard.h`
+- L16: `namespace engine {`
+- L24: `struct UsbKeyDiagnostic {`
+- L39: `void usbkey_diagnostic_begin() {`
+- L45: `static const char *key_result_name(usbkey::KeyResult r) {`
+- L60: `bool usbkey_diagnostic_save(const char *outcome) {`
+- L109: `EnterResult enter_download_mode(const EnterHooks &h, uint32_t timeout_ms, usbkey::KeyStats *ks) {`
+- L162: `static Unit identify_unit(const jl::Info &info) {`
+- L175: `const char *flash_chip_name(uint32_t flash_id) {`
+- L188: `static ConnectResult finish_connect(jl::Info *info, char *err, size_t errlen) {`
+- L202: `static ConnectResult connect_common(bool midi, jl::Info *info, char *err, size_t errlen) {`
+- L261: `ConnectResult connect(jl::Info *info, char *err, size_t errlen) {`
+- L265: `ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {`
+- L269: `void reset_session() {`
+- L275: `firmware_identity::Observation installed_firmware_observation() {`
+- L284: `static const char *model_hint(uint32_t jedec, bool trimdat, bool trimcopy) {`
+- L351: `static backup_metadata::DateTime backup_date_time() {`
+- L357: `static bool write_metadata(const char *path, const backup_metadata::Record &record) {`
 
 ### `src/engine.h` (78 lines)
 Includes: `stddef.h`, `stdint.h`, `backup_metadata.h`, `firmware_identity.h`, `jl.h`, `engine_identity.h`, `usbkey.h`
@@ -833,44 +833,66 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1232 lines)
+### `src/hub.cpp` (1311 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
-- L25: `namespace hub {`
-- L35: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
-- L37: `struct __attribute__((packed)) HubEntry {`
-- L50: `struct IndexHeader {`
-- L55: `enum CatId : uint8_t {`
-- L79: `static void free_ram_buf() {`
-- L87: `static bool ensure_ram_buf() {`
-- L94: `static void wifi_off() {`
-- L115: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L146: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L191: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L217: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L233: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L277: `static bool wifi_setup_ui() {`
-- L419: `static bool ensure_wifi() {`
-- L431: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L461: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L472: `static CatId kind_to_cat(const char *kind) {`
-- L480: `static bool fetch_catalog() {`
-- L675: `static bool ci_contains(const char *hay, const char *needle) {`
-- L686: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L696: `static void rebuild_view(CatId cat) {`
-- L737: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L751: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
-- L794: `static void draw_category_menu(int sel) {`
-- L814: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L868: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
-- L1001: `static void show_detail(const HubEntry &e) {`
-- L1117: `static void browse_category(CatId cat) {`
-- L1170: `void run() {`
+- L28: `namespace hub {`
+- L37: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L39: `struct __attribute__((packed)) HubEntry {`
+- L52: `struct IndexHeader {`
+- L57: `enum CatId : uint8_t {`
+- L82: `static void free_ram_buf() {`
+- L90: `static bool ensure_ram_buf() {`
+- L97: `static void wifi_off() {`
+- L135: `static bool ensure_network_time() {`
+- L165: `static void configure_secure_http(HTTPClient &http) {`
+- L203: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
+- L234: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
+- L279: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L305: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L321: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L365: `static bool wifi_setup_ui() {`
+- L507: `static bool ensure_wifi() {`
+- L517: `static bool ensure_secure_network() {`
+- L523: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L553: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L564: `static CatId kind_to_cat(const char *kind) {`
+- L572: `static bool fetch_catalog() {`
+- L758: `static bool ci_contains(const char *hay, const char *needle) {`
+- L769: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L779: `static void rebuild_view(CatId cat) {`
+- L820: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L834: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L877: `static void draw_category_menu(int sel) {`
+- L897: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
+- L951: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
 
 ### `src/hub.h` (17 lines)
 Includes: `backup_metadata.h`
 - L10: `namespace hub {`
 - L12: `void run();`
 - L15: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);`
+
+### `src/hub_security.cpp` (79 lines)
+Includes: `hub_security.h`, `ctype.h`, `stdio.h`, `string.h`
+- L7: `namespace hub_security {`
+- L10: `bool contains_ignore_case(const char *text, const char *needle) {`
+- L23: `bool safe_relative_path(const char *path) {`
+- L34: `bool allowed_https_url(const char *url) {`
+- L41: `bool package_url(const char *package_path, char *url, size_t url_size) {`
+- L49: `bool redirect_url(const char *location, char *url, size_t url_size) {`
+- L62: `bool redirect_status(int http_code) {`
+- L67: `bool certificate_error(int ssl_code, const char *ssl_message) {`
+- L74: `bool memory_error(int http_code, const char *ssl_message) {`
+
+### `src/hub_security.h` (18 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace hub_security {`
+- L11: `bool allowed_https_url(const char *url);`
+- L12: `bool package_url(const char *package_path, char *url, size_t url_size);`
+- L13: `bool redirect_url(const char *location, char *url, size_t url_size);`
+- L14: `bool redirect_status(int http_code);`
+- L15: `bool certificate_error(int ssl_code, const char *ssl_message);`
+- L16: `bool memory_error(int http_code, const char *ssl_message);`
 
 ### `src/hub_ui.cpp` (260 lines)
 Includes: `hub_ui.h`, `stdio.h`, `string.h`, `ui_keys.h`
@@ -1763,6 +1785,22 @@ Includes: `stddef.h`, `stdint.h`
 - L21: `State initial_state(char *text, size_t capacity);`
 - L22: `Effect apply_key(State *state, int key, bool enter, bool backspace, bool escape);`
 
+### `src/system_time.cpp` (37 lines)
+Includes: `system_time.h`
+- L3: `namespace system_time {`
+- L9: `bool utc_date_time(time_t value, backup_metadata::DateTime *date_time) {`
+- L13: `struct tm utc = {};`
+- L28: `backup_metadata::DateTime current_utc() {`
+
+### `src/system_time.h` (19 lines)
+Includes: `stdint.h`, `time.h`, `backup_metadata.h`
+- L8: `namespace system_time {`
+- L13: `bool valid(time_t value);`
+- L14: `bool synchronization_required(time_t value);`
+- L15: `bool utc_date_time(time_t value, backup_metadata::DateTime *date_time);`
+- L16: `backup_metadata::DateTime current_utc();`
+- L17: `bool sync_timed_out(uint32_t elapsed_ms);`
+
 ### `src/uboot_host.cpp` (1217 lines)
 Includes: `uboot_host.h`, `uboot_host_legacy_ota.h`, `atomic`, `initializer_list`, `string.h`, `stdio.h`, `freertos/FreeRTOS.h`, `freertos/semphr.h`, `freertos/task.h`, `usb/usb_host.h`
 - L20: `namespace host {`
@@ -2325,20 +2363,29 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (275 lines)
+### `tests/home_ui_test.cpp` (278 lines)
 Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
 - L24: `bool visual_constants_fit_screen() {`
 - L51: `bool action_labels_fit_without_shrinking() {`
 - L75: `bool branded_header_geometry_and_title_fit() {`
-- L102: `bool centralized_key_mapping() {`
-- L118: `bool home_navigation_and_actions() {`
-- L141: `bool firmware_source_navigation_and_dispatch() {`
-- L159: `bool sd_browser_scrolls_and_dispatches() {`
-- L186: `bool medium_typography_and_wrapping() {`
-- L219: `bool file_details_navigation_is_read_only() {`
-- L243: `bool navigation_never_dispatches() {`
-- L255: `void run_test(const char *name, bool (*test)()) {`
-- L262: `int main() {`
+- L105: `bool centralized_key_mapping() {`
+- L121: `bool home_navigation_and_actions() {`
+- L144: `bool firmware_source_navigation_and_dispatch() {`
+- L162: `bool sd_browser_scrolls_and_dispatches() {`
+- L189: `bool medium_typography_and_wrapping() {`
+- L222: `bool file_details_navigation_is_read_only() {`
+- L246: `bool navigation_never_dispatches() {`
+- L258: `void run_test(const char *name, bool (*test)()) {`
+- L265: `int main() {`
+
+### `tests/hub_security_test.cpp` (66 lines)
+Includes: `hub_security.h`, `stdio.h`, `string.h`
+- L11: `bool accepts_only_authenticated_hub_urls() {`
+- L19: `bool constructs_only_safe_package_urls() {`
+- L29: `bool restricts_redirects_to_https_hub() {`
+- L44: `bool classifies_tls_failures_without_overclaiming() {`
+- L53: `void run(const char *name, bool (*test)()) {`
+- L59: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
@@ -2684,3 +2731,12 @@ Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h
 - L220: `TestStream stream(fs);`
 - L240: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
 - L244: `bool catalog_empty_missing_and_filters() {`
+
+### `tests/system_time_test.cpp` (54 lines)
+Includes: `system_time.h`, `stdio.h`
+- L10: `bool validates_and_formats_utc_time() {`
+- L18: `bool rejects_unavailable_or_invalid_time() {`
+- L27: `bool reuses_valid_time_and_requires_invalid_time_sync() {`
+- L34: `bool sync_timeout_is_bounded() {`
+- L41: `void run(const char *name, bool (*test)()) {`
+- L47: `int main() {`

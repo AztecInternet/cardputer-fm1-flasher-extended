@@ -325,20 +325,29 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (275 lines)
+### `tests/home_ui_test.cpp` (278 lines)
 Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
 - L24: `bool visual_constants_fit_screen() {`
 - L51: `bool action_labels_fit_without_shrinking() {`
 - L75: `bool branded_header_geometry_and_title_fit() {`
-- L102: `bool centralized_key_mapping() {`
-- L118: `bool home_navigation_and_actions() {`
-- L141: `bool firmware_source_navigation_and_dispatch() {`
-- L159: `bool sd_browser_scrolls_and_dispatches() {`
-- L186: `bool medium_typography_and_wrapping() {`
-- L219: `bool file_details_navigation_is_read_only() {`
-- L243: `bool navigation_never_dispatches() {`
-- L255: `void run_test(const char *name, bool (*test)()) {`
-- L262: `int main() {`
+- L105: `bool centralized_key_mapping() {`
+- L121: `bool home_navigation_and_actions() {`
+- L144: `bool firmware_source_navigation_and_dispatch() {`
+- L162: `bool sd_browser_scrolls_and_dispatches() {`
+- L189: `bool medium_typography_and_wrapping() {`
+- L222: `bool file_details_navigation_is_read_only() {`
+- L246: `bool navigation_never_dispatches() {`
+- L258: `void run_test(const char *name, bool (*test)()) {`
+- L265: `int main() {`
+
+### `tests/hub_security_test.cpp` (66 lines)
+Includes: `hub_security.h`, `stdio.h`, `string.h`
+- L11: `bool accepts_only_authenticated_hub_urls() {`
+- L19: `bool constructs_only_safe_package_urls() {`
+- L29: `bool restricts_redirects_to_https_hub() {`
+- L44: `bool classifies_tls_failures_without_overclaiming() {`
+- L53: `void run(const char *name, bool (*test)()) {`
+- L59: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
@@ -684,3 +693,12 @@ Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h
 - L220: `TestStream stream(fs);`
 - L240: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
 - L244: `bool catalog_empty_missing_and_filters() {`
+
+### `tests/system_time_test.cpp` (54 lines)
+Includes: `system_time.h`, `stdio.h`
+- L10: `bool validates_and_formats_utc_time() {`
+- L18: `bool rejects_unavailable_or_invalid_time() {`
+- L27: `bool reuses_valid_time_and_requires_invalid_time_sync() {`
+- L34: `bool sync_timeout_is_bounded() {`
+- L41: `void run(const char *name, bool (*test)()) {`
+- L47: `int main() {`

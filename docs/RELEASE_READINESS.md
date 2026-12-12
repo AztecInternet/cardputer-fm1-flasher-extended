@@ -50,6 +50,11 @@ must not reach a write confirmation.
 
 ### 2. Hub trust is insufficient for a firmware-writing workflow
 
+> **Superseded implementation finding:** development build `8.6.3-r10` removes
+> production Hub `setInsecure()` use and adds authenticated CA-bundle TLS plus
+> HTTPS-only bounded redirects. External build, integration and physical
+> validation remain pending, so release readiness is not yet claimed.
+
 Both catalog and package HTTPS clients use `setInsecure()`. Package SHA-256 is
 checked, but the expected hash comes from the same unauthenticated catalog, so it
 protects against accidental corruption rather than a network attacker replacing

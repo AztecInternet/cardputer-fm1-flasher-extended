@@ -11,20 +11,22 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "flasher.h"
 #include "fw_file.h"
 #include "help_ui.h"
+#include "hub_security.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
 #include "search_ui.h"
 #include "sdcard.h"
+#include "system_time.h"
 #include "ui.h"
 #include "ui_presentation.h"
 
 namespace hub {
 
-static constexpr const char *HUB_HOST = "https://thefirmwarehub.com";
 static constexpr const char *CATALOG_URL = "https://thefirmwarehub.com/catalog.json";
 static constexpr const char *INDEX_PATH = "/fm1/hub_index.dat";
 static constexpr const char *WIFI_PATH = "/fm1/wifi.txt";
@@ -67,6 +69,7 @@ static HubEntry *ram_entries = nullptr;
 static int ram_count = 0;
 static HubEntry selected_download_entry;
 static bool selected_download_entry_valid = false;
+static bool sntp_configured = false;
 
 // Filtered view indices for the active category
 static uint16_t view_idx[MAX_ENTRIES];
@@ -110,6 +113,91 @@ static void log_https_error(const char *operation, int http_code,
     Serial.printf("[HUB] %s HTTP=%d SSL=%d (%s) Heap=%lu MaxBlock=%lu\n",
                   operation, http_code, ssl_code, ssl_error,
                   free_heap, largest_block);
+}
+
+static void report_https_failure(const char *operation, int http_code,
+                                 WiFiClientSecure &client, HTTPClient &http) {
+    char ssl_error[128] = {};
+    const int ssl_code = client.lastError(ssl_error, sizeof(ssl_error));
+    log_https_error(operation, http_code, client, http);
+    if (hub_security::certificate_error(ssl_code, ssl_error)) {
+        ulog("Unable to verify Firmware Hub.");
+        ulog("Download cancelled.");
+    } else if (hub_security::memory_error(http_code, ssl_error)) {
+        ulog("Not enough memory for a secure connection.");
+        ulog("Download cancelled.");
+    } else {
+        ulog("Unable to connect to Firmware Hub.");
+        ulog("Please check your Wi-Fi connection.");
+    }
+}
+
+static bool ensure_network_time() {
+    if (!sntp_configured) {
+        configTime(0, 0, "time.cloudflare.com", "time.google.com", "pool.ntp.org");
+        sntp_configured = true;
+    }
+    if (!system_time::synchronization_required(time(nullptr))) return true;
+
+    ui::clear_log();
+    ui::console("Setting Network Time", ui::CYAN);
+    ulog("Contacting network time servers...");
+    ui::status("Please wait   ESC: cancel");
+    const uint32_t started = millis();
+    while (system_time::synchronization_required(time(nullptr))) {
+        if (system_time::sync_timed_out(millis() - started)) {
+            ulog("Unable to set network time.");
+            ulog("Please check your Wi-Fi connection.");
+            return false;
+        }
+        if (ui::read_key() == 27) {
+            ulog("Network time cancelled.");
+            return false;
+        }
+        delay(50);
+    }
+    backup_metadata::DateTime utc = system_time::current_utc();
+    ulog("Network time set: %04d-%02d-%02d %02d:%02d UTC",
+         utc.year, utc.month, utc.day, utc.hour, utc.minute);
+    return true;
+}
+
+static void configure_secure_http(HTTPClient &http) {
+    http.useHTTP10(true);
+    http.setReuse(false);
+    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+    http.setRedirectLimit(0);
+    http.setConnectTimeout(25000);
+    http.setTimeout(25000);
+}
+
+static int authenticated_get(WiFiClientSecure &client, HTTPClient &http,
+                             const char *initial_url) {
+    if (!hub_security::allowed_https_url(initial_url)) {
+        ulog("Blocked non-Hub or non-HTTPS download URL.");
+        return HTTPC_ERROR_NO_HTTP_SERVER;
+    }
+    char url[192];
+    snprintf(url, sizeof url, "%s", initial_url);
+    for (uint8_t redirects = 0;; ++redirects) {
+        configure_secure_http(http);
+        if (!http.begin(client, url)) return HTTPC_ERROR_NO_HTTP_SERVER;
+        const int code = http.GET();
+        if (!hub_security::redirect_status(code)) return code;
+        if (redirects >= hub_security::MAX_REDIRECTS) {
+            ulog("Firmware Hub redirect limit exceeded.");
+            return code;
+        }
+        const String location = http.getLocation();
+        char next_url[sizeof url];
+        if (!hub_security::redirect_url(location.c_str(), next_url, sizeof next_url)) {
+            ulog("Blocked unsafe Firmware Hub redirect.");
+            return code;
+        }
+        ulog("Following authenticated HTTPS redirect.");
+        http.end();
+        snprintf(url, sizeof url, "%s", next_url);
+    }
 }
 
 static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {
@@ -426,6 +514,10 @@ static bool ensure_wifi() {
     return wifi_setup_ui();
 }
 
+static bool ensure_secure_network() {
+    return ensure_wifi() && ensure_network_time();
+}
+
 // Extracts `"key": "val"` from a single line of pretty-printed catalog.json,
 // cleaning simple JSON escapes (\u2014 -> '-', etc.) for Font0 ASCII display.
 static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {
@@ -483,7 +575,7 @@ static bool fetch_catalog() {
     // Do not retain or allocate it until after TLS has secured its contiguous
     // handshake memory. Package downloads follow the same rule below.
     free_ram_buf();
-    if (!ensure_wifi()) return false;
+    if (!ensure_secure_network()) return false;
 
     ui::clear_log();
     ui::console("Updating Hub", ui::CYAN);
@@ -495,22 +587,13 @@ static bool fetch_catalog() {
     ulog("Fetching catalog.json...");
 
     WiFiClientSecure client;
-    client.setInsecure();
+    client.useBuiltinCACertBundle();
     client.setTimeout(25000);
     client.setHandshakeTimeout(20);
     HTTPClient http;
-    http.useHTTP10(true);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setConnectTimeout(25000);
-    http.setTimeout(25000);
-    if (!http.begin(client, CATALOG_URL)) {
-        ulog("HTTP begin failed.");
-        return false;
-    }
-    int code = http.GET();
+    int code = authenticated_get(client, http, CATALOG_URL);
     if (code != HTTP_CODE_OK) {
-        log_https_error("Catalog GET", code, client, http);
+        report_https_failure("Catalog GET", code, client, http);
         http.end();
         ui::status("Any key: continue");
         ui::wait_released();
@@ -884,13 +967,17 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     selected_download_entry_valid = e.name[0] && strlen(e.sha256) == 64;
     free_ram_buf();
 
-    if (!ensure_wifi()) return false;
+    if (!ensure_secure_network()) return false;
     const char *base = strrchr(e.pkg, '/');
     base = base ? base + 1 : e.pkg;
     snprintf(dst_path, dst_len, "/fm1/firmware/%s", base);
 
     char url[160];
-    snprintf(url, sizeof(url), "%s/%s", HUB_HOST, e.pkg);
+    if (!hub_security::package_url(e.pkg, url, sizeof url)) {
+        ulog("Firmware Hub supplied an unsafe package path.");
+        ulog("Download cancelled.");
+        return false;
+    }
 
     ui::clear_log();
     ui::console("Downloading", ui::CYAN);
@@ -901,33 +988,25 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     ulog("Host IP: %s (dns=%d)", host_ip.toString().c_str(), dns_rc);
 
     WiFiClientSecure client;
-    client.setInsecure();
+    client.useBuiltinCACertBundle();
     client.setTimeout(25000);
     client.setHandshakeTimeout(20);
     HTTPClient http;
-    http.useHTTP10(true);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setConnectTimeout(25000);
-    http.setTimeout(25000);
-    if (!http.begin(client, url)) {
-        ulog("HTTP begin failed.");
-        return false;
-    }
-    int code = http.GET();
+    int code = authenticated_get(client, http, url);
     if (code < 0) {
-        log_https_error("Package GET", code, client, http);
-        ulog("Retrying package download...");
-        http.end();
-        delay(500);
-        if (!http.begin(client, url)) {
-            ulog("HTTP begin failed.");
-            return false;
+        char ssl_error[128] = {};
+        const int ssl_code = client.lastError(ssl_error, sizeof ssl_error);
+        if (!hub_security::certificate_error(ssl_code, ssl_error) &&
+            !hub_security::memory_error(code, ssl_error)) {
+            log_https_error("Package GET", code, client, http);
+            ulog("Retrying package download...");
+            http.end();
+            delay(500);
+            code = authenticated_get(client, http, url);
         }
-        code = http.GET();
     }
     if (code != HTTP_CODE_OK) {
-        log_https_error("Package GET", code, client, http);
+        report_https_failure("Package GET", code, client, http);
         http.end();
         return false;
     }

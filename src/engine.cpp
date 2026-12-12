@@ -2,6 +2,7 @@
 #include "usbkey_diagnostic.h"
 #include "development_build.h"
 #include "firmware_identity_store.h"
+#include "system_time.h"
 
 #include <M5Cardputer.h>
 #include <Arduino.h>
@@ -348,18 +349,7 @@ static bool file_crc_and_sha256(const char *path, uint32_t *crc, char sha256[bac
 }
 
 static backup_metadata::DateTime backup_date_time() {
-    backup_metadata::DateTime value;
-    if (!M5.Rtc.isEnabled()) return value;
-    m5::rtc_datetime_t rtc;
-    if (!M5.Rtc.getDateTime(&rtc) || !rtc.isValid()) return value;
-    value.year = rtc.date.year;
-    value.month = rtc.date.month;
-    value.day = rtc.date.date;
-    value.hour = rtc.time.hours;
-    value.minute = rtc.time.minutes;
-    value.available = true;
-    if (!backup_metadata::valid_date_time(value)) value.available = false;
-    return value;
+    return system_time::current_utc();
 }
 
 static bool sd_path_exists(void *, const char *path) { return path && SD.exists(path); }

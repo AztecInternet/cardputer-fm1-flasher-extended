@@ -286,38 +286,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1232 lines)
+### `src/hub.cpp` (1311 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
-- L25: `namespace hub {`
-- L35: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
-- L37: `struct __attribute__((packed)) HubEntry {`
-- L50: `struct IndexHeader {`
-- L55: `enum CatId : uint8_t {`
-- L79: `static void free_ram_buf() {`
-- L87: `static bool ensure_ram_buf() {`
-- L94: `static void wifi_off() {`
-- L115: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L146: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L191: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L217: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L233: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L277: `static bool wifi_setup_ui() {`
-- L419: `static bool ensure_wifi() {`
-- L431: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L461: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L472: `static CatId kind_to_cat(const char *kind) {`
-- L480: `static bool fetch_catalog() {`
-- L675: `static bool ci_contains(const char *hay, const char *needle) {`
-- L686: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L696: `static void rebuild_view(CatId cat) {`
-- L737: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L751: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
-- L794: `static void draw_category_menu(int sel) {`
-- L814: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L868: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
-- L1001: `static void show_detail(const HubEntry &e) {`
-- L1117: `static void browse_category(CatId cat) {`
-- L1170: `void run() {`
+- L28: `namespace hub {`
+- L37: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L39: `struct __attribute__((packed)) HubEntry {`
+- L52: `struct IndexHeader {`
+- L57: `enum CatId : uint8_t {`
+- L82: `static void free_ram_buf() {`
+- L90: `static bool ensure_ram_buf() {`
+- L97: `static void wifi_off() {`
+- L135: `static bool ensure_network_time() {`
+- L165: `static void configure_secure_http(HTTPClient &http) {`
+- L203: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
+- L234: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
+- L279: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L305: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L321: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L365: `static bool wifi_setup_ui() {`
+- L507: `static bool ensure_wifi() {`
+- L517: `static bool ensure_secure_network() {`
+- L523: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L553: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L564: `static CatId kind_to_cat(const char *kind) {`
+- L572: `static bool fetch_catalog() {`
+- L758: `static bool ci_contains(const char *hay, const char *needle) {`
+- L769: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L779: `static void rebuild_view(CatId cat) {`
+- L820: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L834: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L877: `static void draw_category_menu(int sel) {`
+- L897: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
+- L951: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
 
 ### `src/hub.h` (17 lines)
 Includes: `backup_metadata.h`
@@ -744,20 +744,20 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (275 lines)
+### `tests/home_ui_test.cpp` (278 lines)
 Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
 - L24: `bool visual_constants_fit_screen() {`
 - L51: `bool action_labels_fit_without_shrinking() {`
 - L75: `bool branded_header_geometry_and_title_fit() {`
-- L102: `bool centralized_key_mapping() {`
-- L118: `bool home_navigation_and_actions() {`
-- L141: `bool firmware_source_navigation_and_dispatch() {`
-- L159: `bool sd_browser_scrolls_and_dispatches() {`
-- L186: `bool medium_typography_and_wrapping() {`
-- L219: `bool file_details_navigation_is_read_only() {`
-- L243: `bool navigation_never_dispatches() {`
-- L255: `void run_test(const char *name, bool (*test)()) {`
-- L262: `int main() {`
+- L105: `bool centralized_key_mapping() {`
+- L121: `bool home_navigation_and_actions() {`
+- L144: `bool firmware_source_navigation_and_dispatch() {`
+- L162: `bool sd_browser_scrolls_and_dispatches() {`
+- L189: `bool medium_typography_and_wrapping() {`
+- L222: `bool file_details_navigation_is_read_only() {`
+- L246: `bool navigation_never_dispatches() {`
+- L258: `void run_test(const char *name, bool (*test)()) {`
+- L265: `int main() {`
 
 ### `tests/hub_ui_test.cpp` (258 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`

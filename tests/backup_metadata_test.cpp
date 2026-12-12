@@ -89,7 +89,7 @@ bool metadata_is_truthful_and_preserves_technical_evidence() {
     record.flash_size = 1048576;
     record.crc32 = 0x89ABCDEF;
     record.sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    record.ninja_version = "8.6.3-r9";
+    record.ninja_version = "8.6.3-r10";
     record.chip_key = 0x1234;
     record.flash_id = 0x856014;
     record.loader = "1.2.3";
@@ -99,7 +99,7 @@ bool metadata_is_truthful_and_preserves_technical_evidence() {
     CHECK(strstr(text, "Firmware: Felucca\nVersion: 1.8.2") != nullptr);
     CHECK(strstr(text, "Firmware identity: FM-1_918") != nullptr);
     CHECK(strstr(text, "Identification source: Verified installation record") != nullptr);
-    CHECK(strstr(text, "Date: 11 December 2026\nTime: 08:20") != nullptr);
+    CHECK(strstr(text, "Date: 11 December 2026\nTime: 08:20 UTC") != nullptr);
     CHECK(strstr(text, "Backup verification: PASSED") != nullptr);
     CHECK(strstr(text, "CRC32: 89ABCDEF") != nullptr);
     CHECK(strstr(text, "SHA-256: 0123456789abcdef") != nullptr);

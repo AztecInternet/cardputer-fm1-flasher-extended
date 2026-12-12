@@ -28,7 +28,7 @@ Navigation index only; verify in source.
 - `src/contextual_ui.cpp` — 35 lines
 - `src/contextual_ui.h` — 43 lines
 - `src/development_build.h` — 11 lines
-- `src/engine.cpp` — 504 lines
+- `src/engine.cpp` — 494 lines
 - `src/engine.h` — 78 lines
 - `src/engine_identity.cpp` — 16 lines
 - `src/engine_identity.h` — 28 lines
@@ -69,8 +69,10 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 1232 lines
+- `src/hub.cpp` — 1311 lines
 - `src/hub.h` — 17 lines
+- `src/hub_security.cpp` — 79 lines
+- `src/hub_security.h` — 18 lines
 - `src/hub_ui.cpp` — 260 lines
 - `src/hub_ui.h` — 80 lines
 - `src/inspection_presenter.cpp` — 546 lines
@@ -126,6 +128,8 @@ Navigation index only; verify in source.
 - `src/sdcard.h` — 22 lines
 - `src/search_ui.cpp` — 34 lines
 - `src/search_ui.h` — 24 lines
+- `src/system_time.cpp` — 37 lines
+- `src/system_time.h` — 19 lines
 - `src/uboot_host.cpp` — 1217 lines
 - `src/uboot_host.h` — 76 lines
 - `src/uboot_host_legacy_ota.h` — 17 lines
@@ -160,7 +164,8 @@ Navigation index only; verify in source.
 - `tests/fm1pkg_writer_source_test.cpp` — 211 lines
 - `tests/fw_file_test.cpp` — 535 lines
 - `tests/help_ui_test.cpp` — 215 lines
-- `tests/home_ui_test.cpp` — 275 lines
+- `tests/home_ui_test.cpp` — 278 lines
+- `tests/hub_security_test.cpp` — 66 lines
 - `tests/hub_ui_test.cpp` — 258 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
@@ -176,3 +181,4 @@ Navigation index only; verify in source.
 - `tests/recognition_test.cpp` — 377 lines
 - `tests/rescue_ui_test.cpp` — 123 lines
 - `tests/sd_readonly_test.cpp` — 402 lines
+- `tests/system_time_test.cpp` — 54 lines

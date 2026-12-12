@@ -161,7 +161,7 @@ bool format_record(const Record &record, char *output, size_t output_size) {
                 record.identification_limitation && record.identification_limitation[0]
                     ? record.identification_limitation : "None recorded")) return false;
     if (timestamp) {
-        if (!append(output, output_size, &used, "Date: %d %s %04d\nTime: %02d:%02d\n",
+        if (!append(output, output_size, &used, "Date: %d %s %04d\nTime: %02d:%02d UTC\n",
                     record.date_time.day, month_name(record.date_time.month), record.date_time.year,
                     record.date_time.hour, record.date_time.minute)) return false;
     } else if (!append(output, output_size, &used, "Date: Unavailable\nTime: Unavailable\n")) {
