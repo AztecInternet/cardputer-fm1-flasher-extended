@@ -5,8 +5,13 @@
 // and hands off directly to the FM-1 flasher.
 #pragma once
 
+#include "backup_metadata.h"
+
 namespace hub {
 
 void run();
+// Exact cached-catalogue SHA-256 lookup for descriptive firmware naming only.
+// It grants no installation authority and performs no network request.
+bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);
 
 }  // namespace hub

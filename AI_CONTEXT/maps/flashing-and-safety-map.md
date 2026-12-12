@@ -2,6 +2,38 @@
 
 Navigation index only; source files are authoritative.
 
+### `src/backup_metadata.cpp` (199 lines)
+Includes: `backup_metadata.h`, `ctype.h`, `stdarg.h`, `stdio.h`, `string.h`, `strings.h`
+- L9: `namespace backup_metadata {`
+- L12: `bool leap_year(int year) {`
+- L16: `int days_in_month(int year, int month) {`
+- L22: `const char *month_name(int month) {`
+- L30: `bool append(char *output, size_t output_size, size_t *used, const char *format, ...) {`
+- L41: `bool paths_available(const Paths &paths, Exists exists, void *context) {`
+- L45: `bool reserved_fat_name(const char *value) {`
+- L59: `bool set_paths(const char *stem, uint16_t suffix, Paths *paths) {`
+- L75: `bool valid_date_time(const DateTime &value) {`
+- L83: `void sanitise_component(const char *input, const char *fallback, char *output, size_t output_size) {`
+- L108: `bool generate_paths(const NamingRequest &request, Exists exists, void *context, Paths *paths) {`
+- L145: `bool format_record(const Record &record, char *output, size_t output_size) {`
+- L193: `Completion completion(bool binary_verified, bool metadata_written) {`
+
+### `src/backup_metadata.h` (77 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace backup_metadata {`
+- L14: `struct Identity {`
+- L21: `struct DateTime {`
+- L30: `struct NamingRequest {`
+- L35: `struct Paths {`
+- L42: `using Exists = bool (*)(void *context, const char *path);`
+- L44: `struct Record {`
+- L65: `enum Completion : uint8_t {`
+- L71: `bool valid_date_time(const DateTime &value);`
+- L72: `void sanitise_component(const char *input, const char *fallback, char *output, size_t output_size);`
+- L73: `bool generate_paths(const NamingRequest &request, Exists exists, void *context, Paths *paths);`
+- L74: `bool format_record(const Record &record, char *output, size_t output_size);`
+- L75: `Completion completion(bool binary_verified, bool metadata_written);`
+
 ### `src/backup_recovery_ui.cpp` (375 lines)
 Includes: `backup_recovery_ui.h`, `string.h`, `stdio.h`, `help_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
 - L5: `namespace backup_recovery_ui {`
@@ -45,7 +77,7 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
 - L114: `bool details_back_requested(int key);`
 - L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
 
-### `src/flasher.cpp` (570 lines)
+### `src/flasher.cpp` (579 lines)
 Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_catalog_owner.h`, `firmware_dispatch.h`
 - L24: `namespace flasher {`
 - L31: `struct SdStream : fw::Stream {`
@@ -61,9 +93,9 @@ Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_
 - L151: `struct FlashSourceCtx {`
 - L156: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
 - L165: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
-- L466: `void flash_path(const char *path) {`
-- L470: `void flash_path(const char *path, FirmwareSource source) {`
-- L500: `void run() {`
+- L475: `void flash_path(const char *path) {`
+- L479: `void flash_path(const char *path, FirmwareSource source) {`
+- L509: `void run() {`
 
 ### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`
@@ -213,6 +245,21 @@ Includes: `stddef.h`, `stdint.h`, `artifact.h`, `recognition.h`
 - L269: `bool range_valid(const AddressRange &range);`
 - L270: `bool ranges_overlap(const AddressRange &a, const AddressRange &b);`
 - L272: `const char *operation_name(OperationType type);`
+
+### `tests/backup_metadata_test.cpp` (152 lines)
+Includes: `backup_metadata.h`, `stdio.h`, `string.h`, `string`, `vector`
+- L13: `struct Existing {`
+- L15: `static bool contains(void *context, const char *path) {`
+- L22: `backup_metadata::NamingRequest request(const char *name, const char *version, bool timestamp = true) {`
+- L32: `bool known_unknown_and_timestamp_names() {`
+- L45: `bool sanitises_fat32_names_and_handles_identity_failure() {`
+- L58: `bool unavailable_time_and_duplicates_use_sequences() {`
+- L70: `bool rejects_unset_or_impossible_clock_values() {`
+- L80: `bool metadata_is_truthful_and_preserves_technical_evidence() {`
+- L119: `bool metadata_failure_does_not_misrepresent_binary_validity() {`
+- L128: `bool legacy_backup_names_do_not_block_new_names() {`
+- L136: `void run(const char *name, bool (*test)()) {`
+- L142: `int main() {`
 
 ### `tests/backup_recovery_ui_test.cpp` (205 lines)
 Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`

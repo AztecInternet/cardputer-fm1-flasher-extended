@@ -10,6 +10,7 @@
 namespace host {
 
 enum Result { OK = 0, REFUSED = 1, FAILED = 2 };
+static constexpr uint8_t MIDI_IDENTITY_ATTEMPTS = 2;
 
 enum MidiCapabilityStatus : uint8_t {
     MIDI_CAPABILITY_NOT_QUERIED = 0,
@@ -27,6 +28,12 @@ struct MidiCapabilityDiagnostic {
     ota_capability::BootloaderInfo bootloader;
 };
 
+struct MidiIdentityEvidence {
+    bool identity_valid = false;
+    char identity[28] = {};
+    MidiCapabilityDiagnostic diagnostic;
+};
+
 // Installs the USB host on the internal PHY (takes GPIO19/20 from the app).
 bool start();
 // Powers down the root port after a completed read-only or OTA session. The
@@ -41,8 +48,11 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
 
 // Sends the USB-MIDI SysEx soft key (F0 22 24 35 7D F7) to an already-running
 // FM-1/SMK-37, waits for it to reboot into 4C4A:8057 (WL82 UBOOT1.00), and
-// claims its bulk interface. If 4C4A:8057 is already connected, claims it directly.
-bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, char *err, size_t errlen);
+// claims its bulk interface. Before the soft key, two bounded read-only identity
+// attempts match the established identity utility; optional capability failure
+// does not discard a valid identity. If 4C4A:8057 is already connected, claims it directly.
+bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid,
+                     MidiIdentityEvidence *evidence, Log log, char *err, size_t errlen);
 bool connected();
 
 // Opens a running USB-MIDI device and sends only the manufacturer's read-only

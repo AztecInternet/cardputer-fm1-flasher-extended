@@ -284,11 +284,18 @@ static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_l
             backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
                 progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
             bool smk = false;
-            if (engine::backup(info, backup_path, path_length, &smk, backup_progress)) {
+            engine::BackupRequest request;
+            request.reason = "Before Guided Rescue";
+            engine::BackupResult backup_result;
+            if (engine::backup(info, request, &backup_result, &smk, backup_progress)) {
+                snprintf(backup_path, path_length, "%s", backup_result.binary_path);
                 operation_log.flush();
                 operation_log.line(millis(), "Backup filename", backup_path);
                 operation_log.line(millis(), "Backup verification",
                                    "device CRC32 and SD readback verified");
+                operation_log.line(millis(), "Backup information file",
+                                   backup_result.metadata_written
+                                       ? backup_result.metadata_path : "could not be saved");
                 if (!engine::backup_identity_safe(unit.model, smk)) {
                     ulog("SMK-37 calibration data on an FM-1: stop.");
                     Page p = {"error", ui::RED, "Unknown device", "It is not the unit it seemed. Nothing was changed.",
@@ -299,7 +306,10 @@ static bool backup_or_not(const jl::Info &info, char *backup_path, size_t path_l
                 const auto result = backup_recovery_ui::result_presentation(
                     progress_operation, backup_recovery_ui::OUTCOME_SUCCESS,
                     true, true, false, true, true);
-                if (!wait_result(result, backup_path, "CRC32 matched the connected flash."))
+                if (!wait_result(result, backup_path,
+                        backup_result.metadata_written
+                            ? "CRC32 and SD readback verified. Information file saved."
+                            : "Backup verified. Information file could not be saved."))
                     return false;
                 return true;
             }
@@ -392,7 +402,7 @@ void run(bool switch_on) {
             leave(true);
         }
 
-        char backup_path[48] = {};
+        char backup_path[backup_metadata::PATH_SIZE] = {};
         if (!backup_or_not(info, backup_path, sizeof backup_path)) leave(true);
 
         // what to write

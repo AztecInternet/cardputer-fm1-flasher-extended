@@ -140,6 +140,10 @@ public:
     Failure failure() const { return failure_; }
     Mode mode() const { return selection_.mode; }
     bool activated() const { return activated_; }
+    bool final_identity_valid() const { return final_identity_[0] != 0; }
+    const char *final_identity() const { return final_identity_; }
+    bool final_capability_valid() const { return final_capability_valid_; }
+    const ota_capability::Capability &final_capability() const { return final_capability_; }
     const char *failure_text() const;
 
 private:
@@ -170,6 +174,9 @@ private:
     State state_ = STATE_IDLE;
     Failure failure_ = FAILURE_NONE;
     bool activated_ = false;
+    bool final_capability_valid_ = false;
+    char final_identity_[IDENTITY_SIZE] = {};
+    ota_capability::Capability final_capability_;
     uint8_t identity_attempts_ = 0;
     uint8_t progress_percent_ = 0;
     uint32_t deadline_ = 0;

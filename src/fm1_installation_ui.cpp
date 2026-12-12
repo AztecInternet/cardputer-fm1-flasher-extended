@@ -7,13 +7,18 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "battery_monitor.h"
 #include "battery_protection.h"
 #include "firmware_dispatch.h"
+#include "firmware_identity.h"
+#include "firmware_identity_store.h"
 #include "firmware_catalog_owner.h"
 #include "fm1_ota_preflight.h"
+#include "fm1pkg_profile_registry.h"
 #include "help_ui.h"
+#include "hub.h"
 #include "inspection_presenter.h"
 #include "inspector_fonts.h"
 #include "installation_log.h"
@@ -37,6 +42,57 @@ namespace {
 #endif
 
 static fm1_ota_preflight::Workspace workspace;
+
+bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {
+    if (identity) *identity = backup_metadata::Identity{};
+    if (!identity || !sha256) return false;
+    const auto registry = fm1pkg::portable::profile_registry();
+    for (size_t i = 0; i < registry.count; ++i) {
+        const auto &profile = registry.profiles[i];
+        if (!profile.source.expected_sha256_hex ||
+            strcasecmp(profile.source.expected_sha256_hex, sha256) != 0) continue;
+        const char *name = profile.family_id;
+        if (strcmp(name, "SLOOP_FELUCCA") == 0) name = "Sloop";
+        else if (strcmp(name, "TRANSITFM1") == 0) name = "Transit";
+        else if (strcmp(name, "FELUCCA") == 0) name = "Felucca";
+        identity->known = true;
+        identity->version_known = profile.release_id && profile.release_id[0];
+        snprintf(identity->name, sizeof identity->name, "%s", name);
+        snprintf(identity->version, sizeof identity->version, "%s",
+                 identity->version_known ? profile.release_id : "");
+        return true;
+    }
+    return false;
+}
+
+void remember_verified_installation(const fm1_ota_preflight::PackageReport &package,
+                                    const official_legacy_ota::Session &session,
+                                    installation_log::Recorder *log) {
+    if (!session.final_identity_valid()) return;
+    backup_metadata::Identity identity;
+    const bool described = hub::lookup_package_identity(package.package_sha256, &identity) ||
+                           compiled_package_identity(package.package_sha256, &identity);
+    if (!described) {
+        if (log) log->line(millis(), "Firmware naming evidence",
+                           "verified install has no cached descriptive package metadata");
+        return;
+    }
+    firmware_identity::Observation observation;
+    observation.identity_valid = true;
+    snprintf(observation.raw_identity, sizeof observation.raw_identity, "%s",
+             session.final_identity());
+    if (session.final_capability_valid()) {
+        observation.build_hash_valid = true;
+        memcpy(observation.build_hash, session.final_capability().build_hash,
+               sizeof observation.build_hash);
+    }
+    firmware_identity::LearnedRecord record;
+    if (!firmware_identity::make_record(observation, identity, &record)) return;
+    const bool saved = firmware_identity_store::remember(record);
+    if (log) log->line(millis(), "Firmware naming evidence",
+                       saved ? "verified installed identity saved for future offline backups"
+                             : "verified install completed; descriptive identity record was not saved");
+}
 
 struct PreparationDiagnostics {
     uint32_t started_ms = 0;
@@ -817,6 +873,8 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
                                                    installation_cancel, &progress,
                                                    installation_progress, &progress,
                                                    installation_transport_event, &progress);
+            if (result == official_legacy_ota_transport::RESULT_COMPLETE)
+                remember_verified_installation(package_report, session, log);
             if (log) {
                 log->flush();
                 log->line(millis(), "Transport result",

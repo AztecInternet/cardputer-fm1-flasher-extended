@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "backup_metadata.h"
+#include "firmware_identity.h"
 #include "jl.h"
 #include "engine_identity.h"
 #include "usbkey.h"
@@ -19,6 +21,21 @@ enum BackupStage : uint8_t {
     BACKUP_VERIFYING_SD,
 };
 typedef void (*BackupProgress)(BackupStage stage, uint32_t done, uint32_t total);
+
+struct BackupRequest {
+    backup_metadata::Identity installed_firmware;
+    const char *raw_firmware_identity = nullptr;
+    const char *identification_source = nullptr;
+    const char *identification_limitation = nullptr;
+    const char *reason = nullptr;
+};
+
+struct BackupResult {
+    char binary_path[backup_metadata::PATH_SIZE] = {};
+    char metadata_path[backup_metadata::PATH_SIZE] = {};
+    char sha256[backup_metadata::SHA256_HEX_SIZE] = {};
+    bool metadata_written = false;
+};
 
 // --- download mode
 enum EnterResult { ENTER_OK, ENTER_ALREADY_ON, ENTER_TIMEOUT, ENTER_CANCELLED, ENTER_FAILED };
@@ -37,6 +54,7 @@ ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen);
 // Clears high-level identity and loader context between connection attempts.
 // Physical USB handle cleanup remains the caller's restart responsibility.
 void reset_session();
+firmware_identity::Observation installed_firmware_observation();
 
 const char *flash_chip_name(uint32_t flash_id);
 inline bool is_new_fm1_flash(uint32_t flash_id) { return flash_id == 0xB36014; }
@@ -49,6 +67,10 @@ extern Unit unit;  // set by connect()
 // calibration evidence so an apparent FM-1 can still be rejected before writes.
 bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, Progress progress);
 bool backup(const jl::Info &info, char *path, size_t pathlen, bool *smk37_marks, BackupProgress progress);
+bool backup(const jl::Info &info, const BackupRequest &request, BackupResult *result,
+            bool *smk37_marks, Progress progress);
+bool backup(const jl::Info &info, const BackupRequest &request, BackupResult *result,
+            bool *smk37_marks, BackupProgress progress);
 
 // Keeps the session busy; false when the unit is gone.
 bool keepalive();

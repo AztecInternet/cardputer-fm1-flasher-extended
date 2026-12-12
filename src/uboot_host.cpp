@@ -313,6 +313,15 @@ bool wait_device(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, cha
     return true;
 }
 
+static size_t read_only_query(uint8_t command, uint8_t *out, size_t capacity);
+static bool receive_identity(const MidiEndpoints &midi, char *identity, size_t identity_len,
+                             bool *malformed, char *err, size_t errlen);
+static bool receive_capability(const MidiEndpoints &midi, MidiCapabilityDiagnostic *diagnostic,
+                               bool *refused, char *err, size_t errlen);
+static bool receive_bootloader_info(const MidiEndpoints &midi,
+                                    ota_capability::BootloaderInfo *info,
+                                    bool *transport_failed, char *err, size_t errlen);
+
 // Runs one transfer and waits for it. A transfer that times out is halted,
 // flushed (its callback then runs as canceled) and cleared.
 static usb_transfer_status_t run_for(usb_transfer_t *t, uint8_t ep, int n, uint32_t timeout_ms) {
@@ -497,7 +506,9 @@ Result execute(const uint8_t *cdb, uint8_t cdb_len, uint8_t *buf, uint32_t len, 
     return r;
 }
 
-bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log, char *err, size_t errlen) {
+bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid,
+                     MidiIdentityEvidence *evidence, Log log, char *err, size_t errlen) {
+    if (evidence) *evidence = MidiIdentityEvidence{};
     TickType_t t0 = xTaskGetTickCount();
     log_phy(log);
     while (new_addr.load(std::memory_order_acquire) < 0) {
@@ -534,6 +545,51 @@ bool wait_or_softkey(uint32_t timeout_ms, uint16_t *vid, uint16_t *pid, Log log,
         if (usb_host_interface_claim(client, dev, midi.iface, 0) != ESP_OK) {
             snprintf(err, errlen, "could not claim MIDI interface %u", midi.iface);
             return false;
+        }
+        if (evidence && midi.in && midi.mps_in && midi.mps_in <= IN_SIZE && midi.mps_in % 4 == 0) {
+            uint8_t query[16];
+            const size_t query_n = read_only_query(0x11, query, sizeof query);
+            if (query_n) {
+                bool malformed = false;
+                for (uint8_t attempt = 0;
+                     attempt < MIDI_IDENTITY_ATTEMPTS && !evidence->identity_valid &&
+                     !gone.load(std::memory_order_acquire); ++attempt) {
+                    memcpy(x_out->data_buffer, query, query_n);
+                    const usb_transfer_status_t identity_send = run(x_out, midi.out, query_n);
+                    if (identity_send != USB_TRANSFER_STATUS_COMPLETED) break;
+                    if (receive_identity(midi, evidence->identity, sizeof evidence->identity,
+                                         &malformed, err, errlen)) {
+                        evidence->identity_valid = true;
+                    }
+                }
+                if (evidence->identity_valid) {
+                    log("Installed identity before download mode: %s", evidence->identity);
+                    const size_t capability_n = read_only_query(0x31, query, sizeof query);
+                    if (capability_n) {
+                        memcpy(x_out->data_buffer, query, capability_n);
+                        if (run(x_out, midi.out, capability_n) == USB_TRANSFER_STATUS_COMPLETED) {
+                            bool refused = false;
+                            receive_capability(midi, &evidence->diagnostic, &refused, err, errlen);
+                            if (refused) {
+                                const size_t info_n = read_only_query(0x12, query, sizeof query);
+                                if (info_n) {
+                                    memcpy(x_out->data_buffer, query, info_n);
+                                    bool transport_failed = false;
+                                    if (run(x_out, midi.out, info_n) == USB_TRANSFER_STATUS_COMPLETED &&
+                                        receive_bootloader_info(midi,
+                                            &evidence->diagnostic.bootloader,
+                                            &transport_failed, err, errlen)) {
+                                        evidence->diagnostic.status = MIDI_CAPABILITY_RESCUE_LOADER;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Identity is best-effort. A failed read-only query must not block
+                // the established soft-key transition.
+                err[0] = 0;
+            }
         }
         // USB-MIDI SysEx soft key: F0 22 24 35 7D F7
         static const uint8_t softkey[8] = {0x04, 0xF0, 0x22, 0x24, 0x07, 0x35, 0x7D, 0xF7};

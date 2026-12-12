@@ -2,12 +2,14 @@
 
 Navigation index only; verify in source.
 
-- `src/advanced.cpp` — 1081 lines
+- `src/advanced.cpp` — 1098 lines
 - `src/advanced.h` — 7 lines
 - `src/advanced_ui.cpp` — 217 lines
 - `src/advanced_ui.h` — 78 lines
 - `src/artifact.cpp` — 213 lines
 - `src/artifact.h` — 113 lines
+- `src/backup_metadata.cpp` — 199 lines
+- `src/backup_metadata.h` — 77 lines
 - `src/backup_recovery_ui.cpp` — 375 lines
 - `src/backup_recovery_ui.h` — 125 lines
 - `src/battery_monitor.cpp` — 49 lines
@@ -26,21 +28,25 @@ Navigation index only; verify in source.
 - `src/contextual_ui.cpp` — 35 lines
 - `src/contextual_ui.h` — 43 lines
 - `src/development_build.h` — 11 lines
-- `src/engine.cpp` — 382 lines
-- `src/engine.h` — 56 lines
+- `src/engine.cpp` — 504 lines
+- `src/engine.h` — 78 lines
 - `src/engine_identity.cpp` — 16 lines
 - `src/engine_identity.h` — 28 lines
 - `src/firmware_catalog_owner.h` — 33 lines
 - `src/firmware_dispatch.h` — 34 lines
+- `src/firmware_identity.cpp` — 127 lines
+- `src/firmware_identity.h` — 61 lines
+- `src/firmware_identity_store.cpp` — 96 lines
+- `src/firmware_identity_store.h` — 11 lines
 - `src/firmware_source_ui.cpp` — 37 lines
 - `src/firmware_source_ui.h` — 26 lines
-- `src/flasher.cpp` — 570 lines
+- `src/flasher.cpp` — 579 lines
 - `src/flasher.h` — 20 lines
 - `src/fm1_fwsc_package.cpp` — 357 lines
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 947 lines
+- `src/fm1_installation_ui.cpp` — 1005 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -57,14 +63,14 @@ Navigation index only; verify in source.
 - `src/fm1pkg_writer_source.h` — 67 lines
 - `src/fw_file.cpp` — 680 lines
 - `src/fw_file.h` — 173 lines
-- `src/guided.cpp` — 505 lines
+- `src/guided.cpp` — 515 lines
 - `src/guided.h` — 7 lines
 - `src/help_ui.cpp` — 242 lines
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 1184 lines
-- `src/hub.h` — 12 lines
+- `src/hub.cpp` — 1232 lines
+- `src/hub.h` — 17 lines
 - `src/hub_ui.cpp` — 260 lines
 - `src/hub_ui.h` — 80 lines
 - `src/inspection_presenter.cpp` — 546 lines
@@ -91,8 +97,8 @@ Navigation index only; verify in source.
 - `src/mflr_loader.h` — 768 lines
 - `src/modes.cpp` — 29 lines
 - `src/modes.h` — 15 lines
-- `src/official_legacy_ota.cpp` — 592 lines
-- `src/official_legacy_ota.h` — 186 lines
+- `src/official_legacy_ota.cpp` — 596 lines
+- `src/official_legacy_ota.h` — 193 lines
 - `src/official_legacy_ota_hardware.cpp` — 57 lines
 - `src/official_legacy_ota_hardware.h` — 33 lines
 - `src/official_legacy_ota_hardware_usb.cpp` — 31 lines
@@ -120,8 +126,8 @@ Navigation index only; verify in source.
 - `src/sdcard.h` — 22 lines
 - `src/search_ui.cpp` — 34 lines
 - `src/search_ui.h` — 24 lines
-- `src/uboot_host.cpp` — 1161 lines
-- `src/uboot_host.h` — 66 lines
+- `src/uboot_host.cpp` — 1217 lines
+- `src/uboot_host.h` — 76 lines
 - `src/uboot_host_legacy_ota.h` — 17 lines
 - `src/ui.cpp` — 465 lines
 - `src/ui.h` — 62 lines
@@ -138,6 +144,7 @@ Navigation index only; verify in source.
 - `src/writer_policy.cpp` — 13 lines
 - `tests/advanced_ui_test.cpp` — 325 lines
 - `tests/artifact_test.cpp` — 385 lines
+- `tests/backup_metadata_test.cpp` — 152 lines
 - `tests/backup_recovery_ui_test.cpp` — 205 lines
 - `tests/battery_policy_test.cpp` — 77 lines
 - `tests/battery_ui_test.cpp` — 92 lines
@@ -146,6 +153,7 @@ Navigation index only; verify in source.
 - `tests/development_build_test.cpp` — 37 lines
 - `tests/device_safety_test.cpp` — 100 lines
 - `tests/firmware_dispatch_test.cpp` — 55 lines
+- `tests/firmware_identity_test.cpp` — 166 lines
 - `tests/fm1_installation_evidence_test.cpp` — 166 lines
 - `tests/fm1_ota_preflight_test.cpp` — 682 lines
 - `tests/fm1pkg_test.cpp` — 1464 lines

@@ -55,6 +55,21 @@ Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `
 - L329: `bool component_and_node_limits() {`
 - L332: `MemoryStream bad_stream(std::move(too_many));`
 
+### `tests/backup_metadata_test.cpp` (152 lines)
+Includes: `backup_metadata.h`, `stdio.h`, `string.h`, `string`, `vector`
+- L13: `struct Existing {`
+- L15: `static bool contains(void *context, const char *path) {`
+- L22: `backup_metadata::NamingRequest request(const char *name, const char *version, bool timestamp = true) {`
+- L32: `bool known_unknown_and_timestamp_names() {`
+- L45: `bool sanitises_fat32_names_and_handles_identity_failure() {`
+- L58: `bool unavailable_time_and_duplicates_use_sequences() {`
+- L70: `bool rejects_unset_or_impossible_clock_values() {`
+- L80: `bool metadata_is_truthful_and_preserves_technical_evidence() {`
+- L119: `bool metadata_failure_does_not_misrepresent_binary_validity() {`
+- L128: `bool legacy_backup_names_do_not_block_new_names() {`
+- L136: `void run(const char *name, bool (*test)()) {`
+- L142: `int main() {`
+
 ### `tests/backup_recovery_ui_test.cpp` (205 lines)
 Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`
 - L17: `bool progress_is_measured_and_truthful() {`
@@ -141,6 +156,18 @@ Includes: `firmware_dispatch.h`, `stdio.h`
 - L29: `bool unsupported_paths_fail_closed() {`
 - L37: `void run(const char *name, bool (*test)()) {`
 - L49: `int main() {`
+
+### `tests/firmware_identity_test.cpp` (166 lines)
+Includes: `firmware_identity.h`, `uboot_host.h`, `stdio.h`, `string.h`
+- L37: `bool exact_verified_and_generic_learned_identities() {`
+- L53: `bool identity_only_unknown_and_ambiguity_are_safe() {`
+- L74: `bool build_hash_disambiguates_reused_identity() {`
+- L88: `bool rescue_and_failed_query_fallbacks() {`
+- L101: `bool incoming_package_identity_is_not_installed_identity() {`
+- L109: `bool learned_record_requires_observed_installed_identity() {`
+- L120: `bool session_evidence_retains_identity_without_capability_and_clears_stale_state() {`
+- L149: `void run(const char *name, bool (*test)()) {`
+- L155: `int main() {`
 
 ### `tests/fm1_installation_evidence_test.cpp` (166 lines)
 Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`

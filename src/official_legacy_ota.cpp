@@ -304,6 +304,8 @@ bool Session::begin(const fm1_fwsc_package::Package &package, const SessionConfi
     package_ = package; config_ = config; selection_ = selection; progress_ = progress;
     progress_context_ = progress_context; state_ = STATE_PRECHECK_IDENTITY; failure_ = FAILURE_NONE;
     activated_ = false; identity_attempts_ = 1; progress_percent_ = 0;
+    final_capability_valid_ = false; final_identity_[0] = 0;
+    final_capability_ = ota_capability::Capability{};
     covered_blocks_ = 0; memset(covered_, 0, sizeof covered_);
     begin_wait(now_ms, IDENTITY_QUERY_MS); report(STAGE_IDENTIFY, 0); return emit_query(0x11, action);
 }
@@ -337,6 +339,7 @@ bool Session::receive(const uint8_t *sysex, size_t length, uint32_t now_ms, Acti
         ota_capability::Capability cap;
         if (!parse_capability(packet, &cap) || cap.product_family != config_.family || cap.updater_state ||
             memcmp(cap.build_hash, config_.build_hash, 32)) return fail(FAILURE_FINAL_VERIFICATION, action);
+        final_capability_ = cap; final_capability_valid_ = true;
         state_ = STATE_COMPLETE; report(STAGE_DONE, 100); action->type = ACTION_COMPLETE; return true;
     }
     return true;
@@ -503,6 +506,7 @@ bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *act
 bool Session::finish_application_identity(const char *identity, uint32_t now_ms,
                                           Action *action) {
     if (strcmp(identity, package_.product)) return fail(FAILURE_UNEXPECTED_IDENTITY, action);
+    copy_text(final_identity_, sizeof final_identity_, identity);
     if (package_.package_class == fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY) {
         state_ = STATE_COMPLETE; report(STAGE_DONE, 100); action->type = ACTION_COMPLETE; return true;
     }

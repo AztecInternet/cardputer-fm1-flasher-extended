@@ -1,8 +1,11 @@
 #include "engine.h"
 #include "usbkey_diagnostic.h"
 #include "development_build.h"
+#include "firmware_identity_store.h"
 
+#include <M5Cardputer.h>
 #include <Arduino.h>
+#include <mbedtls/sha256.h>
 #include <string.h>
 
 #include "sdcard.h"
@@ -14,6 +17,7 @@ namespace engine {
 static constexpr uint32_t CHUNK = 16384;
 static uint8_t chunk_buf[CHUNK];
 Unit unit;
+static firmware_identity::SessionEvidence installed_firmware_evidence;
 
 // Diagnostic-only RAM record. SD I/O is deferred to the Advanced caller.
 struct UsbKeyDiagnostic {
@@ -195,6 +199,7 @@ static ConnectResult finish_connect(jl::Info *info, char *err, size_t errlen) {
 }
 
 static ConnectResult connect_common(bool midi, jl::Info *info, char *err, size_t errlen) {
+    installed_firmware_evidence.clear();
     usbkey::bus_float();
     const bool diag = !midi && key_diag.active;
     if (diag) key_diag.host_attempted = true;
@@ -206,8 +211,25 @@ static ConnectResult connect_common(bool midi, jl::Info *info, char *err, size_t
         return CONN_HOST_ERROR;
     }
     uint16_t vid = 0, pid = 0;
-    const bool found = midi ? host::wait_or_softkey(12000, &vid, &pid, ulog, err, errlen)
+    host::MidiIdentityEvidence midi_evidence;
+    const bool found = midi ? host::wait_or_softkey(12000, &vid, &pid, &midi_evidence,
+                                                    ulog, err, errlen)
                             : host::wait_device(12000, &vid, &pid, ulog, err, errlen);
+    if (midi && midi_evidence.identity_valid) {
+        firmware_identity::Observation observation;
+        observation.identity_valid = true;
+        snprintf(observation.raw_identity, sizeof observation.raw_identity,
+                 "%s", midi_evidence.identity);
+        if (midi_evidence.diagnostic.status == host::MIDI_CAPABILITY_OK) {
+            observation.build_hash_valid = true;
+            memcpy(observation.build_hash,
+                   midi_evidence.diagnostic.capability.build_hash,
+                   sizeof observation.build_hash);
+        }
+        observation.rescue_bootloader_verified =
+            midi_evidence.diagnostic.status == host::MIDI_CAPABILITY_RESCUE_LOADER;
+        installed_firmware_evidence.retain(observation);
+    }
     if (diag) {
         key_diag.host_waited = true;
         key_diag.found = found;
@@ -245,7 +267,12 @@ ConnectResult connect_midi(jl::Info *info, char *err, size_t errlen) {
 
 void reset_session() {
     unit = {MODEL_UNKNOWN, "unknown unit", "no active connection"};
+    installed_firmware_evidence.clear();
     jl::reset_session();
+}
+
+firmware_identity::Observation installed_firmware_observation() {
+    return installed_firmware_evidence.observation();
 }
 
 bool keepalive() { return jl::ping() || host::connected(); }
@@ -294,35 +321,94 @@ static bool read_to_file(const char *path, uint32_t *crc, bool *trimdat, bool *t
     return true;
 }
 
-static bool file_crc(const char *path, uint32_t *crc, BackupProgress progress) {
+static bool file_crc_and_sha256(const char *path, uint32_t *crc, char sha256[backup_metadata::SHA256_HEX_SIZE],
+                               BackupProgress progress) {
     File f = SD.open(path, FILE_READ);
     if (!f || f.size() != FLASH_SIZE) return false;
+    mbedtls_sha256_context sha;
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);
     *crc = 0;
     for (uint32_t a = 0; a < FLASH_SIZE; a += CHUNK) {
         if (f.read(chunk_buf, CHUNK) != (int)CHUNK) {
             f.close();
+            mbedtls_sha256_free(&sha);
             return false;
         }
         *crc = jl::crc32_update(*crc, chunk_buf, CHUNK);
+        mbedtls_sha256_update(&sha, chunk_buf, CHUNK);
         if (progress) progress(BACKUP_VERIFYING_SD, a + CHUNK, FLASH_SIZE);
     }
     f.close();
+    uint8_t digest[32];
+    mbedtls_sha256_finish(&sha, digest);
+    mbedtls_sha256_free(&sha);
+    for (size_t i = 0; i < sizeof digest; ++i) snprintf(sha256 + i * 2, 3, "%02x", digest[i]);
     return true;
 }
 
-static bool backup_common(const jl::Info &info, char *out_path, size_t pathlen,
+static backup_metadata::DateTime backup_date_time() {
+    backup_metadata::DateTime value;
+    if (!M5.Rtc.isEnabled()) return value;
+    m5::rtc_datetime_t rtc;
+    if (!M5.Rtc.getDateTime(&rtc) || !rtc.isValid()) return value;
+    value.year = rtc.date.year;
+    value.month = rtc.date.month;
+    value.day = rtc.date.date;
+    value.hour = rtc.time.hours;
+    value.minute = rtc.time.minutes;
+    value.available = true;
+    if (!backup_metadata::valid_date_time(value)) value.available = false;
+    return value;
+}
+
+static bool sd_path_exists(void *, const char *path) { return path && SD.exists(path); }
+
+static bool write_metadata(const char *path, const backup_metadata::Record &record) {
+    char text[1536];
+    if (!backup_metadata::format_record(record, text, sizeof text)) return false;
+    File file = SD.open(path, FILE_WRITE);
+    if (!file) return false;
+    const size_t length = strlen(text);
+    const bool written = file.write(reinterpret_cast<const uint8_t *>(text), length) == length;
+    file.close();
+    if (!written) SD.remove(path);
+    return written;
+}
+
+static bool backup_common(const jl::Info &info, const BackupRequest &request, BackupResult *result,
                           bool *smk37_marks, Progress progress,
                           BackupProgress backup_progress) {
+    if (result) *result = BackupResult{};
     if (!sd_ready()) {
         ulog("No SD card: insert one (FAT32), try again.");
         return false;
     }
-    char base[40], path[48], err[96];
-    for (int n = 1; n < 1000; n++) {
-        snprintf(base, sizeof base, "/fm1/backup-%03d", n);
-        snprintf(path, sizeof path, "%s.bin", base);
-        if (!SD.exists(path)) break;
+    firmware_identity::Description description;
+    description.identity = request.installed_firmware;
+    if (request.identification_source)
+        snprintf(description.source, sizeof description.source, "%s",
+                 request.identification_source);
+    if (request.identification_limitation)
+        snprintf(description.limitation, sizeof description.limitation, "%s",
+                 request.identification_limitation);
+    const firmware_identity::Observation observation = installed_firmware_observation();
+    if (!description.identity.known) {
+        firmware_identity::LearnedRecord *records = firmware_identity_store::workspace();
+        const size_t count = firmware_identity_store::load(records,
+                                                           firmware_identity::MAX_RECORDS);
+        firmware_identity::resolve(observation, records, count, &description);
     }
+    backup_metadata::NamingRequest naming;
+    naming.identity = description.identity;
+    naming.date_time = backup_date_time();
+    backup_metadata::Paths paths;
+    if (!backup_metadata::generate_paths(naming, sd_path_exists, nullptr, &paths)) {
+        ulog("No unused backup filename is available.");
+        return false;
+    }
+    const char *path = paths.binary;
+    char err[96];
     ulog("Backing up to %s", path);
     uint32_t chip_crc;
     if (!jl::crc32(0, FLASH_SIZE, &chip_crc, err, sizeof err)) {
@@ -342,41 +428,77 @@ static bool backup_common(const jl::Info &info, char *out_path, size_t pathlen,
         return false;
     }
     uint32_t back;
-    if (!file_crc(path, &back, backup_progress) || back != chip_crc) {
+    char sha256[backup_metadata::SHA256_HEX_SIZE] = {};
+    if (!file_crc_and_sha256(path, &back, sha256, backup_progress) || back != chip_crc) {
         ulog("Read back from SD does not match: NOT valid.");
         return false;
     }
     if (progress) progress(1, 1);
-    if (out_path) snprintf(out_path, pathlen, "%s", path);
     if (smk37_marks) *smk37_marks = trimdat || trimcopy;
-    snprintf(path, sizeof path, "%s.txt", base);
-    File f = SD.open(path, FILE_WRITE);
-    if (f) {
-        f.printf("unit: %s\n", model_hint(info.flash_id, trimdat, trimcopy));
-        f.printf("chip key: %04X\nflash id: %06lX\n", info.chip_key, (unsigned long)info.flash_id);
-        if (info.has_unique_id) {
-            f.print("unit id: ");
-            for (int i = 0; i < 8; i++) f.printf("%02x", info.unique_id[i]);
-            f.print("\n");
-        }
-        f.printf("loader: M-Flasher %s, CPU %u MHz\n", info.loader, info.mhz);
-        f.printf("size: %lu\ncrc32: %08lx\nretries: %lu\n", (unsigned long)FLASH_SIZE, (unsigned long)chip_crc,
-                 (unsigned long)info.retries);
-        f.close();
+    backup_metadata::Record record;
+    record.identity = description.identity;
+    record.raw_firmware_identity = request.raw_firmware_identity && request.raw_firmware_identity[0]
+                                       ? request.raw_firmware_identity
+                                       : observation.identity_valid
+                                             ? observation.raw_identity : nullptr;
+    record.identification_source = description.source;
+    record.identification_limitation = description.limitation;
+    record.date_time = naming.date_time;
+    record.device = model_hint(info.flash_id, trimdat, trimcopy);
+    record.reason = request.reason;
+    record.flash_size = FLASH_SIZE;
+    record.crc32 = chip_crc;
+    record.sha256 = sha256;
+    record.ninja_version = development_build::IDENTIFIER;
+    record.chip_key = info.chip_key;
+    record.flash_id = info.flash_id;
+    record.loader = info.loader;
+    record.cpu_mhz = info.mhz;
+    record.retries = info.retries;
+    record.has_unique_id = info.has_unique_id;
+    memcpy(record.unique_id, info.unique_id, sizeof record.unique_id);
+    const bool metadata_written = write_metadata(paths.metadata, record);
+    if (!metadata_written) {
+        ulog("Backup verified, but its information file could not be saved.");
+    }
+    if (result) {
+        snprintf(result->binary_path, sizeof result->binary_path, "%s", paths.binary);
+        snprintf(result->metadata_path, sizeof result->metadata_path, "%s", paths.metadata);
+        snprintf(result->sha256, sizeof result->sha256, "%s", sha256);
+        result->metadata_written = metadata_written;
     }
     ulog("OK: CRC32 %08lX matches the chip.", (unsigned long)chip_crc);
+    ulog("SHA-256: %s", sha256);
     ulog("Unit: %s", model_hint(info.flash_id, trimdat, trimcopy));
     return true;
 }
 
 bool backup(const jl::Info &info, char *out_path, size_t pathlen,
             bool *smk37_marks, Progress progress) {
-    return backup_common(info, out_path, pathlen, smk37_marks, progress, nullptr);
+    BackupRequest request;
+    BackupResult result;
+    const bool ok = backup_common(info, request, &result, smk37_marks, progress, nullptr);
+    if (ok && out_path) snprintf(out_path, pathlen, "%s", result.binary_path);
+    return ok;
 }
 
 bool backup(const jl::Info &info, char *out_path, size_t pathlen,
             bool *smk37_marks, BackupProgress progress) {
-    return backup_common(info, out_path, pathlen, smk37_marks, nullptr, progress);
+    BackupRequest request;
+    BackupResult result;
+    const bool ok = backup_common(info, request, &result, smk37_marks, nullptr, progress);
+    if (ok && out_path) snprintf(out_path, pathlen, "%s", result.binary_path);
+    return ok;
+}
+
+bool backup(const jl::Info &info, const BackupRequest &request, BackupResult *result,
+            bool *smk37_marks, Progress progress) {
+    return backup_common(info, request, result, smk37_marks, progress, nullptr);
+}
+
+bool backup(const jl::Info &info, const BackupRequest &request, BackupResult *result,
+            bool *smk37_marks, BackupProgress progress) {
+    return backup_common(info, request, result, smk37_marks, nullptr, progress);
 }
 
 }  // namespace engine

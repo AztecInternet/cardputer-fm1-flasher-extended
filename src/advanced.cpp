@@ -136,11 +136,14 @@ static void write_progress(uint32_t done, uint32_t total) {
 }
 
 static bool backup(const jl::Info &info, backup_recovery_ui::Operation operation,
-                   char *path = nullptr, size_t n = 0, bool *smk37_marks = nullptr) {
+                   const char *reason, engine::BackupResult *result,
+                   bool *smk37_marks = nullptr) {
     progress_operation = operation;
     backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
         operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
-    return engine::backup(info, path, n, smk37_marks, backup_progress);
+    engine::BackupRequest request;
+    request.reason = reason;
+    return engine::backup(info, request, result, smk37_marks, backup_progress);
 }
 
 static bool service_connected_keepalive(uint32_t *last_ping) {
@@ -474,7 +477,7 @@ enum RescueResult : uint8_t {
     RESCUE_COMPLETE,
 };
 
-static RescueResult rescue(const jl::Info &info, char bak[48]) {
+static RescueResult rescue(const jl::Info &info, char bak[backup_metadata::PATH_SIZE]) {
     char err[128];
     bak[0] = 0;
     ui::clear_log();
@@ -508,13 +511,17 @@ static RescueResult rescue(const jl::Info &info, char bak[48]) {
     bool have_backup = sd_ready();
     if (have_backup) {
         bool smk_marks = false;
+        engine::BackupResult backup_result;
         if (!backup(info, backup_recovery_ui::OPERATION_RESCUE_BACKUP,
-                    bak, 48, &smk_marks)) {
+                    "Before Advanced Bootloader Rescue", &backup_result, &smk_marks)) {
             ulog("No valid backup: nothing written.");
             ulog("(Without a card the rescue can go on");
             ulog("with no backup.)");
             return RESCUE_BACKUP_FAILED;
         }
+        snprintf(bak, backup_metadata::PATH_SIZE, "%s", backup_result.binary_path);
+        operation_log.line(millis(), "Backup information file",
+                           backup_result.metadata_written ? backup_result.metadata_path : "could not be saved");
         if (!engine::backup_identity_safe(unit.model, smk_marks)) {
             ulog("SMK-37 calibration data found: this is");
             ulog("not an FM-1. Nothing written.");
@@ -539,11 +546,15 @@ static RescueResult rescue(const jl::Info &info, char bak[48]) {
         have_backup = sd_ready();  // a card went in meanwhile: back up after all
         if (have_backup) {
             bool smk_marks = false;
+            engine::BackupResult backup_result;
             if (!backup(info, backup_recovery_ui::OPERATION_RESCUE_BACKUP,
-                        bak, 48, &smk_marks)) {
+                        "Before Advanced Bootloader Rescue", &backup_result, &smk_marks)) {
                 ulog("No valid backup: nothing written.");
                 return RESCUE_BACKUP_FAILED;
             }
+            snprintf(bak, backup_metadata::PATH_SIZE, "%s", backup_result.binary_path);
+            operation_log.line(millis(), "Backup information file",
+                               backup_result.metadata_written ? backup_result.metadata_path : "could not be saved");
             if (!engine::backup_identity_safe(unit.model, smk_marks)) {
                 ulog("SMK-37 calibration data found: this is");
                 ulog("not an FM-1. Nothing written.");
@@ -659,18 +670,24 @@ static connected_session::EndReason connected_menu(
             } else if (operation == connected_device_ui::OPERATION_BACKUP) {
                 ui::wait_released();
                 ui::clear_log();
-                char path[48] = {};
+                engine::BackupResult backup_result;
                 operation_log_support::begin(&operation_log, "Standalone flash backup", &info);
                 const bool ok = backup(info, backup_recovery_ui::OPERATION_FLASH_BACKUP,
-                                       path, sizeof path);
+                                       "Manual backup", &backup_result);
+                const char *path = ok ? backup_result.binary_path : "not created";
                 operation_log.flush();
-                operation_log.line(millis(), "Backup filename", ok ? path : "not created");
+                operation_log.line(millis(), "Backup filename", path);
                 operation_log.line(millis(), "Backup verification",
                                    ok ? "device CRC32 and SD readback verified" : "failed");
+                operation_log.line(millis(), "Backup information file",
+                                   ok && backup_result.metadata_written
+                                       ? backup_result.metadata_path
+                                       : ok ? "could not be saved" : "not created");
                 operation_log_support::finish(&operation_log,
                     ok ? "standalone flash backup verified" : "standalone flash backup failed");
                 char file[96] = {};
-                if (ok) snprintf(file, sizeof file, "%s", path);
+                if (ok) snprintf(file, sizeof file, "%s%s", path,
+                                 backup_result.metadata_written ? "" : " (info file not saved)");
                 char diagnostics[connected_device_ui::DETAIL_FIELD_CHARS] = {};
                 ui::copy_log_text(diagnostics, sizeof diagnostics);
                 connected_device_ui::set_detail(
@@ -691,7 +708,7 @@ static connected_session::EndReason connected_menu(
                     return connected_session::END_DISCONNECTED;
             } else if (operation == connected_device_ui::OPERATION_RESCUE) {
                 ui::wait_released();
-                char backup_path[48] = {};
+                char backup_path[backup_metadata::PATH_SIZE] = {};
                 operation_log_support::begin(&operation_log, "Advanced Bootloader Rescue", &info);
                 const RescueResult rescue_result = rescue(info, backup_path);
                 operation_log.flush();
@@ -708,7 +725,7 @@ static connected_session::EndReason connected_menu(
                     rescue_result == RESCUE_VERIFY_FAILED ? backup_recovery_ui::OUTCOME_VERIFICATION_FAILED :
                     rescue_result == RESCUE_BLOCKED ? backup_recovery_ui::OUTCOME_BLOCKED :
                     backup_recovery_ui::OUTCOME_RECOVERY_FAILED;
-                char backup_line[72] = {};
+                char backup_line[backup_metadata::PATH_SIZE + 10] = {};
                 if (backup_path[0]) snprintf(backup_line, sizeof backup_line, "Backup: %s", backup_path);
                 const auto result = backup_recovery_ui::result_presentation(
                     backup_recovery_ui::OPERATION_ADVANCED_RESCUE, outcome,

@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (1081 lines)
+### `src/advanced.cpp` (1098 lines)
 Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
 - L30: `namespace advanced {`
 - L37: `static void draw_adv_menu(const advanced_ui::State &state) {`
@@ -12,21 +12,22 @@ Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monito
 - L120: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
 - L128: `static void compare_progress(uint32_t done, uint32_t total) {`
 - L132: `static void write_progress(uint32_t done, uint32_t total) {`
-- L146: `static bool service_connected_keepalive(uint32_t *last_ping) {`
-- L153: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
-- L375: `static bool show_operation_help(connected_device_ui::Operation operation) {`
-- L382: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
-- L460: `static bool acknowledge_rescue_backup(const char *path) {`
-- L467: `enum RescueResult : uint8_t {`
-- L784: `static bool prepare_midi_connection() {`
-- L799: `static void run_connected_session(connected_session::Method method) {`
-- L855: `static void run_midi_identity() {`
-- L919: `static void run_pin_test() {`
-- L931: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
-- L955: `static void run_pulse_test() {`
-- L978: `static void run_console_logs() {`
-- L1009: `static void end_session() {`
-- L1017: `void run() {`
+- L149: `static bool service_connected_keepalive(uint32_t *last_ping) {`
+- L156: `static int connected_label_width(uint8_t item, bool fm1_allowed) {`
+- L378: `static bool show_operation_help(connected_device_ui::Operation operation) {`
+- L385: `static bool show_detail_snapshot(const connected_device_ui::DetailSnapshot &snapshot) {`
+- L463: `static bool acknowledge_rescue_backup(const char *path) {`
+- L470: `enum RescueResult : uint8_t {`
+- L480: `static RescueResult rescue(const jl::Info &info, char bak[backup_metadata::PATH_SIZE]) {`
+- L801: `static bool prepare_midi_connection() {`
+- L816: `static void run_connected_session(connected_session::Method method) {`
+- L872: `static void run_midi_identity() {`
+- L936: `static void run_pin_test() {`
+- L948: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
+- L972: `static void run_pulse_test() {`
+- L995: `static void run_console_logs() {`
+- L1026: `static void end_session() {`
+- L1034: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -194,37 +195,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (947 lines)
-Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `battery_monitor.h`, `battery_protection.h`
-- L32: `namespace fm1_installation_ui {`
-- L41: `struct PreparationDiagnostics {`
-- L47: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
-- L58: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
-- L74: `const char *reset_reason_name(esp_reset_reason_t reason) {`
-- L86: `bool preparation_cancel(void *) {`
-- L91: `void preparation_yield(void *) {`
-- L116: `void wait_back() {`
-- L121: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L278: `struct DetailLines {`
-- L283: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L292: `void show_details(const char *title, const DetailLines &details) {`
-- L333: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L363: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L375: `fm1_ota_preflight::TargetReport identify_target() {`
-- L454: `void draw_warning_text(const char *text, int y, uint16_t color) {`
-- L467: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
-- L477: `struct ProgressUi {`
-- L486: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L509: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L520: `void draw_progress_screen(ProgressUi *state) {`
-- L553: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L612: `bool installation_cancel(void *context) {`
-- L641: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L709: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L900: `void run() {`
-- L906: `void run_from_home() {`
-- L912: `void run_path(const char *path) {`
-- L916: `void run_path(const char *path, Source source) {`
+### `src/fm1_installation_ui.cpp` (1005 lines)
+Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `strings.h`, `battery_monitor.h`
+- L37: `namespace fm1_installation_ui {`
+- L46: `bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L97: `struct PreparationDiagnostics {`
+- L103: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
+- L114: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
+- L130: `const char *reset_reason_name(esp_reset_reason_t reason) {`
+- L142: `bool preparation_cancel(void *) {`
+- L147: `void preparation_yield(void *) {`
+- L172: `void wait_back() {`
+- L177: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
+- L334: `struct DetailLines {`
+- L339: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L348: `void show_details(const char *title, const DetailLines &details) {`
+- L389: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L419: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L431: `fm1_ota_preflight::TargetReport identify_target() {`
+- L510: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L523: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L533: `struct ProgressUi {`
+- L542: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L565: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L576: `void draw_progress_screen(ProgressUi *state) {`
+- L609: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L668: `bool installation_cancel(void *context) {`
+- L697: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L765: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L958: `void run() {`
+- L964: `void run_from_home() {`
+- L970: `void run_path(const char *path) {`
+- L974: `void run_path(const char *path, Source source) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -284,41 +286,44 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (1184 lines)
+### `src/hub.cpp` (1232 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `ctype.h`, `mbedtls/sha256.h`, `stdio.h`, `stdlib.h`
-- L24: `namespace hub {`
-- L34: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
-- L36: `struct __attribute__((packed)) HubEntry {`
-- L49: `struct IndexHeader {`
-- L54: `enum CatId : uint8_t {`
-- L76: `static void free_ram_buf() {`
-- L84: `static bool ensure_ram_buf() {`
-- L91: `static void wifi_off() {`
-- L112: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
-- L143: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
-- L188: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L214: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L230: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L274: `static bool wifi_setup_ui() {`
-- L416: `static bool ensure_wifi() {`
-- L428: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
-- L458: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
-- L469: `static CatId kind_to_cat(const char *kind) {`
-- L477: `static bool fetch_catalog() {`
-- L672: `static bool ci_contains(const char *hay, const char *needle) {`
-- L683: `static bool entry_matches(const HubEntry &e, CatId cat) {`
-- L693: `static void rebuild_view(CatId cat) {`
-- L734: `static bool read_entry(int raw_idx, HubEntry *out) {`
-- L748: `static void draw_category_menu(int sel) {`
-- L768: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
-- L822: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
-- L953: `static void show_detail(const HubEntry &e) {`
-- L1069: `static void browse_category(CatId cat) {`
-- L1122: `void run() {`
+- L25: `namespace hub {`
+- L35: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L37: `struct __attribute__((packed)) HubEntry {`
+- L50: `struct IndexHeader {`
+- L55: `enum CatId : uint8_t {`
+- L79: `static void free_ram_buf() {`
+- L87: `static bool ensure_ram_buf() {`
+- L94: `static void wifi_off() {`
+- L115: `static int read_ascii_key(bool *is_enter = nullptr, bool *is_bs = nullptr, bool *is_esc = nullptr) {`
+- L146: `static bool prompt_text(const char *title, const char *subtitle, char *out, size_t maxlen, bool mask) {`
+- L191: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L217: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L233: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L277: `static bool wifi_setup_ui() {`
+- L419: `static bool ensure_wifi() {`
+- L431: `static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {`
+- L461: `static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {`
+- L472: `static CatId kind_to_cat(const char *kind) {`
+- L480: `static bool fetch_catalog() {`
+- L675: `static bool ci_contains(const char *hay, const char *needle) {`
+- L686: `static bool entry_matches(const HubEntry &e, CatId cat) {`
+- L696: `static void rebuild_view(CatId cat) {`
+- L737: `static bool read_entry(int raw_idx, HubEntry *out) {`
+- L751: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L794: `static void draw_category_menu(int sel) {`
+- L814: `static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {`
+- L868: `static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len) {`
+- L1001: `static void show_detail(const HubEntry &e) {`
+- L1117: `static void browse_category(CatId cat) {`
+- L1170: `void run() {`
 
-### `src/hub.h` (12 lines)
-- L8: `namespace hub {`
-- L10: `void run();`
+### `src/hub.h` (17 lines)
+Includes: `backup_metadata.h`
+- L10: `namespace hub {`
+- L12: `void run();`
+- L15: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);`
 
 ### `src/hub_ui.cpp` (260 lines)
 Includes: `hub_ui.h`, `stdio.h`, `string.h`, `ui_keys.h`

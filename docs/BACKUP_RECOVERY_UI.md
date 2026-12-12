@@ -44,10 +44,53 @@ remain available in Details.
 - Raw SD installation preparation, write/verification, cancellation, restart
   and result states.
 
-`engine::backup()` retains its original callback overload and adds a stage-aware
-overload so presentation can distinguish flash read/save from SD readback
-verification. The underlying CRC32, retry, file-writing and identity-evidence
-algorithm is unchanged.
+`engine::backup()` retains its original callback overloads and the stage-aware
+presentation path. Development build `8.6.3-r9` adds one shared bounded naming
+and human-readable sidecar layer for every existing backup entry point. The
+underlying full-flash read, retry, device CRC32 comparison, SD readback,
+identity-evidence and mandatory-backup algorithms remain unchanged. SHA-256 is
+calculated while performing the existing verified SD readback, without another
+full-file buffer or pass.
+
+Backups now resolve a descriptive installed-firmware identity through one bounded,
+read-only evidence path. When an already-powered-on FM-1 is transitioned through
+the existing USB-MIDI soft-key route, Ninja issues the established read-only
+`0x11` identity query and best-effort `0x31` capability query before sending the
+soft key. This reuses the same USB enumeration and does not add a reconnect cycle.
+The exact physically observed `FM-1_9673539` mapping produces `JamesOS`; the
+verified `ota-FM-1_900` plus read-only `0x12` rescue-loader evidence produces
+`FM1-Bootloader`. Package identity `FM-1_901` is not treated as installed Shrub
+evidence, and shared `FM-1_015` evidence is not treated as stock firmware proof.
+
+Generic future coverage is learned only after an installation reaches the
+existing completion-verification result. Ninja correlates the observed
+post-install application identity, and the final installed build hash when that
+protocol supplies one, with an exact validated package description. The
+description comes from an exact SHA-256 match in the already cached Firmware Hub
+catalogue or an exact reviewed compiled package profile. The resulting small
+fixed-capacity record is stored on SD and can identify later backups offline.
+Identity reuse with different descriptions is ambiguous and safely falls back to
+`Unknown-FM1`; an exact installed build-hash match can disambiguate records when
+available. Catalogue labels, filenames and package identities alone never label
+the currently installed firmware and never grant installation authority.
+
+If the FM-1 starts in download mode, is connected through the hardware USB Key
+path while switched off, does not answer the read-only query, or has no reliable
+local correlation, backup continues as `Unknown-FM1`. Arbitrary strings in the
+full flash are not used because they may be resources, presets, bootloader text or
+stale data. The existing full-flash pass therefore adds no speculative scanning,
+extra device communication or extra flash read. A valid, plausibly set Cardputer
+ADV RTC supplies the date and time; otherwise a unique four-digit sequence is
+used. Existing `backup-NNN.bin` files remain compatible and are never renamed or
+overwritten. Failure to write the matching text information file is reported
+explicitly but does not misrepresent or invalidate an otherwise CRC/readback-
+verified binary.
+
+The sidecar records the recognised firmware name and available version separately
+from the raw observed firmware identity. It also records the identification source
+and any limitation or ambiguity, in addition to the existing backup date/time,
+device evidence, reason, size, verification result, CRC32, SHA-256, Ninja build
+identifier and technical details.
 
 ## Safety boundary
 
@@ -101,6 +144,8 @@ Run from the repository root in Terminal:
 ```sh
 set -euo pipefail
 CXX=/usr/bin/clang++ sh tests/run_backup_recovery_ui_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_backup_metadata_tests.sh
+CXX=/usr/bin/clang++ sh tests/run_firmware_identity_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_installation_log_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_installation_log_viewer_tests.sh
 CXX=/usr/bin/clang++ sh tests/run_advanced_ui_tests.sh

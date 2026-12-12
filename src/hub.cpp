@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "flasher.h"
 #include "fw_file.h"
@@ -64,6 +65,8 @@ enum CatId : uint8_t {
 // In-memory catalog cache (used ONLY when no SD card is inserted)
 static HubEntry *ram_entries = nullptr;
 static int ram_count = 0;
+static HubEntry selected_download_entry;
+static bool selected_download_entry_valid = false;
 
 // Filtered view indices for the active category
 static uint16_t view_idx[MAX_ENTRIES];
@@ -745,6 +748,49 @@ static bool read_entry(int raw_idx, HubEntry *out) {
     return true;
 }
 
+bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {
+    if (identity) *identity = backup_metadata::Identity{};
+    if (!identity || !sha256 || strlen(sha256) != 64) return false;
+    if (sd_ready() && SD.exists(INDEX_PATH)) {
+        File idx = SD.open(INDEX_PATH, FILE_READ);
+        IndexHeader header{};
+        if (!idx || idx.read(reinterpret_cast<uint8_t *>(&header), sizeof header) != sizeof header ||
+            header.magic != INDEX_MAGIC || header.count > MAX_ENTRIES) {
+            if (idx) idx.close();
+            return false;
+        }
+        for (uint32_t i = 0; i < header.count; ++i) {
+            HubEntry entry{};
+            if (idx.read(reinterpret_cast<uint8_t *>(&entry), sizeof entry) != sizeof entry) break;
+            if (strcasecmp(entry.sha256, sha256) != 0) continue;
+            identity->known = entry.name[0] != 0;
+            identity->version_known = entry.version[0] != 0;
+            snprintf(identity->name, sizeof identity->name, "%s", entry.name);
+            snprintf(identity->version, sizeof identity->version, "%s", entry.version);
+            idx.close();
+            return identity->known;
+        }
+        idx.close();
+    }
+    for (int i = 0; ram_entries && i < ram_count; ++i) {
+        if (strcasecmp(ram_entries[i].sha256, sha256) != 0) continue;
+        identity->known = ram_entries[i].name[0] != 0;
+        identity->version_known = ram_entries[i].version[0] != 0;
+        snprintf(identity->name, sizeof identity->name, "%s", ram_entries[i].name);
+        snprintf(identity->version, sizeof identity->version, "%s", ram_entries[i].version);
+        return identity->known;
+    }
+    if (selected_download_entry_valid &&
+        strcasecmp(selected_download_entry.sha256, sha256) == 0) {
+        identity->known = selected_download_entry.name[0] != 0;
+        identity->version_known = selected_download_entry.version[0] != 0;
+        snprintf(identity->name, sizeof identity->name, "%s", selected_download_entry.name);
+        snprintf(identity->version, sizeof identity->version, "%s", selected_download_entry.version);
+        return identity->known;
+    }
+    return false;
+}
+
 static void draw_category_menu(int sel) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -834,6 +880,8 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
             delay(20);
         }
     }
+    selected_download_entry = e;
+    selected_download_entry_valid = e.name[0] && strlen(e.sha256) == 64;
     free_ram_buf();
 
     if (!ensure_wifi()) return false;

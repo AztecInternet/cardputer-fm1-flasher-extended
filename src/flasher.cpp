@@ -291,12 +291,14 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
     ulog("App CRC16 OK for key %04X!", info.chip_key);
 
     // Mandatory backup before writing
-    char bak[48] = {};
+    engine::BackupResult backup_result;
     bool smk37_marks = false;
     progress_operation = backup_recovery_ui::OPERATION_RAW_INSTALL_BACKUP;
     backup_recovery_ui::draw_progress(backup_recovery_ui::progress_presentation(
         progress_operation, backup_recovery_ui::STAGE_READING_AND_SAVING_BACKUP, 0, 1));
-    if (!engine::backup(info, bak, sizeof(bak), &smk37_marks, backup_progress)) {
+    engine::BackupRequest backup_request;
+    backup_request.reason = "Before Raw BIN installation";
+    if (!engine::backup(info, backup_request, &backup_result, &smk37_marks, backup_progress)) {
         operation_log.flush();
         operation_log.line(millis(), "Mandatory backup", "failed; installation not started");
         stream.close();
@@ -308,9 +310,13 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         operation_log_support::finish(&operation_log, "mandatory pre-installation backup failed");
         modes::restart_into(modes::GUIDED);
     }
+    const char *bak = backup_result.binary_path;
     operation_log.flush();
     operation_log.line(millis(), "Backup filename", bak);
     operation_log.line(millis(), "Backup verification", "device CRC32 and SD readback verified");
+    operation_log.line(millis(), "Backup information file",
+                       backup_result.metadata_written
+                           ? backup_result.metadata_path : "could not be saved");
     if (!engine::backup_identity_safe(engine::unit.model, smk37_marks)) {
         stream.close();
         ui::console("Device mismatch", TFT_RED);
@@ -321,12 +327,15 @@ static void flash_selected(const sdreadonly::CatalogEntry &entry) {
         operation_log_support::finish(&operation_log, "blocked: backup revealed device identity mismatch");
         modes::restart_into(modes::GUIDED);
     }
-    char backup_line[72];
+    char backup_line[backup_metadata::PATH_SIZE];
     snprintf(backup_line, sizeof backup_line, "%s", bak);
-    const auto backup_result = backup_recovery_ui::result_presentation(
+    const auto backup_presentation = backup_recovery_ui::result_presentation(
         progress_operation, backup_recovery_ui::OUTCOME_SUCCESS,
         true, true, false, true, true);
-    if (!wait_result(backup_result, backup_line, "CRC32 matched the connected flash.")) {
+    if (!wait_result(backup_presentation, backup_line,
+            backup_result.metadata_written
+                ? "CRC32 and SD readback verified. Information file saved."
+                : "Backup verified. Information file could not be saved.")) {
         stream.close();
         operation_log_support::finish(&operation_log, "session lost after verified backup");
         modes::restart_into(modes::GUIDED);
