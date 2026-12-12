@@ -399,6 +399,100 @@ bool invalid_requests_reconnect_timeout_and_final_build() {
     return true;
 }
 
+bool final_identity_readiness_window_is_extended_only_after_application_reconnect() {
+    Fixture f("FM-1_901");
+    ota::Selection s = selection(f, "FM-1_481", ota::CAPABILITY_TIMED_OUT);
+    ota::Action action;
+    ota::Packet packet;
+    auto running = identity("FM-1_481");
+    auto loader = identity(s.loader_identity);
+    auto finish_loader = request(1, ota::LOADER_FINISH, 8);
+    auto finish_application = request(2, ota::APPLICATION_FINISH, 8);
+
+    ota::Session delayed;
+    CHECK(delayed.begin(f.package, f.config, s, 0, &action));
+    CHECK(delayed.receive(running.data(), running.size(), 1, &action));
+    CHECK(delayed.receive(finish_loader.data(), finish_loader.size(), 2, &action));
+    CHECK(delayed.disconnected(3, &action));
+    CHECK(delayed.reconnected(4, &action));
+    CHECK(delayed.receive(loader.data(), loader.size(), 5, &action));
+    CHECK(delayed.receive(finish_application.data(), finish_application.size(), 6, &action));
+    CHECK(delayed.disconnected(7, &action));
+    CHECK(delayed.reconnected(10, &action));
+    CHECK(delayed.state() == ota::STATE_FINAL_IDENTITY);
+    CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    for (uint32_t attempt = 2; attempt <= 6; ++attempt) {
+        CHECK(delayed.tick(10 + (attempt - 1) * 750, &action));
+        CHECK(action_packet(action, &packet) && packet.command == 0x11);
+        CHECK(delayed.state() == ota::STATE_FINAL_IDENTITY);
+    }
+    auto installed = identity("FM-1_901");
+    CHECK(delayed.receive(installed.data(), installed.size(), 3761, &action));
+    CHECK(action.type == ota::ACTION_COMPLETE);
+    CHECK(delayed.state() == ota::STATE_COMPLETE);
+    CHECK(delayed.failure() == ota::FAILURE_NONE);
+    CHECK(delayed.final_identity_valid());
+    CHECK(strcmp(delayed.final_identity(), "FM-1_901") == 0);
+
+    ota::Session silent;
+    CHECK(silent.begin(f.package, f.config, s, 0, &action));
+    CHECK(silent.receive(running.data(), running.size(), 1, &action));
+    CHECK(silent.receive(finish_loader.data(), finish_loader.size(), 2, &action));
+    CHECK(silent.disconnected(3, &action));
+    CHECK(silent.reconnected(4, &action));
+    CHECK(silent.receive(loader.data(), loader.size(), 5, &action));
+    CHECK(silent.receive(finish_application.data(), finish_application.size(), 6, &action));
+    CHECK(silent.disconnected(7, &action));
+    CHECK(silent.reconnected(10, &action));
+    for (uint32_t attempt = 2; attempt <= 16; ++attempt) {
+        CHECK(silent.tick(10 + (attempt - 1) * 750, &action));
+        CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    }
+    CHECK(!silent.tick(10 + 16 * 750, &action));
+    CHECK(silent.failure() == ota::FAILURE_IDENTITY_TIMEOUT);
+    CHECK(silent.state() == ota::STATE_FAILED);
+    CHECK(!silent.final_identity_valid());
+
+    ota::Session mismatch;
+    CHECK(mismatch.begin(f.package, f.config, s, 0, &action));
+    CHECK(mismatch.receive(running.data(), running.size(), 1, &action));
+    CHECK(mismatch.receive(finish_loader.data(), finish_loader.size(), 2, &action));
+    CHECK(mismatch.disconnected(3, &action));
+    CHECK(mismatch.reconnected(4, &action));
+    CHECK(mismatch.receive(loader.data(), loader.size(), 5, &action));
+    CHECK(mismatch.receive(finish_application.data(), finish_application.size(), 6, &action));
+    CHECK(mismatch.disconnected(7, &action));
+    CHECK(mismatch.reconnected(10, &action));
+    auto wrong = identity("FM-1_777");
+    CHECK(!mismatch.receive(wrong.data(), wrong.size(), 11, &action));
+    CHECK(mismatch.failure() == ota::FAILURE_UNEXPECTED_IDENTITY);
+    CHECK(!mismatch.final_identity_valid());
+
+    ota::Session precheck;
+    CHECK(precheck.begin(f.package, f.config, s, 0, &action));
+    CHECK(precheck.tick(750, &action));
+    CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    CHECK(precheck.tick(1500, &action));
+    CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    CHECK(!precheck.tick(2250, &action));
+    CHECK(precheck.failure() == ota::FAILURE_IDENTITY_TIMEOUT);
+
+    ota::Session loader_silent;
+    CHECK(loader_silent.begin(f.package, f.config, s, 0, &action));
+    CHECK(loader_silent.receive(running.data(), running.size(), 1, &action));
+    CHECK(loader_silent.receive(finish_loader.data(), finish_loader.size(), 2, &action));
+    CHECK(loader_silent.disconnected(3, &action));
+    CHECK(loader_silent.reconnected(10, &action));
+    CHECK(loader_silent.state() == ota::STATE_LOADER_IDENTITY);
+    CHECK(loader_silent.tick(760, &action));
+    CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    CHECK(loader_silent.tick(1510, &action));
+    CHECK(action_packet(action, &packet) && packet.command == 0x11);
+    CHECK(!loader_silent.tick(2260, &action));
+    CHECK(loader_silent.failure() == ota::FAILURE_IDENTITY_TIMEOUT);
+    return true;
+}
+
 bool explicit_authorization_refusal_and_transfer_idle_boundary() {
     Fixture f;
     ota::Selection s = selection(f, "FM1_OFFICIAL_OPEN", ota::CAPABILITY_VALID);
@@ -596,6 +690,9 @@ public:
     int opens = 0;
     int writes = 0;
     int disconnects = 0;
+    unsigned final_identity_writes = 0;
+    uint32_t final_identity_delay_ms = 0;
+    uint32_t final_identity_waited_ms = 0;
     bool connected_value = false;
 
     transport::IoResult open(uint32_t) override {
@@ -607,6 +704,7 @@ public:
     bool connected() const override { return connected_value; }
     transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {
         ++writes;
+        if (opens >= 3) ++final_identity_writes;
         if (writes == 3) {
             *moved = 0;
             return transport::IO_FAILED;
@@ -616,6 +714,14 @@ public:
     }
     transport::IoResult read(uint8_t *out, size_t capacity, uint32_t timeout,
                              size_t *received) override {
+        if (opens >= 3 && next_reply + 1 == replies.size() &&
+            usb_reply_at >= usb_reply.size() &&
+            final_identity_waited_ms < final_identity_delay_ms) {
+            final_identity_waited_ms += timeout;
+            now += timeout;
+            *received = 0;
+            return transport::IO_TIMED_OUT;
+        }
         if (detach_after_failure_ &&
             usb_reply_at >= usb_reply.size() &&
             next_reply + 1 == replies.size() && opens < 3) {
@@ -859,7 +965,33 @@ bool community_updater_io_failure_handover_continues_after_verified_reconnect() 
     CHECK(session.failure() == ota::FAILURE_NONE);
     CHECK(link.disconnects == 1);
     CHECK(link.opens == 3);
+    CHECK(link.final_identity_writes == 1);
     CHECK(link.next_reply == link.replies.size());
+    return true;
+}
+
+bool transport_retries_final_identity_until_delayed_application_is_ready() {
+    Fixture f("FM-1_901", true, false, "ota-FM-1_901");
+    ota::Selection s = selection(f, "FM-1_918", ota::CAPABILITY_TIMED_OUT);
+    CommunityHandoverLink link(true);
+    link.final_identity_delay_ms = 3750;
+    link.replies.push_back(identity("FM-1_918"));
+    link.replies.push_back(request(1, 0, 32));
+    link.replies.push_back(identity("ota-FM-1_901"));
+    link.replies.push_back(request(2, 0, 32));
+    link.replies.push_back(request(3, ota::APPLICATION_FINISH, 8));
+    link.replies.push_back(identity("FM-1_901"));
+
+    ota::Session session;
+    transport::Adapter adapter(link);
+    CHECK(adapter.start(&session, f.package, f.config, s, 1000) ==
+          transport::RESULT_COMPLETE);
+    CHECK(link.final_identity_waited_ms == 3750);
+    CHECK(link.final_identity_writes == 6);
+    CHECK(session.state() == ota::STATE_COMPLETE);
+    CHECK(session.failure() == ota::FAILURE_NONE);
+    CHECK(session.final_identity_valid());
+    CHECK(strcmp(session.final_identity(), "FM-1_901") == 0);
     return true;
 }
 
@@ -963,6 +1095,7 @@ int main() {
     run("community completion loader and source failures", community_completion_wrong_loader_and_source_failures);
     run("community activation wait follows kick", community_activation_wait_follows_kick_and_bounds_first_request);
     run("invalid requests reconnect and verification", invalid_requests_reconnect_timeout_and_final_build);
+    run("final identity readiness window is application-only", final_identity_readiness_window_is_extended_only_after_application_reconnect);
     run("authorization refusal and transfer idle boundary", explicit_authorization_refusal_and_transfer_idle_boundary);
     run("active transfer disconnect identity continuation", active_transfer_disconnects_resume_by_validated_identity);
     run("active transfer reconnect bounded and fail closed", active_transfer_reconnect_is_bounded_and_fails_closed);
@@ -971,6 +1104,7 @@ int main() {
     run("transport partial disconnect and repeated cleanup", transport_partial_disconnect_and_repeated_cleanup);
     run("write-side disconnect enters reconnect wait", write_side_disconnect_enters_reconnect_wait);
     run("community updater IO failure handover continues", community_updater_io_failure_handover_continues_after_verified_reconnect);
+    run("transport retries delayed final identity", transport_retries_final_identity_until_delayed_application_is_ready);
     run("persistent write IO failure remains terminal", persistent_write_io_failure_remains_terminal);
     run("JamesOS to Shrub kick precedes reference wait", jamesos_to_shrub_kick_is_sent_before_reference_wait);
     run("unrelated MIDI and UI polling preserve transfer deadline", unrelated_midi_and_ui_polling_do_not_extend_transfer_deadline);

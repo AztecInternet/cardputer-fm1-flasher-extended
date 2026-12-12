@@ -9,6 +9,8 @@ namespace {
 constexpr uint32_t MAX_REQUEST = 512;
 constexpr uint32_t QUERY_MS = 1500;
 constexpr uint32_t IDENTITY_QUERY_MS = 750;
+constexpr uint8_t IDENTITY_ATTEMPTS = 3;
+constexpr uint8_t FINAL_IDENTITY_ATTEMPTS = 16;
 constexpr uint8_t VENDOR_LOADER_SHA256[32] = {
     0xef,0x1f,0x2d,0xb8,0x9b,0x01,0x1f,0xa5,0x3e,0x71,0xdf,0x36,0x3f,0x01,0x22,0xde,
     0x0e,0xa8,0x96,0x61,0x8c,0x53,0xfb,0x53,0xe8,0xda,0x67,0x63,0x22,0x00,0x45,0x41,
@@ -351,7 +353,14 @@ bool Session::tick(uint32_t now_ms, Action *action) {
          state_ == STATE_LOADER_TRANSFER_IDENTITY ||
          state_ == STATE_APPLICATION_TRANSFER_IDENTITY || state_ == STATE_FINAL_IDENTITY) &&
         !before(now_ms, deadline_)) {
-        if (identity_attempts_ < 3) { ++identity_attempts_; begin_wait(now_ms, IDENTITY_QUERY_MS); return emit_query(0x11, action); }
+        const uint8_t maximum_attempts = state_ == STATE_FINAL_IDENTITY
+                                             ? FINAL_IDENTITY_ATTEMPTS
+                                             : IDENTITY_ATTEMPTS;
+        if (identity_attempts_ < maximum_attempts) {
+            ++identity_attempts_;
+            begin_wait(now_ms, IDENTITY_QUERY_MS);
+            return emit_query(0x11, action);
+        }
         return fail(FAILURE_IDENTITY_TIMEOUT, action);
     }
     if ((state_ == STATE_RECHECK_CAPABILITY || state_ == STATE_ARM_ACK || state_ == STATE_FINAL_CAPABILITY) &&

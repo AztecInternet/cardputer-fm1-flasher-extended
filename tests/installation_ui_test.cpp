@@ -197,7 +197,21 @@ bool result_distinctions_are_evidence_based() {
         official_legacy_ota_transport::RESULT_SESSION_FAILED,
         official_legacy_ota::FAILURE_FINAL_VERIFICATION, true);
     CHECK(result.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED);
-    CHECK(strstr(result.status, "unsuccessful") != nullptr);
+    CHECK(strcmp(result.header, "Unable to Verify") == 0);
+    CHECK(strstr(result.status, "not verified") != nullptr);
+    result = installation_ui::result_presentation(
+        official_legacy_ota_transport::RESULT_SESSION_FAILED,
+        official_legacy_ota::FAILURE_IDENTITY_TIMEOUT, true);
+    CHECK(result.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED);
+    CHECK(strcmp(result.header, "Unable to Verify") == 0);
+    CHECK(strstr(result.status, "not verified") != nullptr);
+    CHECK(strstr(result.explanation, "reconnected") != nullptr);
+    CHECK(strstr(result.explanation, "verified") == nullptr);
+    result = installation_ui::result_presentation(
+        official_legacy_ota_transport::RESULT_SESSION_FAILED,
+        official_legacy_ota::FAILURE_IDENTITY_TIMEOUT, false);
+    CHECK(result.kind == installation_ui::RESULT_FAILED);
+    CHECK(strcmp(result.header, "Installation Failed") == 0);
     result = installation_ui::result_presentation(
         official_legacy_ota_transport::RESULT_SESSION_FAILED,
         official_legacy_ota::FAILURE_RECONNECT_TIMEOUT, false);
@@ -213,6 +227,11 @@ bool result_distinctions_are_evidence_based() {
         official_legacy_ota::FAILURE_FINAL_VERIFICATION, false);
     CHECK(result.kind == installation_ui::RESULT_FAILED);
     CHECK(strstr(result.explanation, "complete") != nullptr);
+    result = installation_ui::result_presentation(
+        official_legacy_ota_transport::RESULT_SESSION_FAILED,
+        official_legacy_ota::FAILURE_UNEXPECTED_IDENTITY, true);
+    CHECK(result.kind == installation_ui::RESULT_FAILED);
+    CHECK(strcmp(result.header, "Installation Failed") == 0);
     return true;
 }
 
@@ -228,9 +247,9 @@ bool geometry_typography_and_wrapping_fit() {
         CHECK(ui_type::text_width(inspector_fonts::Barlow15, label) <= contextual_ui::ACTION_LABEL_MAX_WIDTH);
     help_ui::WrappedText wrapped;
     CHECK(help_ui::wrap_text(inspector_fonts::Barlow15,
-          "Firmware responded, but final verification was unsuccessful.",
+          "Transfer completed, but the reconnected FM-1 did not answer.",
           installation_ui::BODY_WIDTH, &wrapped));
-    CHECK(wrapped.count > 0 && wrapped.count <= 3);
+    CHECK(wrapped.count > 0 && wrapped.count <= 2);
     for (uint8_t i = 0; i < wrapped.count; ++i)
         CHECK(ui_type::text_width(inspector_fonts::Barlow15, wrapped.lines[i]) <= installation_ui::BODY_WIDTH);
     return true;

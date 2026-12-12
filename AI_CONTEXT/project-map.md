@@ -91,7 +91,7 @@ Navigation index only; verify in source.
 - `src/installation_log_ui.h` — 7 lines
 - `src/installation_log_viewer.cpp` — 111 lines
 - `src/installation_log_viewer.h` — 42 lines
-- `src/installation_ui.cpp` — 290 lines
+- `src/installation_ui.cpp` — 294 lines
 - `src/installation_ui.h` — 120 lines
 - `src/jl.cpp` — 425 lines
 - `src/jl.h` — 47 lines
@@ -99,7 +99,7 @@ Navigation index only; verify in source.
 - `src/mflr_loader.h` — 768 lines
 - `src/modes.cpp` — 29 lines
 - `src/modes.h` — 15 lines
-- `src/official_legacy_ota.cpp` — 596 lines
+- `src/official_legacy_ota.cpp` — 605 lines
 - `src/official_legacy_ota.h` — 193 lines
 - `src/official_legacy_ota_hardware.cpp` — 57 lines
 - `src/official_legacy_ota_hardware.h` — 33 lines
@@ -174,9 +174,9 @@ Navigation index only; verify in source.
 - `tests/inspector_ui_test.cpp` — 1555 lines
 - `tests/installation_log_test.cpp` — 203 lines
 - `tests/installation_log_viewer_test.cpp` — 105 lines
-- `tests/installation_ui_test.cpp` — 258 lines
+- `tests/installation_ui_test.cpp` — 277 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 42 lines
-- `tests/official_legacy_ota_test.cpp` — 978 lines
+- `tests/official_legacy_ota_test.cpp` — 1112 lines
 - `tests/ota_capability_test.cpp` — 200 lines
 - `tests/preflight_test.cpp` — 652 lines
 - `tests/recipe_test.cpp` — 387 lines

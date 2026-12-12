@@ -241,9 +241,13 @@ ResultPresentation result_presentation(official_legacy_ota_transport::Result res
     }
     if (completion_established &&
         result == official_legacy_ota_transport::RESULT_SESSION_FAILED &&
-        failure == official_legacy_ota::FAILURE_FINAL_VERIFICATION) {
-        return {RESULT_COMPLETED_UNVERIFIED, "Installation Complete",
-                "Verification unsuccessful", failure_explanation(result, failure)};
+        (failure == official_legacy_ota::FAILURE_FINAL_VERIFICATION ||
+         failure == official_legacy_ota::FAILURE_IDENTITY_TIMEOUT)) {
+        const char *explanation = failure == official_legacy_ota::FAILURE_IDENTITY_TIMEOUT
+                                      ? "Transfer completed, but the reconnected FM-1 did not answer."
+                                      : failure_explanation(result, failure);
+        return {RESULT_COMPLETED_UNVERIFIED, "Unable to Verify",
+                "Installation not verified", explanation};
     }
     if (failure == official_legacy_ota::FAILURE_FINAL_VERIFICATION) {
         return {RESULT_FAILED, "Installation Failed", "Installation failed",

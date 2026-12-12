@@ -475,7 +475,7 @@ Includes: `installation_log_ui.h`, `M5Cardputer.h`, `SD.h`, `stdio.h`, `contextu
 - L3: `namespace installation_log_ui {`
 - L5: `void run();`
 
-### `src/installation_ui.cpp` (290 lines)
+### `src/installation_ui.cpp` (294 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`
 - L6: `namespace installation_ui {`
 - L8: `contextual_ui::Actions confirmation_actions(bool ready) {`
@@ -484,11 +484,11 @@ Includes: `installation_ui.h`, `stdio.h`, `string.h`
 - L55: `bool measured_stage(official_legacy_ota::Stage stage) {`
 - L60: `bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {`
 - L150: `ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms) {`
-- L256: `int measured_progress_width(uint8_t percent) {`
-- L261: `int indeterminate_progress_x(uint8_t phase) {`
-- L268: `int scanner_progress_x(uint8_t phase) {`
-- L276: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
-- L280: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
+- L260: `int measured_progress_width(uint8_t percent) {`
+- L265: `int indeterminate_progress_x(uint8_t phase) {`
+- L272: `int scanner_progress_x(uint8_t phase) {`
+- L280: `uint32_t elapsed_installation_ms(const ProgressState &state, uint32_t now_ms) {`
+- L284: `void format_elapsed(uint32_t elapsed_ms, char *out, size_t capacity) {`
 
 ### `src/installation_ui.h` (120 lines)
 Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `official_legacy_ota.h`, `official_legacy_ota_transport.h`
@@ -858,7 +858,7 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L734: `bool live_component_detail_navigation_and_restore() {`
 - L830: `bool live_component_fields_expand_and_restore() {`
 
-### `tests/installation_ui_test.cpp` (258 lines)
+### `tests/installation_ui_test.cpp` (277 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
 - L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
@@ -868,9 +868,9 @@ Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_
 - L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
 - L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
 - L191: `bool result_distinctions_are_evidence_based() {`
-- L219: `bool geometry_typography_and_wrapping_fit() {`
-- L239: `void run(const char *name, bool (*test)()) {`
-- L246: `int main() {`
+- L238: `bool geometry_typography_and_wrapping_fit() {`
+- L258: `void run(const char *name, bool (*test)()) {`
+- L265: `int main() {`
 
 ### `tests/rescue_ui_test.cpp` (123 lines)
 Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `ui_typography.h`, `stdio.h`, `string.h`
