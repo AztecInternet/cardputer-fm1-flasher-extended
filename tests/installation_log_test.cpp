@@ -15,7 +15,7 @@ struct MemoryStorage : installation_log::Storage {
     int fail_append_after = -1;
     int appends = 0;
     char created_path[installation_log::MAX_PATH] = {};
-    char content[4096] = {};
+    char content[16384] = {};
 
     bool create(const char *path, const char *text) override {
         if (fail_create) return false;
@@ -111,16 +111,23 @@ bool operation_events_keep_order_and_complete_diagnostics() {
     recorder.queue(120, DIAGNOSTIC);
     recorder.flush();
     recorder.line(130, "Backup filename", "/fm1/backup/FM1-00000042.bin");
-    recorder.line(140, "Verification", "failed");
-    recorder.line(150, "Restart command", "failed: device disconnected");
-    recorder.finish(160, "recovery failed");
+    recorder.line(140, "Expected firmware identity", "FM-1_10003400");
+    recorder.line(150, "Received firmware identity", "FM-1_100");
+    recorder.line(160, "Verification", "failed");
+    recorder.line(170, "Restart command", "failed: device disconnected");
+    recorder.finish(180, "recovery failed");
     const char *device = strstr(storage.content, "Device identification:");
     const char *diagnostic = strstr(storage.content, DIAGNOSTIC);
     const char *backup = strstr(storage.content, "Backup filename:");
+    const char *expected = strstr(storage.content,
+                                  "Expected firmware identity: FM-1_10003400");
+    const char *received = strstr(storage.content,
+                                  "Received firmware identity: FM-1_100");
     const char *verification = strstr(storage.content, "Verification: failed");
     const char *outcome = strstr(storage.content, "Final outcome: recovery failed");
-    CHECK(device && diagnostic && backup && verification && outcome);
-    CHECK(device < diagnostic && diagnostic < backup && backup < verification && verification < outcome);
+    CHECK(device && diagnostic && backup && expected && received && verification && outcome);
+    CHECK(device < diagnostic && diagnostic < backup && backup < expected && expected < received);
+    CHECK(received < verification && verification < outcome);
     return true;
 }
 
@@ -141,6 +148,88 @@ bool bounded_queue_reports_overflow_without_reordering_retained_events() {
     const char *overflow = strstr(storage.content, "bounded queue was full");
     const char *outcome = strstr(storage.content, "Final outcome: complete");
     CHECK(last && overflow && outcome && last < overflow && overflow < outcome);
+    return true;
+}
+
+bool representative_installation_batches_drain_without_event_loss() {
+    MemoryStorage storage;
+    installation_log::Recorder recorder;
+    CHECK(recorder.begin(&storage, "/logs/install-000000005.log", 5, 1000, metadata()));
+
+    const char *first_batch[] = {
+        "installation stage: Checking connected firmware",
+        "USB-MIDI opened application interface",
+        "installation stage: Preparing firmware transfer",
+        "installation stage: Transferring loader data",
+        "significant progress: 0%",
+        "significant progress: 10%",
+        "significant progress: 20%",
+        "significant progress: 30%",
+        "significant progress: 40%",
+        "significant progress: 50%",
+        "significant progress: 60%",
+        "significant progress: 70%",
+        "significant progress: 80%",
+        "significant progress: 90%",
+        "significant progress: 100%",
+        "USB disconnect requested for OTA stage transition",
+        "USB-MIDI closed application interface",
+    };
+    uint32_t now = 1100;
+    for (const char *event : first_batch) {
+        recorder.queue(now, event);
+        now += 10;
+    }
+    recorder.flush();
+
+    const char *second_batch[] = {
+        "USB device reconnected",
+        "installation stage: Transferring firmware data",
+        "significant progress: 0%",
+        "significant progress: 10%",
+        "significant progress: 20%",
+        "significant progress: 30%",
+        "significant progress: 40%",
+        "significant progress: 50%",
+        "significant progress: 60%",
+        "significant progress: 70%",
+        "significant progress: 80%",
+        "significant progress: 90%",
+        "significant progress: 100%",
+        "USB disconnect requested for OTA stage transition",
+        "USB-MIDI closed loader interface",
+    };
+    for (const char *event : second_batch) {
+        recorder.queue(now, event);
+        now += 10;
+    }
+    recorder.flush();
+
+    const char *final_batch[] = {
+        "USB device reconnected",
+        "installation stage: Checking installed firmware",
+        "identity query timed out",
+        "USB-MIDI I/O failed",
+    };
+    for (const char *event : final_batch) {
+        recorder.queue(now, event);
+        now += 10;
+    }
+    recorder.finish(now, "Installation not verified");
+
+    const char *loader_60 = strstr(storage.content, "significant progress: 60%");
+    const char *first_close = strstr(storage.content, "USB-MIDI closed application interface");
+    const char *reconnected = strstr(storage.content, "USB device reconnected");
+    const char *application_60 = reconnected ? strstr(reconnected, "significant progress: 60%") : nullptr;
+    const char *verification = strstr(storage.content, "installation stage: Checking installed firmware");
+    const char *timeout = strstr(storage.content, "identity query timed out");
+    const char *error = strstr(storage.content, "USB-MIDI I/O failed");
+    const char *outcome = strstr(storage.content, "Final outcome: Installation not verified");
+    CHECK(loader_60 && first_close && reconnected && application_60 && verification && timeout && error && outcome);
+    CHECK(loader_60 < first_close && first_close < reconnected && reconnected < application_60);
+    CHECK(application_60 < verification && verification < timeout && timeout < error && error < outcome);
+    CHECK(strstr(storage.content, "[+000000100ms] Event: installation stage: Checking connected firmware") != nullptr);
+    CHECK(strstr(storage.content, "bounded queue was full") == nullptr);
     return true;
 }
 
@@ -196,6 +285,8 @@ int main() {
         operation_events_keep_order_and_complete_diagnostics);
     run("bounded queue reports overflow in order",
         bounded_queue_reports_overflow_without_reordering_retained_events);
+    run("representative installation batches drain without event loss",
+        representative_installation_batches_drain_without_event_loss);
     run("missing metadata is explicit and not invented", missing_metadata_is_explicit_and_not_invented);
     run("storage failures are nonfatal and bounded", storage_failures_are_nonfatal_and_bounded);
     printf("%d passed, %d failed\n", passed, failed);

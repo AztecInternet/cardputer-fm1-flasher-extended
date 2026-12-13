@@ -125,11 +125,14 @@ elapsed operation time. Missing information is written explicitly as unavailable
 rather than inferred.
 
 `ulog()` diagnostics are copied into a fixed 24-entry recorder queue with
-256-byte entries while transfer callbacks are active. The queue is flushed only
-after backup, planning or writing calls return to a safe workflow boundary; no
-SD write or display update is added inside transfer callbacks. Overflow is
-bounded and reported in the retained log. Log creation and append failures remain
-non-fatal and do not authorize, block or otherwise alter the underlying operation.
+256-byte entries while transfer callbacks are active. Backup, recovery and raw
+write operations flush after their timing-sensitive calls return. The synchronous
+FWSC installer additionally drains at safe USB stage boundaries after the current
+interface has closed and before reconnect I/O begins. No SD write or display update
+is added inside progress, transport-event or USB transfer callbacks. Overflow
+remains bounded and reported in the retained log. Log creation and append failures
+remain non-fatal and do not authorize, block or otherwise alter the underlying
+operation.
 
 Result-screen Details still use the existing bounded console ring: the most
 recent nine 40-character segments can be viewed without rendering truncation.

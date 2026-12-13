@@ -28,6 +28,8 @@ official_legacy_ota_transport::Result run(
     official_legacy_ota::ProgressCallback progress = nullptr,
     void *progress_context = nullptr,
     official_legacy_ota_transport::EventCallback events = nullptr,
-    void *event_context = nullptr);
+    void *event_context = nullptr,
+    official_legacy_ota_transport::ServiceCallback service = nullptr,
+    void *service_context = nullptr);
 
 }  // namespace official_legacy_ota_hardware

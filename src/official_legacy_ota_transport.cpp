@@ -170,7 +170,9 @@ Result Adapter::start(official_legacy_ota::Session *session,
                       official_legacy_ota::ProgressCallback progress,
                       void *progress_context,
                       EventCallback events,
-                      void *event_context) {
+                      void *event_context,
+                      ServiceCallback service,
+                      void *service_context) {
     if (session_ || link_.connected()) close();
     else {
         action_ = official_legacy_ota::Action{};
@@ -180,6 +182,8 @@ Result Adapter::start(official_legacy_ota::Session *session,
     if (!session || device_timeout_ms == 0) return RESULT_INVALID_ARGUMENT;
     events_ = events;
     event_context_ = event_context;
+    service_ = service;
+    service_context_ = service_context;
     session_ = session;
     const IoResult opened = link_.open(device_timeout_ms);
     if (opened != IO_OK) return io_failure(opened);
@@ -199,6 +203,8 @@ void Adapter::close() {
     waiting_reconnect_ = false;
     events_ = nullptr;
     event_context_ = nullptr;
+    service_ = nullptr;
+    service_context_ = nullptr;
 }
 
 void Adapter::notify(Event event) {
@@ -263,6 +269,7 @@ Result Adapter::process_action() {
         case official_legacy_ota::ACTION_CLOSE_AND_WAIT_RECONNECT:
             notify(EVENT_USB_DISCONNECT_EXPECTED);
             link_.close();
+            if (service_) service_(service_context_);
             decoder_.reset();
             waiting_reconnect_ = true;
             action_ = official_legacy_ota::Action{};
@@ -368,6 +375,7 @@ Result Adapter::disconnected() {
     const uint32_t now_ms = link_.now_ms();
     notify(EVENT_USB_DISCONNECTED);
     link_.close();
+    if (service_) service_(service_context_);
     decoder_.reset();
     action_ = official_legacy_ota::Action{};
     if (!session_ || !session_->disconnected(now_ms, &action_)) {

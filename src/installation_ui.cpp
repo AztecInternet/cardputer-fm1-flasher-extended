@@ -242,7 +242,13 @@ ResultPresentation result_presentation(official_legacy_ota_transport::Result res
     if (completion_established &&
         result == official_legacy_ota_transport::RESULT_SESSION_FAILED &&
         (failure == official_legacy_ota::FAILURE_FINAL_VERIFICATION ||
-         failure == official_legacy_ota::FAILURE_IDENTITY_TIMEOUT)) {
+         failure == official_legacy_ota::FAILURE_IDENTITY_TIMEOUT ||
+         failure == official_legacy_ota::FAILURE_UNEXPECTED_IDENTITY)) {
+        if (failure == official_legacy_ota::FAILURE_UNEXPECTED_IDENTITY) {
+            return {RESULT_COMPLETED_UNVERIFIED, "Firmware Mismatch",
+                    "Installation not verified",
+                    "Transfer complete. Firmware identity differs."};
+        }
         const char *explanation = failure == official_legacy_ota::FAILURE_IDENTITY_TIMEOUT
                                       ? "Transfer completed, but the reconnected FM-1 did not answer."
                                       : failure_explanation(result, failure);

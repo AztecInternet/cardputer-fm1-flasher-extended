@@ -466,7 +466,9 @@ bool final_identity_readiness_window_is_extended_only_after_application_reconnec
     auto wrong = identity("FM-1_777");
     CHECK(!mismatch.receive(wrong.data(), wrong.size(), 11, &action));
     CHECK(mismatch.failure() == ota::FAILURE_UNEXPECTED_IDENTITY);
-    CHECK(!mismatch.final_identity_valid());
+    CHECK(strcmp(mismatch.expected_identity(), "FM-1_901") == 0);
+    CHECK(mismatch.final_identity_valid());
+    CHECK(strcmp(mismatch.final_identity(), "FM-1_777") == 0);
 
     ota::Session precheck;
     CHECK(precheck.begin(f.package, f.config, s, 0, &action));
@@ -959,7 +961,13 @@ bool community_updater_io_failure_handover_continues_after_verified_reconnect() 
 
     ota::Session session;
     transport::Adapter adapter(link);
-    CHECK(adapter.start(&session, f.package, f.config, s, 1000) ==
+    unsigned service_calls = 0;
+    auto service = [](void *context) {
+        ++*static_cast<unsigned *>(context);
+    };
+    CHECK(adapter.start(&session, f.package, f.config, s, 1000,
+                        nullptr, nullptr, nullptr, nullptr,
+                        service, &service_calls) ==
           transport::RESULT_COMPLETE);
     CHECK(session.state() == ota::STATE_COMPLETE);
     CHECK(session.failure() == ota::FAILURE_NONE);
@@ -967,6 +975,7 @@ bool community_updater_io_failure_handover_continues_after_verified_reconnect() 
     CHECK(link.opens == 3);
     CHECK(link.final_identity_writes == 1);
     CHECK(link.next_reply == link.replies.size());
+    CHECK(service_calls == 2);
     return true;
 }
 

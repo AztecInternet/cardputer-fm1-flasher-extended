@@ -514,8 +514,8 @@ bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *act
 }
 bool Session::finish_application_identity(const char *identity, uint32_t now_ms,
                                           Action *action) {
-    if (strcmp(identity, package_.product)) return fail(FAILURE_UNEXPECTED_IDENTITY, action);
     copy_text(final_identity_, sizeof final_identity_, identity);
+    if (strcmp(identity, package_.product)) return fail(FAILURE_UNEXPECTED_IDENTITY, action);
     if (package_.package_class == fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY) {
         state_ = STATE_COMPLETE; report(STAGE_DONE, 100); action->type = ACTION_COMPLETE; return true;
     }

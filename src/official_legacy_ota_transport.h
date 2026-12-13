@@ -115,6 +115,7 @@ enum Event : uint8_t {
     EVENT_MALFORMED_TRANSFER,
 };
 using EventCallback = void (*)(void *context, Event event, uint32_t now_ms);
+using ServiceCallback = void (*)(void *context);
 
 class Adapter {
 public:
@@ -128,7 +129,9 @@ public:
                  official_legacy_ota::ProgressCallback progress = nullptr,
                  void *progress_context = nullptr,
                  EventCallback events = nullptr,
-                 void *event_context = nullptr);
+                 void *event_context = nullptr,
+                 ServiceCallback service = nullptr,
+                 void *service_context = nullptr);
     void close();
 
 private:
@@ -146,6 +149,8 @@ private:
     bool waiting_reconnect_ = false;
     EventCallback events_ = nullptr;
     void *event_context_ = nullptr;
+    ServiceCallback service_ = nullptr;
+    void *service_context_ = nullptr;
 };
 
 const char *result_text(Result result);

@@ -140,6 +140,7 @@ public:
     Failure failure() const { return failure_; }
     Mode mode() const { return selection_.mode; }
     bool activated() const { return activated_; }
+    const char *expected_identity() const { return package_.product; }
     bool final_identity_valid() const { return final_identity_[0] != 0; }
     const char *final_identity() const { return final_identity_; }
     bool final_capability_valid() const { return final_capability_valid_; }

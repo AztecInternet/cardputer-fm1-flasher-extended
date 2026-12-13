@@ -665,6 +665,11 @@ void installation_transport_event(void *context,
         state->log->queue(now_ms, official_legacy_ota_transport::event_text(event));
 }
 
+void installation_log_service(void *context) {
+    ProgressUi *state = static_cast<ProgressUi *>(context);
+    if (state && state->log) state->log->flush();
+}
+
 bool installation_cancel(void *context) {
     ProgressUi *state = static_cast<ProgressUi *>(context);
     if (!state) return false;
@@ -722,6 +727,10 @@ void show_result(official_legacy_ota_transport::Result result,
     add_detail(&details, "Session state: %s", session.failure_text());
     add_detail(&details, "Protocol mode: %s", official_legacy_ota::mode_name(session.mode()));
     add_detail(&details, "Completion established: %s", completion_established ? "yes" : "no");
+    add_detail(&details, "Expected firmware identity: %s",
+               session.expected_identity()[0] ? session.expected_identity() : "not available");
+    add_detail(&details, "Received firmware identity: %s",
+               session.final_identity_valid() ? session.final_identity() : "not available");
     for (;;) {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -867,12 +876,17 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
             if (log) {
                 log->line(millis(), "Battery protection", "installation start authorized");
                 log->line(millis(), "Installation", "OTA transport starting");
+                // Preflight and target diagnostics must not consume the callback
+                // queue needed by the synchronous transfer. This is a safe UI
+                // boundary before USB-MIDI communication starts.
+                log->flush();
             }
             const official_legacy_ota_transport::Result result =
                 official_legacy_ota_hardware::run(&session, package, config, selection, 12000,
                                                    installation_cancel, &progress,
                                                    installation_progress, &progress,
-                                                   installation_transport_event, &progress);
+                                                   installation_transport_event, &progress,
+                                                   installation_log_service, &progress);
             if (result == official_legacy_ota_transport::RESULT_COMPLETE)
                 remember_verified_installation(package_report, session, log);
             if (log) {
@@ -880,6 +894,12 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
                 log->line(millis(), "Transport result",
                           official_legacy_ota_transport::result_text(result));
                 log->line(millis(), "Protocol result", session.failure_text());
+                log->line(millis(), "Expected firmware identity",
+                          session.expected_identity()[0] ? session.expected_identity()
+                                                         : "not available");
+                log->line(millis(), "Received firmware identity",
+                          session.final_identity_valid() ? session.final_identity()
+                                                         : "not available");
                 const installation_ui::ResultPresentation result_view =
                     installation_ui::result_presentation(result, session.failure(),
                                                          progress.completion_established);

@@ -15,7 +15,8 @@ official_legacy_ota_transport::Result run_locked_usb_transport(
     const official_legacy_ota::SessionConfig &,
     const official_legacy_ota::Selection &, uint32_t, Cancel, void *,
     official_legacy_ota::ProgressCallback, void *,
-    official_legacy_ota_transport::EventCallback, void *) {
+    official_legacy_ota_transport::EventCallback, void *,
+    official_legacy_ota_transport::ServiceCallback, void *) {
     dispatched = true;
     return official_legacy_ota_transport::RESULT_COMPLETE;
 }

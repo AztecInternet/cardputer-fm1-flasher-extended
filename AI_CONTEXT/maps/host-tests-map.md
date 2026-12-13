@@ -471,7 +471,7 @@ Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`,
 - L734: `bool live_component_detail_navigation_and_restore() {`
 - L830: `bool live_component_fields_expand_and_restore() {`
 
-### `tests/installation_log_test.cpp` (203 lines)
+### `tests/installation_log_test.cpp` (294 lines)
 Includes: `installation_log.h`, `stdio.h`, `string.h`
 - L13: `struct MemoryStorage : installation_log::Storage {`
 - L20: `bool create(const char *path, const char *text) override {`
@@ -481,11 +481,12 @@ Includes: `installation_log.h`, `stdio.h`, `string.h`
 - L70: `bool filenames_and_identifiers_are_unique_and_strict() {`
 - L86: `bool retention_keeps_only_newest_bounded_identifiers() {`
 - L101: `bool operation_events_keep_order_and_complete_diagnostics() {`
-- L127: `bool bounded_queue_reports_overflow_without_reordering_retained_events() {`
-- L147: `bool missing_metadata_is_explicit_and_not_invented() {`
-- L162: `bool storage_failures_are_nonfatal_and_bounded() {`
-- L184: `void run(const char *name, bool (*test)()) {`
-- L191: `int main() {`
+- L134: `bool bounded_queue_reports_overflow_without_reordering_retained_events() {`
+- L154: `bool representative_installation_batches_drain_without_event_loss() {`
+- L236: `bool missing_metadata_is_explicit_and_not_invented() {`
+- L251: `bool storage_failures_are_nonfatal_and_bounded() {`
+- L273: `void run(const char *name, bool (*test)()) {`
+- L280: `int main() {`
 
 ### `tests/installation_log_viewer_test.cpp` (105 lines)
 Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h`
@@ -496,7 +497,7 @@ Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h
 - L91: `void run(const char *name, bool (*test)()) {`
 - L98: `int main() {`
 
-### `tests/installation_ui_test.cpp` (277 lines)
+### `tests/installation_ui_test.cpp` (291 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
 - L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
@@ -506,16 +507,16 @@ Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_
 - L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
 - L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
 - L191: `bool result_distinctions_are_evidence_based() {`
-- L238: `bool geometry_typography_and_wrapping_fit() {`
-- L258: `void run(const char *name, bool (*test)()) {`
-- L265: `int main() {`
+- L246: `bool geometry_typography_and_wrapping_fit() {`
+- L272: `void run(const char *name, bool (*test)()) {`
+- L279: `int main() {`
 
-### `tests/official_legacy_ota_hardware_enabled_test.cpp` (42 lines)
+### `tests/official_legacy_ota_hardware_enabled_test.cpp` (43 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
-- L25: `int main() {`
+- L26: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (1112 lines)
+### `tests/official_legacy_ota_test.cpp` (1121 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -541,12 +542,12 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L357: `bool community_activation_wait_follows_kick_and_bounds_first_request() {`
 - L382: `bool invalid_requests_reconnect_timeout_and_final_build() {`
 - L402: `bool final_identity_readiness_window_is_extended_only_after_application_reconnect() {`
-- L496: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L527: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L569: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L595: `class FakeLink : public transport::Link {`
-- L602: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L606: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L498: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L529: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L571: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L597: `class FakeLink : public transport::Link {`
+- L604: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L608: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
 
 ### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`
