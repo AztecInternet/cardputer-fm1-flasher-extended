@@ -193,10 +193,12 @@ bool result_distinctions_are_evidence_based() {
         official_legacy_ota_transport::RESULT_COMPLETE, official_legacy_ota::FAILURE_NONE, true);
     CHECK(result.kind == installation_ui::RESULT_VERIFIED);
     CHECK(strstr(result.status, "verified") != nullptr);
+    CHECK(installation_ui::is_completion_result(result));
     result = installation_ui::result_presentation(
         official_legacy_ota_transport::RESULT_SESSION_FAILED,
         official_legacy_ota::FAILURE_FINAL_VERIFICATION, true);
     CHECK(result.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED);
+    CHECK(installation_ui::is_completion_result(result));
     CHECK(strcmp(result.header, "Unable to Verify") == 0);
     CHECK(strstr(result.status, "not verified") != nullptr);
     result = installation_ui::result_presentation(
@@ -211,6 +213,7 @@ bool result_distinctions_are_evidence_based() {
         official_legacy_ota_transport::RESULT_SESSION_FAILED,
         official_legacy_ota::FAILURE_IDENTITY_TIMEOUT, false);
     CHECK(result.kind == installation_ui::RESULT_FAILED);
+    CHECK(!installation_ui::is_completion_result(result));
     CHECK(strcmp(result.header, "Installation Failed") == 0);
     result = installation_ui::result_presentation(
         official_legacy_ota_transport::RESULT_SESSION_FAILED,
@@ -240,6 +243,62 @@ bool result_distinctions_are_evidence_based() {
         official_legacy_ota::FAILURE_UNEXPECTED_IDENTITY, false);
     CHECK(result.kind == installation_ui::RESULT_FAILED);
     CHECK(strcmp(result.header, "Installation Failed") == 0);
+    return true;
+}
+
+bool completion_headlines_rotate_and_wrap() {
+    static const char *const expected[installation_ui::COMPLETION_HEADLINE_COUNT] = {
+        "All finished!", "You're all set!", "Ready to play?", "Happy tweaking!",
+        "Let's make music!", "Good to go!", "Make some noise!", "Over to you!",
+    };
+    uint8_t index = 0;
+    for (uint8_t i = 0; i < installation_ui::COMPLETION_HEADLINE_COUNT; ++i) {
+        CHECK(strcmp(installation_ui::completion_headline(index), expected[i]) == 0);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                                  installation_ui::completion_headline(index)) <=
+              installation_ui::COMPLETION_TEXT_WIDTH);
+        index = installation_ui::next_completion_headline(index);
+    }
+    CHECK(index == 0);
+    CHECK(strcmp(installation_ui::completion_headline(8), expected[0]) == 0);
+    return true;
+}
+
+bool completion_name_fallback_and_geometry_fit() {
+    char display_name[96];
+    installation_ui::filename_display_name("/fm1/firmware/Guru-600.fwsc",
+                                           display_name, sizeof display_name);
+    CHECK(strcmp(display_name, "Guru-600") == 0);
+    installation_ui::filename_display_name("COMMUNITY.FWSC", display_name,
+                                           sizeof display_name);
+    CHECK(strcmp(display_name, "COMMUNITY") == 0);
+    installation_ui::filename_display_name(nullptr, display_name, sizeof display_name);
+    CHECK(strcmp(display_name, "Firmware") == 0);
+
+    const char *long_name =
+        "Community Studio Performance Firmware Collection";
+    help_ui::WrappedText wrapped;
+    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, long_name,
+                             installation_ui::COMPLETION_TEXT_WIDTH, &wrapped));
+    CHECK(wrapped.count == 2);
+    for (uint8_t i = 0; i < wrapped.count; ++i)
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, wrapped.lines[i]) <=
+              installation_ui::COMPLETION_TEXT_WIDTH);
+    CHECK(installation_ui::COMPLETION_TEXT_X >= 0);
+    CHECK(installation_ui::COMPLETION_TEXT_X + installation_ui::COMPLETION_TEXT_WIDTH <=
+          contextual_ui::SCREEN_WIDTH);
+    CHECK(installation_ui::COMPLETION_HEADLINE_Y +
+              inspector_fonts::BarlowMedium18.line_height <=
+          installation_ui::COMPLETION_LEAD_IN_Y);
+    CHECK(installation_ui::COMPLETION_LEAD_IN_Y + inspector_fonts::Barlow15.line_height <=
+          installation_ui::COMPLETION_NAME_Y);
+    CHECK(installation_ui::COMPLETION_NAME_Y +
+              installation_ui::COMPLETION_NAME_MAX_LINES *
+                  inspector_fonts::Barlow15.line_height <=
+          contextual_ui::ACTION_Y);
+    const contextual_ui::Actions actions = installation_ui::completion_actions();
+    CHECK(actions.left == nullptr && actions.center == nullptr);
+    CHECK(strcmp(actions.right, "DONE") == 0);
     return true;
 }
 
@@ -285,6 +344,8 @@ int main() {
     run("writing timer and scanner are serviced periodically", writing_timer_and_scanner_are_serviced_periodically);
     run("measured progress resumes and stage transitions win", measured_progress_resumes_and_stage_transitions_win);
     run("result distinctions are evidence based", result_distinctions_are_evidence_based);
+    run("completion headlines rotate and wrap", completion_headlines_rotate_and_wrap);
+    run("completion name fallback and geometry fit", completion_name_fallback_and_geometry_fit);
     run("geometry typography and wrapping fit", geometry_typography_and_wrapping_fit);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

@@ -27,6 +27,16 @@ static constexpr int CATEGORY_TITLE_WIDTH = CATEGORY_TILE_WIDTH - 10;
 static constexpr int BROWSER_LIST_Y = 26;
 static constexpr int BROWSER_ROW_HEIGHT = 25;
 static constexpr int BROWSER_ROW_GAP = 2;
+static constexpr int PROGRESS_NAME_Y = 29;
+static constexpr int PROGRESS_VERSION_Y = 52;
+static constexpr int PROGRESS_ACTIVITY_Y = 71;
+static constexpr int PROGRESS_PERCENT_Y = 71;
+static constexpr int PROGRESS_X = 12;
+static constexpr int PROGRESS_Y = 95;
+static constexpr int PROGRESS_WIDTH = 216;
+static constexpr int PROGRESS_HEIGHT = 9;
+static constexpr int PROGRESS_SCANNER_WIDTH = 48;
+static constexpr uint8_t PROGRESS_SCANNER_PHASES = 15;
 
 enum Context : uint8_t {
     CONTEXT_CATEGORIES = 0,
@@ -85,6 +95,29 @@ struct TextLine {
     const char *next = nullptr;
 };
 
+enum TransferKind : uint8_t {
+    TRANSFER_FIRMWARE = 0,
+    TRANSFER_CATALOGUE,
+};
+
+enum TransferStage : uint8_t {
+    TRANSFER_CONNECTING_WIFI = 0,
+    TRANSFER_CONNECTING_HUB,
+    TRANSFER_DOWNLOADING,
+    TRANSFER_FINALISING,
+    TRANSFER_COMPLETE,
+    TRANSFER_CANCELLED,
+    TRANSFER_FAILED,
+};
+
+struct TransferPresentation {
+    const char *title = "Firmware Hub";
+    const char *activity = "Connecting to Firmware Hub...";
+    bool measured = false;
+    bool show_percent = false;
+    uint8_t percent = 0;
+};
+
 Input map_key(Context context, int key);
 bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
 bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
@@ -114,6 +147,12 @@ uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int max
 bool wrapped_line_at(const ui_type::Font &font, const char *text, int maximum_width, uint16_t index,
                      char *output, size_t output_size);
 uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISIBLE_LINES);
+
+TransferPresentation transfer_presentation(TransferKind kind, TransferStage stage,
+                                           uint32_t downloaded, uint32_t total);
+uint8_t download_percent(uint32_t downloaded, uint32_t total);
+int measured_progress_width(uint8_t percent);
+int indeterminate_progress_x(uint8_t phase);
 
 const help_ui::HelpTopic &help_topic(Context context);
 const contextual_ui::Actions &actions(Context context);

@@ -3,7 +3,7 @@
 Before planning or implementing work, read:
 
 - [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md)
-- [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) — active v1.0 roadmap only
+- [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) — current active roadmap section only
 - [`docs/FM1-NINJA-RELEASE-CHOICES.md`](docs/FM1-NINJA-RELEASE-CHOICES.md) — agreed product scope and user experience
 - relevant subsystem documentation, especially
   [`docs/FWSC_INSPECTOR.md`](docs/FWSC_INSPECTOR.md),
@@ -11,7 +11,7 @@ Before planning or implementing work, read:
   [`docs/RECOGNITION_ENGINE.md`](docs/RECOGNITION_ENGINE.md).
 
 The architecture decisions remain authoritative for installation authority and
-safety. The active v1.0 roadmap and release choices record the current approved
+safety. The current active roadmap and release choices record the current approved
 product scope and supersede older scheduling and feature recommendations. The
 historical roadmap is an evidence record, not an active work queue. Report
 conflicts rather than silently overriding safety requirements. Do not confuse
@@ -39,7 +39,7 @@ validation.
   a workaround unless the relevant device state and route are supported by evidence.
 - Do not offer unsupported or unsafe write operations as supported functionality;
   restrict them safely without unnecessarily deleting working code.
-- Use the finite R1–R6 roadmap. Do not add phases, re-audit the entire repository,
+- Use the finite current approved roadmap. Do not add phases, re-audit the entire repository,
   or investigate already established facts without explicit approval and a concrete
   need. Do not start a future milestone just because the current task is finished.
 - Release when the agreed acceptance criteria are met. Later enhancements require
@@ -238,7 +238,7 @@ globally remap punctuation.
 
 ## AI context navigation (mandatory for Codex)
 
-Before implementing a task, read `AGENTS.md`, the active v1.0 section of `docs/DEVELOPMENT_ROADMAP.md`, `docs/FM1-NINJA-RELEASE-CHOICES.md`, `docs/ARCHITECTURE_DECISIONS.md`, and `AI_CONTEXT/README.md`. Read the **single most relevant** focused map in `AI_CONTEXT/maps/` first. Open only the real source, header, and test files needed to verify and implement the task. Use `AI_CONTEXT/project-map.md` or `AI_CONTEXT/cpp-symbols.md` only if the focused map is insufficient. Do not bulk-read all maps, dump entire directories, or scan the full repository without a specific demonstrated need.
+Before implementing a task, read `AGENTS.md`, the current active section of `docs/DEVELOPMENT_ROADMAP.md`, `docs/FM1-NINJA-RELEASE-CHOICES.md`, `docs/ARCHITECTURE_DECISIONS.md`, and `AI_CONTEXT/README.md`. Read the **single most relevant** focused map in `AI_CONTEXT/maps/` first. Open only the real source, header, and test files needed to verify and implement the task. Use `AI_CONTEXT/project-map.md` or `AI_CONTEXT/cpp-symbols.md` only if the focused map is insufficient. Do not bulk-read all maps, dump entire directories, or scan the full repository without a specific demonstrated need.
 
 Maps are generated navigation aids, not authoritative evidence. Verify declarations and behaviour in the real code. If maps are stale, ask for `scripts/update-ai-context.sh` to be run outside Codex; do not run scripts, tests, builds, firmware operations, or Git commands unless explicitly authorised under existing project governance. Preserve the existing no-build/no-test/no-Git rules and installation authority restrictions.
 

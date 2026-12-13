@@ -54,7 +54,8 @@ void text_right(const ui_type::Font &font, int right, int y, const char *value, 
 void text_center(const ui_type::Font &font, int center, int y, const char *value, uint16_t color,
                  uint16_t background = COLOR_BG, int spacing = 0);
 void header(const char *title, const char *status, uint16_t status_color);
-void instrument_header(const char *title, const char *status = nullptr);
+void instrument_header(const char *title, const char *status = nullptr,
+                       uint16_t status_color = COLOR_BAR_TEXT);
 void branded_instrument_header();
 void service_header_battery(uint32_t now_ms);
 void footer(const char *hint);

@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 namespace installation_ui {
 
@@ -14,6 +15,8 @@ contextual_ui::Actions warning_actions() { return {"BACK", nullptr, "CONTINUE"};
 contextual_ui::Actions critical_actions() { return {}; }
 
 contextual_ui::Actions result_actions() { return {nullptr, "DETAILS", "DONE"}; }
+
+contextual_ui::Actions completion_actions() { return {nullptr, nullptr, "DONE"}; }
 
 ConfirmationEffect confirmation_effect(int key, bool ready, bool armed) {
     const contextual_ui::Input input = contextual_ui::map_key(key);
@@ -52,6 +55,17 @@ WarningEffect warning_effect(int key) {
 
 namespace {
 
+static const char *const COMPLETION_HEADLINES[COMPLETION_HEADLINE_COUNT] = {
+    "All finished!",
+    "You're all set!",
+    "Ready to play?",
+    "Happy tweaking!",
+    "Let's make music!",
+    "Good to go!",
+    "Make some noise!",
+    "Over to you!",
+};
+
 bool measured_stage(official_legacy_ota::Stage stage) {
     return stage == official_legacy_ota::STAGE_LOADER ||
            stage == official_legacy_ota::STAGE_APPLICATION;
@@ -62,6 +76,35 @@ bool interval_elapsed(uint32_t now_ms, uint32_t then_ms, uint32_t interval_ms) {
 }
 
 }  // namespace
+
+bool is_completion_result(const ResultPresentation &presentation) {
+    return presentation.kind == RESULT_VERIFIED ||
+           presentation.kind == RESULT_COMPLETED_UNVERIFIED;
+}
+
+const char *completion_headline(uint8_t index) {
+    return COMPLETION_HEADLINES[index % COMPLETION_HEADLINE_COUNT];
+}
+
+uint8_t next_completion_headline(uint8_t index) {
+    return static_cast<uint8_t>((index + 1) % COMPLETION_HEADLINE_COUNT);
+}
+
+void filename_display_name(const char *filename, char *out, size_t capacity) {
+    if (!out || capacity == 0) return;
+    out[0] = 0;
+    if (!filename || !filename[0]) {
+        snprintf(out, capacity, "%s", "Firmware");
+        return;
+    }
+    const char *base = strrchr(filename, '/');
+    base = base ? base + 1 : filename;
+    snprintf(out, capacity, "%s", base[0] ? base : "Firmware");
+    char *extension = strrchr(out, '.');
+    if (extension && extension != out && strcasecmp(extension, ".fwsc") == 0)
+        *extension = 0;
+    if (!out[0]) snprintf(out, capacity, "%s", "Firmware");
+}
 
 ProgressPresentation progress_presentation(official_legacy_ota::Stage stage,
                                            uint8_t measured_percent,

@@ -1,6 +1,7 @@
 #include "fm1_installation_ui.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -42,6 +43,9 @@ namespace {
 #endif
 
 static fm1_ota_preflight::Workspace workspace;
+static constexpr uint32_t COMPLETION_HEADLINE_MAGIC = 0x46314348;  // "F1CH"
+RTC_NOINIT_ATTR static uint32_t completion_headline_magic;
+RTC_NOINIT_ATTR static uint32_t completion_headline_index;
 
 bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {
     if (identity) *identity = backup_metadata::Identity{};
@@ -63,6 +67,29 @@ bool compiled_package_identity(const char *sha256, backup_metadata::Identity *id
         return true;
     }
     return false;
+}
+
+void package_display_name(const fm1_ota_preflight::PackageReport &package,
+                          char *out, size_t capacity) {
+    if (!out || capacity == 0) return;
+    backup_metadata::Identity identity;
+    if (hub::lookup_package_identity(package.package_sha256, &identity) ||
+        compiled_package_identity(package.package_sha256, &identity)) {
+        snprintf(out, capacity, "%s", identity.name);
+        return;
+    }
+    installation_ui::filename_display_name(package.filename, out, capacity);
+}
+
+uint8_t claim_completion_headline() {
+    if (completion_headline_magic != COMPLETION_HEADLINE_MAGIC ||
+        completion_headline_index >= installation_ui::COMPLETION_HEADLINE_COUNT) {
+        completion_headline_magic = COMPLETION_HEADLINE_MAGIC;
+        completion_headline_index = 0;
+    }
+    const uint8_t claimed = static_cast<uint8_t>(completion_headline_index);
+    completion_headline_index = installation_ui::next_completion_headline(claimed);
+    return claimed;
 }
 
 void remember_verified_installation(const fm1_ota_preflight::PackageReport &package,
@@ -719,9 +746,14 @@ void draw_result_icon(installation_ui::ResultKind kind) {
 
 void show_result(official_legacy_ota_transport::Result result,
                  const official_legacy_ota::Session &session,
-                 bool completion_established) {
+                 bool completion_established,
+                 const fm1_ota_preflight::PackageReport &package) {
     const installation_ui::ResultPresentation view = installation_ui::result_presentation(
         result, session.failure(), completion_established);
+    const bool completion = installation_ui::is_completion_result(view);
+    const uint8_t headline_index = completion ? claim_completion_headline() : 0;
+    char firmware_name[96];
+    if (completion) package_display_name(package, firmware_name, sizeof firmware_name);
     DetailLines details;
     add_detail(&details, "Transport result: %s", official_legacy_ota_transport::result_text(result));
     add_detail(&details, "Session state: %s", session.failure_text());
@@ -734,31 +766,67 @@ void show_result(official_legacy_ota_transport::Result result,
     for (;;) {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_header(view.header);
-        draw_result_icon(view.kind);
-        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 57, view.status,
-                                view.kind == installation_ui::RESULT_VERIFIED
-                                    ? ui_present::COLOR_PALE_ORANGE
-                                    : view.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED
-                                          ? ui_present::COLOR_WARNING : ui_present::COLOR_ERROR,
-                                ui_present::COLOR_DARK_TEAL);
-        help_ui::WrappedText wrapped;
-        help_ui::wrap_text(inspector_fonts::Barlow15, view.explanation, 224, &wrapped);
-        const ui_type::Rect explanation_clip = {8, 74, 224, 34};
-        for (uint8_t row = 0; row < wrapped.count && row < 2; ++row) {
-            const int x = 120 - ui_type::text_width(inspector_fonts::Barlow15,
-                                                    wrapped.lines[row]) / 2;
-            ui_present::text(inspector_fonts::Barlow15, x,
-                             74 + row * inspector_fonts::Barlow15.line_height,
-                             wrapped.lines[row], ui_present::COLOR_PALE_TEAL,
-                             ui_present::COLOR_DARK_TEAL, 0, &explanation_clip);
+        if (completion) {
+            ui_present::instrument_header(
+                "Installation Complete",
+                view.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED
+                    ? "Check firmware" : nullptr,
+                view.kind == installation_ui::RESULT_COMPLETED_UNVERIFIED
+                    ? ui_present::COLOR_WARNING : ui_present::COLOR_BAR_TEXT);
+            ui_present::text_center(
+                inspector_fonts::BarlowMedium18, 120,
+                installation_ui::COMPLETION_HEADLINE_Y,
+                installation_ui::completion_headline(headline_index),
+                ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
+            ui_present::text_center(
+                inspector_fonts::Barlow15, 120,
+                installation_ui::COMPLETION_LEAD_IN_Y, "Have fun with",
+                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+            help_ui::WrappedText wrapped_name;
+            help_ui::wrap_text(inspector_fonts::Barlow15, firmware_name,
+                               installation_ui::COMPLETION_TEXT_WIDTH, &wrapped_name);
+            const ui_type::Rect name_clip = {
+                installation_ui::COMPLETION_TEXT_X,
+                installation_ui::COMPLETION_NAME_Y,
+                installation_ui::COMPLETION_TEXT_WIDTH,
+                static_cast<int16_t>(installation_ui::COMPLETION_NAME_MAX_LINES *
+                                     inspector_fonts::Barlow15.line_height)};
+            for (uint8_t row = 0;
+                 row < wrapped_name.count &&
+                 row < installation_ui::COMPLETION_NAME_MAX_LINES; ++row) {
+                const int x = 120 - ui_type::text_width(inspector_fonts::Barlow15,
+                                                        wrapped_name.lines[row]) / 2;
+                ui_present::text(
+                    inspector_fonts::Barlow15, x,
+                    installation_ui::COMPLETION_NAME_Y +
+                        row * inspector_fonts::Barlow15.line_height,
+                    wrapped_name.lines[row], ui_present::COLOR_PALE_TEAL,
+                    ui_present::COLOR_DARK_TEAL, 0, &name_clip);
+            }
+            ui_present::instrument_action_bar(installation_ui::completion_actions());
+        } else {
+            ui_present::instrument_header(view.header);
+            draw_result_icon(view.kind);
+            ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 57, view.status,
+                                    ui_present::COLOR_ERROR, ui_present::COLOR_DARK_TEAL);
+            help_ui::WrappedText wrapped;
+            help_ui::wrap_text(inspector_fonts::Barlow15, view.explanation, 224, &wrapped);
+            const ui_type::Rect explanation_clip = {8, 74, 224, 34};
+            for (uint8_t row = 0; row < wrapped.count && row < 2; ++row) {
+                const int x = 120 - ui_type::text_width(inspector_fonts::Barlow15,
+                                                        wrapped.lines[row]) / 2;
+                ui_present::text(inspector_fonts::Barlow15, x,
+                                 74 + row * inspector_fonts::Barlow15.line_height,
+                                 wrapped.lines[row], ui_present::COLOR_PALE_TEAL,
+                                 ui_present::COLOR_DARK_TEAL, 0, &explanation_clip);
+            }
+            ui_present::instrument_action_bar(installation_ui::result_actions());
         }
-        ui_present::instrument_action_bar(installation_ui::result_actions());
         lcd.endWrite();
         ui::wait_released();
         for (;;) {
             const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
-            if (input == contextual_ui::INPUT_ACTION_CENTER) {
+            if (!completion && input == contextual_ui::INPUT_ACTION_CENTER) {
                 show_details("Installation Details", details);
                 break;
             }
@@ -909,7 +977,7 @@ void installation_confirmation(const fm1_ota_preflight::PackageReport &package_r
             if (result != official_legacy_ota_transport::RESULT_INVALID_ARGUMENT ||
                 official_legacy_ota_hardware::enabled()) {
                 ui::wait_released();
-                show_result(result, session, progress.completion_established);
+                show_result(result, session, progress.completion_established, package_report);
                 return;
             }
             ui::clear_log();

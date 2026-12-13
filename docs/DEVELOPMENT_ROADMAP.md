@@ -1,5 +1,87 @@
 # Development roadmap
 
+## Active 9.0.0 development milestone — creator-origin catalogue foundation
+
+**Approved 13 December 2026.** This bounded milestone begins the next major
+development source while the intended first public release remains v1.0.0. It
+supersedes the R1-R6 schedule only for separately approved 9.0.0 tasks. The
+architecture decisions, v1.0 product choices, installation authority, package
+validation, target checks and every firmware-writing safety gate remain in force.
+
+### Current position and evidence limits
+
+- Current implemented development source: `9.0.0-r1`.
+- `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
+- This revision retains creator-origin and offline-sort catalogue metadata only.
+  It does not implement GitHub networking, creator-hosted downloads, alternative
+  resolution, sorting controls, search navigation, catalogue throttling, UI
+  changes or installation changes.
+- Source implementation is present, but owner-run host tests, Cardputer ADV
+  compilation, resource measurement and physical validation are unobserved.
+
+### Task 9.0.0-r1 — Creator-origin catalogue metadata foundation
+
+**Status: IMPLEMENTED / VALIDATION PENDING**
+
+Implemented bounded scope:
+
+- Retain top-level `repo`, checked 64-bit asset ID, `tag`, `release` and optional
+  `assetPkg`, plus `installs`, `installs7`, `added` and `published`.
+- Preserve missing-versus-zero installation statistics and reject malformed or
+  overflowing values rather than converting them to zero.
+- Parse only top-level firmware fields; nested `fmhub`, `provenance` and other
+  metadata cannot overwrite the firmware record.
+- Include only downloadable entries whose devices explicitly contain
+  `m-vave-fm-1`; incomplete eligible entries reject the complete update.
+- Preserve the existing 488-byte Hub core, package path, size, SHA-256, chip and
+  identity lookup behaviour. Catalogue metadata grants no installation authority.
+- Add versioned HUB3 caches while retaining read-only HUB2 compatibility. HUB3
+  updates use temporary and backup files so a failed parse, write or FAT rename
+  preserves or recovers the previous valid cache.
+- Raise the bounded SD catalogue capacity from 256 to 1024 entries. Keep the
+  no-SD catalogue at 60 entries with a deferred 6 KiB normalized-string arena.
+- Preserve streaming input, the existing 1 KiB line/network buffers, deferred
+  TLS-adjacent allocation and the 32 KiB loop stack.
+- Add portable parser/cache regression coverage, including direct validation
+  against the retained `/tmp/fwh-catalog.json` structure. The source fixture has
+  474 FM-1 entries with complete package size and SHA-256 fields; r1 emits 470
+  relative-path entries. Miku-FM, FM-2000, OG Synth and πToresQ are explicitly
+  witnessed with their GitHub package URLs, asset IDs, sizes, SHA-256 values and
+  `assetPkg` metadata, then temporarily excluded rather than treated as malformed
+  or silently lost. The six current release-tag-only candidates lack `assetPkg`;
+  retained metadata does not make future resolution depend on that field.
+- The four creator-origin entries are not inherently non-downloadable. All four
+  must be reconsidered in `9.0.0-r2` when creator-origin downloading is introduced;
+  r1 intentionally does not implement their download path.
+
+Resource requirements from the implemented structures:
+
+- SD-backed static view index: 2,048 bytes, an increase of 1,536 bytes.
+- No-SD heap requests: 31,200 bytes for 60 HUB3 records plus 6,144 bytes for the
+  string arena = 37,344 bytes, an increase of 8,064 bytes over the old core-only
+  cache. Combined requested RAM increase including the view index is 9,600 bytes,
+  excluding allocator bookkeeping and unchanged existing buffers.
+- The supplied worst 60-entry normalized payload is 4,001 bytes. Four possible
+  NUL terminators per entry raise the bound to 4,241 bytes, leaving 1,903 bytes
+  free in the 6 KiB arena.
+- A 470-entry r1 HUB3 cache uses 32 + (470 x 520) = 244,432 fixed bytes. With the
+  independently derived 21,949 normalized string bytes and at most 1,880 NUL
+  terminators, expected storage is 266,381-268,261 bytes. The exact file size is
+  recorded in the HUB3 header and validated before promotion.
+
+Required owner validation before this task can be called verified:
+
+- Run the focused Hub catalogue, Hub UI, Hub security, development-build and Home
+  UI host tests, followed by affected identity/backup and installation regressions.
+- Compile the Cardputer ADV target and record actual RAM/flash use.
+- Exercise valid HUB2 offline browsing, valid HUB3 browsing, corrupt-active backup
+  recovery, interrupted update preservation, no-SD update and 1024/1025 capacity
+  behavior on representative FAT media.
+- Physical validation remains required for SD/FAT behavior and Hub browsing; no
+  networking, download-origin or installation claim is made by r1.
+
+---
+
 **Active release plan — approved scope decisions, 10 December 2026**
 
 FM-1 Ninja v1.0 is a self-contained Cardputer ADV firmware manager and rescue
@@ -15,7 +97,7 @@ an implementation task or a physical write without separate user approval.
 
 ## Current position and evidence limits
 
-- Current implemented development source: `8.6.3-r15`; the physically tested,
+- Pre-9.0.0 release-plan source snapshot: `8.6.3-r17`; the physically tested,
   committed and pushed baseline is `8.6.3-r8`. The latest detailed build metrics
   retained here remain from `8.6.3-r1`: RAM 172,632 / 327,680
   bytes (52.7%), flash 1,615,275 / 3,342,336 bytes (48.3%), application SHA-256
@@ -240,6 +322,9 @@ Architecture and safety requirements are authoritative in
 | Task 8.6.3-r13 — Bounded post-restart identity readiness correction | **IMPLEMENTED / VALIDATION PENDING** | Final application identity verification now retains the existing 750 ms query cadence but permits 16 bounded attempts after application USB reconnection. Pre-installation, loader and active-transfer reconnect identity checks remain limited to three attempts. Exact expected identity still completes immediately; a mismatch remains terminal, and tagged/open firmware still requires the existing final family, updater-state and build-hash verification. Final identity silence after established transfer completion and application reconnection is presented and logged as `Installation not verified` under `Unable to Verify`, not as verified success or a confirmed failed flash. Verified-installation learning remains gated on `RESULT_COMPLETE`, so an unverified outcome cannot become firmware recognition evidence. No firmware-specific exception or logging-queue change was added. | Run focused OTA state-machine/transport, installation UI, firmware-identity, development-build and Home UI tests plus affected installation regressions; compile the Cardputer ADV target. Physically verify delayed Guru-600 readiness from Hub and SD, prompt firmware without added fixed delay, all-attempt timeout wording/log details, exact-identity mismatch, reconnect timeout and tagged build-hash failure. Host tests and compilation cannot establish the actual Guru-600 readiness duration or physical USB behaviour. |
 | Task 8.6.3-r14 — Correct installation logging event loss | **IMPLEMENTED / VALIDATION PENDING** | The fixed 24-entry callback queue is retained. FWSC installation now clears pre-transfer diagnostics before USB-MIDI starts and drains queued callback diagnostics at safe stage boundaries after the active USB interface has closed and before reconnect I/O begins. Progress and transport callbacks remain memory-only; no SD write was added to USB transfer callbacks or the pending-transfer cancellation poll. Original event timestamps and ordering are retained, including significant progress, disconnect/reconnect, verification and terminal error details. Installation, verification, recovery behaviour and the 32 KiB loop-task stack are unchanged. Focused logger coverage records representative multi-stage sequences exceeding 24 total events without an omission marker while preserving chronological timestamps and important diagnostics. | Run focused installation-log, OTA transport/hardware-dispatch, installation UI, development-build and Home UI tests plus affected installation regressions; compile the Cardputer ADV target. Physically install representative loader and direct-application packages from Hub and SD, confirm complete ordered progress through reconnect and verification/error outcomes, absence of queue-full omissions, no USB timing regression, and fail-soft behaviour if SD logging becomes unavailable. |
 | Task 8.6.3-r15 — Accurate post-installation firmware mismatch reporting | **IMPLEMENTED / VALIDATION PENDING** | After application transfer completion and application USB reconnection are established, a syntactically valid final identity that differs from the exact package identity remains a terminal protocol mismatch but is presented in amber as `Firmware Mismatch` / `Installation not verified`, rather than as a failed transfer. The result explanation states that transfer completed but the firmware identity differs from what was expected. Operation Logs and Installation Details record the exact expected and received identities. Exact identity matching remains mandatory for verified success; earlier-stage unexpected identities remain installation failures; verified-installation learning remains restricted to `RESULT_COMPLETE`; no firmware-specific exception or partial matching was added. The r13 bounded readiness window and r14 safe callback-queue drains are unchanged. | Run focused OTA state-machine/transport, installation UI, installation-log, firmware-identity, development-build and Home UI tests plus affected installation regressions; compile the Cardputer ADV target. Physically install Loom v0.34 from Hub and SD and confirm functional reconnection produces the amber mismatch result with expected `FM-1_10003400` and received `FM-1_100` in Details and the log. Also verify exact-match success, earlier loader/application mismatch failure, delayed identity, identity silence, reconnect timeout, tagged build-hash failure, complete ordered logging and no USB timing regression. Host tests and compilation cannot establish physical firmware function, USB timing or display acceptance. |
+| Task 8.6.3-r16 — Musician-facing installation completion screen | **IMPLEMENTED / VALIDATION PENDING** | Verified and completed-but-unverified installations now share a friendly completion screen with eight sequential rotating headlines, the selected package's exact cached-catalogue or reviewed-profile display name and a filename fallback. The fixed counter advances once per displayed completion and uses RTC-retained memory to survive the existing internal software restart without flash or SD writes; invalid or unavailable retained state restarts at the first headline. Long names use the full body width and measured wrapping. Unverified completions retain a discreet amber `Check firmware` indication. Technical verification status and expected/received identities remain in Operation Logs; result classifications, exact-match verification, verified-install learning and all failure/reconnect screens are unchanged. | Run focused installation UI, OTA, installation-log, development-build and Home UI tests; compile the Cardputer ADV target. Physically verify all eight headlines and wraparound across repeated installations, redraw/navigation stability, catalogue/profile and filename names, long-name wrapping, the DONE-only footer, amber unverified indication, unchanged genuine failure screens and complete technical logs. RTC retention is best-effort across software resets and is not persistent across power loss. |
+| Task 8.6.3-r17 — Modern Firmware Hub download progress | **IMPLEMENTED / VALIDATION PENDING** | Firmware package downloads and catalogue updates now use a stable Ninja-themed Barlow progress screen with branded header, battery indicator, firmware/catalogue identity, plain-English activity, measured byte progress when a reliable total is available and the existing indeterminate scanner style otherwise. Static elements are drawn once; activity, percentage, progress and battery regions update selectively. Package completion is shown only after the existing SHA-256 comparison passes. Technical HTTPS, DNS, byte and hash diagnostics remain in existing logs rather than the normal screen. | Run focused Hub UI, Hub security, development-build and Home UI tests; compile the Cardputer ADV target. Physically verify known/unknown content lengths, smooth partial updates, package and catalogue stage order, long names/versions, battery/header/footer geometry, cancellation and musician-friendly failures. HTTPS validation, SHA-256, caching, Wi-Fi behaviour, cancellation/error control flow, installation, memory protections and the 32 KiB loop stack are unchanged. |
+| Task 8.6.3-r18 — Immediate Firmware Hub search results improvement | **PLANNED** | Improve the immediacy and clarity of Firmware Hub search results as a separate bounded user-interface task. | Explicitly deferred from r17; do not combine it with download/catalogue progress presentation. |
 | Phase 4.4 — Content detection and read-only inspection dispatch | **COMPLETED / VERIFIED (software)** | External validation reported 154 host tests passed, zero failures and a successful Cardputer ADV build: 122,392 / 327,680 bytes RAM (37.4%), 1,569,679 / 3,342,336 bytes flash (47.0%), application SHA-256 `f277d6354e542a106ae0bf8b06060ae5065d3971f11873f823bebdce963cd339`. Physical Phase 4.4 SD acceptance remains unclaimed. | Foundation for the Phase 4.5 presenter. |
 | Phase 4.5 — Read-only inspection results presenter | **COMPLETED / VERIFIED (software)** | Portable non-owning model converts `inspection::Result` plus optional source labels into bounded FILE/IDENTITY/PARTS/SAFETY semantic rows. User-supplied validation evidence records a successful Cardputer ADV build at 122,392 / 327,680 bytes RAM (37.4%) and 1,569,679 / 3,342,336 bytes flash (47.0%), with application SHA-256 `ace30eb3e60ce55d8dc02b1e9505779f98f91d35f973cb9c3b22d575f8921b93`. The submitted excerpt did not independently expose each individual host-test result. | Foundation for Phase 4.6. Physical presenter fit remained unclaimed. |
 | Phase 4.6 — Live read-only firmware inspection interface | **IMPLEMENTED / VALIDATION PENDING** | Browse SD now opens stable file metadata, starts the existing read-only inspection service on Enter, cooperatively accepts Esc cancellation during bounded reads, and renders the Phase 4.5 FILE/IDENTITY/PARTS/SAFETY rows with four-row scrolling and bounded row detail. Demo Inspection and existing SD Flash dispatch remain separate and unchanged. No installation action is exposed. | External host/regression tests, Cardputer ADV build/resource measurement, copy verification and physical 240 × 135 acceptance are required. Stop before Phase 4.7. |

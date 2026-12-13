@@ -43,6 +43,7 @@ void settings_screen();
 void console(const char *title, uint16_t color);
 void status(const char *fmt, ...);
 void clear_log();
+void hide_console();  // keep logging active without drawing the console
 void show_console();  // the log as it is, for "details" from the guided mode
 bool copy_log_text(char *output, size_t output_size);
 

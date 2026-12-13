@@ -21,6 +21,13 @@ static constexpr int SCANNER_WIDTH = 40;
 static constexpr uint32_t TRANSFER_INACTIVITY_MS = 3000;
 static constexpr uint32_t ANIMATION_INTERVAL_MS = 250;
 static constexpr uint32_t SCANNER_INTERVAL_MS = 100;
+static constexpr uint8_t COMPLETION_HEADLINE_COUNT = 8;
+static constexpr int COMPLETION_TEXT_X = 8;
+static constexpr int COMPLETION_TEXT_WIDTH = 224;
+static constexpr int COMPLETION_HEADLINE_Y = 28;
+static constexpr int COMPLETION_LEAD_IN_Y = 53;
+static constexpr int COMPLETION_NAME_Y = 71;
+static constexpr uint8_t COMPLETION_NAME_MAX_LINES = 2;
 
 enum ProgressMode : uint8_t {
     PROGRESS_INDETERMINATE = 0,
@@ -94,6 +101,7 @@ contextual_ui::Actions confirmation_actions(bool ready);
 contextual_ui::Actions warning_actions();
 contextual_ui::Actions critical_actions();
 contextual_ui::Actions result_actions();
+contextual_ui::Actions completion_actions();
 ConfirmationEffect confirmation_effect(int key, bool ready, bool armed);
 FirmwareWarning jamesos_to_shrub_warning(const char *current_identity,
                                          const char *package_identity);
@@ -109,6 +117,10 @@ ProgressRefresh service_progress(ProgressState *state, uint32_t now_ms);
 ResultPresentation result_presentation(official_legacy_ota_transport::Result result,
                                        official_legacy_ota::Failure failure,
                                        bool completion_established);
+bool is_completion_result(const ResultPresentation &presentation);
+const char *completion_headline(uint8_t index);
+uint8_t next_completion_headline(uint8_t index);
+void filename_display_name(const char *filename, char *out, size_t capacity);
 const char *failure_explanation(official_legacy_ota_transport::Result result,
                                 official_legacy_ota::Failure failure);
 int measured_progress_width(uint8_t percent);

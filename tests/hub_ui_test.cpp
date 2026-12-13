@@ -35,6 +35,10 @@ static_assert(!has_execute<hub_ui::ListState>::value, "Hub UI state cannot execu
 static_assert(sizeof(hub_ui::ListState) == 4, "Hub list state remains fixed and bounded");
 static_assert(!has_execute<hub_ui::OptionsState>::value, "Hub Options state cannot execute firmware actions");
 static_assert(sizeof(hub_ui::OptionsState) == 2, "Hub Options state remains fixed and bounded");
+static_assert(!has_execute<hub_ui::TransferPresentation>::value,
+              "Hub transfer presentation cannot perform network or file operations");
+static_assert(sizeof(hub_ui::TransferPresentation) <= 32,
+              "Hub transfer presentation remains fixed and bounded");
 static_assert(sizeof(wifi_ui::ListState) == 2, "Wi-Fi list state remains fixed and bounded");
 
 bool category_order_and_labels() {
@@ -257,6 +261,108 @@ bool metadata_and_file_sizes() {
     return true;
 }
 
+bool transfer_progress_calculation_and_geometry() {
+    CHECK(hub_ui::download_percent(0, 1000) == 0);
+    CHECK(hub_ui::download_percent(1, 3) == 33);
+    CHECK(hub_ui::download_percent(999, 1000) == 99);
+    CHECK(hub_ui::download_percent(1000, 1000) == 100);
+    CHECK(hub_ui::download_percent(1200, 1000) == 100);
+    CHECK(hub_ui::download_percent(0xF0000000u, 0xFFFFFFFFu) == 93);
+    CHECK(hub_ui::download_percent(100, 0) == 0);
+
+    CHECK(hub_ui::measured_progress_width(0) == 0);
+    CHECK(hub_ui::measured_progress_width(50) == hub_ui::PROGRESS_WIDTH / 2);
+    CHECK(hub_ui::measured_progress_width(100) == hub_ui::PROGRESS_WIDTH);
+    CHECK(hub_ui::measured_progress_width(255) == hub_ui::PROGRESS_WIDTH);
+    CHECK(hub_ui::PROGRESS_X >= 0);
+    CHECK(hub_ui::PROGRESS_X + hub_ui::PROGRESS_WIDTH <= contextual_ui::SCREEN_WIDTH);
+    CHECK(hub_ui::PROGRESS_Y >= contextual_ui::HEADER_HEIGHT);
+    CHECK(hub_ui::PROGRESS_Y + hub_ui::PROGRESS_HEIGHT <= contextual_ui::ACTION_Y);
+    CHECK(hub_ui::PROGRESS_NAME_Y + inspector_fonts::BarlowMedium18.line_height <=
+          hub_ui::PROGRESS_VERSION_Y);
+    CHECK(hub_ui::PROGRESS_VERSION_Y + inspector_fonts::Barlow15.line_height <=
+          hub_ui::PROGRESS_ACTIVITY_Y);
+    CHECK(hub_ui::PROGRESS_ACTIVITY_Y + inspector_fonts::Barlow15.line_height <=
+          hub_ui::PROGRESS_Y);
+    CHECK(hub_ui::PROGRESS_PERCENT_Y + inspector_fonts::BarlowMedium18.line_height <=
+          hub_ui::PROGRESS_Y);
+    CHECK(hub_ui::PROGRESS_SCANNER_WIDTH < hub_ui::PROGRESS_WIDTH);
+    for (uint8_t phase = 0; phase < hub_ui::PROGRESS_SCANNER_PHASES * 2; ++phase) {
+        const int x = hub_ui::indeterminate_progress_x(phase);
+        CHECK(x >= hub_ui::PROGRESS_X);
+        CHECK(x + hub_ui::PROGRESS_SCANNER_WIDTH <=
+              hub_ui::PROGRESS_X + hub_ui::PROGRESS_WIDTH);
+    }
+    return true;
+}
+
+bool transfer_stage_transitions_and_wording() {
+    hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_CONNECTING_WIFI, 0, 0);
+    CHECK(strcmp(view.title, "Download Firmware") == 0);
+    CHECK(strcmp(view.activity, "Connecting to Wi-Fi...") == 0);
+    CHECK(!view.measured);
+    CHECK(!view.show_percent);
+
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_CONNECTING_HUB, 0, 0);
+    CHECK(strcmp(view.activity, "Connecting to Firmware Hub...") == 0);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_DOWNLOADING, 512, 1024);
+    CHECK(strcmp(view.activity, "Downloading firmware...") == 0);
+    CHECK(view.measured);
+    CHECK(view.show_percent);
+    CHECK(view.percent == 50);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_DOWNLOADING, 512, 0);
+    CHECK(!view.measured);
+    CHECK(!view.show_percent);
+
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_FINALISING, 1024, 1024);
+    CHECK(strcmp(view.activity, "Checking file integrity...") == 0);
+    CHECK(!view.show_percent);
+    CHECK(strcmp(view.activity, "Download complete!") != 0);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_COMPLETE, 1024, 1024);
+    CHECK(strcmp(view.activity, "Download complete!") == 0);
+    CHECK(view.measured);
+    CHECK(view.show_percent);
+    CHECK(view.percent == 100);
+
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_DOWNLOADING, 250, 1000);
+    CHECK(strcmp(view.title, "Update Catalogue") == 0);
+    CHECK(strcmp(view.activity, "Downloading catalogue...") == 0);
+    CHECK(view.percent == 25);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_FINALISING, 1000, 1000);
+    CHECK(strcmp(view.activity, "Updating catalogue...") == 0);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_COMPLETE, 1000, 1000);
+    CHECK(strcmp(view.activity, "Catalogue updated!") == 0);
+    return true;
+}
+
+bool transfer_cancellation_and_failure_presentation() {
+    hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_CANCELLED, 400, 1000);
+    CHECK(strcmp(view.activity, "Download cancelled.") == 0);
+    CHECK(!view.show_percent);
+    CHECK(!view.measured);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_FAILED, 400, 1000);
+    CHECK(strcmp(view.activity, "Download failed.") == 0);
+    CHECK(!view.show_percent);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_CANCELLED, 0, 0);
+    CHECK(strcmp(view.activity, "Catalogue update cancelled.") == 0);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_FAILED, 0, 0);
+    CHECK(strcmp(view.activity, "Catalogue update failed.") == 0);
+    return true;
+}
+
 bool measured_description_wrapping() {
     static const char TEXT[] = "Measured Hub descriptions wrap by proportional pixel width without dropping words.";
     const int width = ui_type::text_width(inspector_fonts::Barlow15, "Measured Hub", 0);
@@ -447,6 +553,9 @@ int main() {
     run_test("options return preserves category selection", options_return_preserves_category_selection);
     run_test("firmware list navigation and preservation", firmware_list_navigation_and_preservation);
     run_test("metadata and file sizes", metadata_and_file_sizes);
+    run_test("transfer progress calculation and geometry", transfer_progress_calculation_and_geometry);
+    run_test("transfer stage transitions and wording", transfer_stage_transitions_and_wording);
+    run_test("transfer cancellation and failure presentation", transfer_cancellation_and_failure_presentation);
     run_test("measured description wrapping", measured_description_wrapping);
     run_test("long description has no UI line cap", long_description_has_no_ui_line_cap);
     run_test("help topics and action isolation", help_topics_and_action_isolation);

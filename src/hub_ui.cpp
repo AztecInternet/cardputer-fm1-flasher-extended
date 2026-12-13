@@ -406,6 +406,70 @@ uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines) {
     return line_count > visible_lines ? line_count - visible_lines : 0;
 }
 
+uint8_t download_percent(uint32_t downloaded, uint32_t total) {
+    if (!total) return 0;
+    if (downloaded >= total) return 100;
+    return static_cast<uint8_t>((static_cast<uint64_t>(downloaded) * 100U) / total);
+}
+
+TransferPresentation transfer_presentation(TransferKind kind, TransferStage stage,
+                                           uint32_t downloaded, uint32_t total) {
+    TransferPresentation view;
+    view.title = kind == TRANSFER_CATALOGUE ? "Update Catalogue" : "Download Firmware";
+    switch (stage) {
+        case TRANSFER_CONNECTING_WIFI:
+            view.activity = "Connecting to Wi-Fi...";
+            break;
+        case TRANSFER_CONNECTING_HUB:
+            view.activity = "Connecting to Firmware Hub...";
+            break;
+        case TRANSFER_DOWNLOADING:
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Downloading catalogue..."
+                                : "Downloading firmware...";
+            view.measured = total > 0;
+            view.show_percent = total > 0;
+            view.percent = download_percent(downloaded, total);
+            break;
+        case TRANSFER_FINALISING:
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Updating catalogue..."
+                                : "Checking file integrity...";
+            break;
+        case TRANSFER_COMPLETE:
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Catalogue updated!"
+                                : "Download complete!";
+            view.measured = true;
+            view.show_percent = true;
+            view.percent = 100;
+            break;
+        case TRANSFER_CANCELLED:
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Catalogue update cancelled."
+                                : "Download cancelled.";
+            break;
+        case TRANSFER_FAILED:
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Catalogue update failed."
+                                : "Download failed.";
+            break;
+    }
+    return view;
+}
+
+int measured_progress_width(uint8_t percent) {
+    if (percent > 100) percent = 100;
+    return static_cast<int>((static_cast<uint32_t>(PROGRESS_WIDTH) * percent) / 100U);
+}
+
+int indeterminate_progress_x(uint8_t phase) {
+    const int travel = PROGRESS_WIDTH - PROGRESS_SCANNER_WIDTH;
+    if (travel <= 0) return PROGRESS_X;
+    const uint8_t bounded = phase % PROGRESS_SCANNER_PHASES;
+    return PROGRESS_X + (travel * bounded) / (PROGRESS_SCANNER_PHASES - 1);
+}
+
 const help_ui::HelpTopic &help_topic(Context context) {
     const uint8_t index = context <= CONTEXT_OPTIONS ? static_cast<uint8_t>(context) : 0;
     return HELP_TOPICS[index];

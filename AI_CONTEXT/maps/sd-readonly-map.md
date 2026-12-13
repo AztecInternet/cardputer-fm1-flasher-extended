@@ -7,6 +7,65 @@ Includes: `new`, `sd_readonly_core.h`
 - L7: `namespace sdreadonly {`
 - L15: `class FirmwareCatalogOwner {`
 
+### `src/hub_catalog.cpp` (504 lines)
+Includes: `hub_catalog.h`, `ctype.h`, `stdio.h`, `string.h`, `limits`
+- L9: `namespace hub_catalog {`
+- L12: `void set_error(char *error, size_t size, const char *message) {`
+- L16: `const char *trim(const char *line) {`
+- L21: `bool line_key(const char *line, const char *key, const char **value) {`
+- L34: `enum StringResult : uint8_t { STRING_MISSING, STRING_NULL, STRING_OK, STRING_TOO_LONG, STRING_BAD };`
+- L86: `enum NumberResult : uint8_t { NUMBER_MISSING, NUMBER_NULL, NUMBER_OK, NUMBER_BAD };`
+- L88: `NumberResult json_u32(const char *line, const char *key, uint32_t *output) {`
+- L105: `int braces_delta(const char *line) {`
+- L125: `bool array_item(const char *line, char *output, size_t capacity) {`
+- L134: `bool leap(int year) {`
+- L138: `bool valid_date(int year, int month, int day) {`
+- L145: `uint32_t days_from_1970(int year, int month, int day) {`
+- L155: `bool parse_asset_id(const char *value, uint64_t *asset_id) {`
+- L168: `bool parse_added_date(const char *value, uint16_t *days) {`
+- L179: `bool parse_published_time(const char *value, uint32_t *utc_seconds) {`
+- L192: `bool canonical_release(const char *repo, const char *tag, const char *release) {`
+- L199: `bool valid_sha256(const char *value) {`
+- L206: `size_t stored_string_bytes(const ParsedEntry &entry) {`
+- L215: `bool assign_string_offsets(ParsedEntry *entry, uint16_t base_offset, uint16_t *end_offset) {`
+- L245: `uint32_t hub3_records_end(const Hub3Header &header) {`
+- L249: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size) {`
+- L255: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size) {`
+- L264: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size) {`
+- L288: `void Parser::reset() {`
+- L303: `void Parser::begin_entry() {`
+- L318: `bool Parser::finish_entry(ParsedEntry *entry, char *error, size_t error_size) {`
+- L496: `bool Parser::finish(char *error, size_t error_size) const {`
+
+### `src/hub_catalog.h` (143 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace hub_catalog {`
+- L17: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
+- L19: `struct __attribute__((packed)) HubEntry {`
+- L32: `enum MetadataFlag : uint16_t {`
+- L46: `struct __attribute__((packed)) HubMetadata {`
+- L59: `struct __attribute__((packed)) HubRecord {`
+- L64: `struct __attribute__((packed)) Hub2Header {`
+- L69: `struct __attribute__((packed)) Hub3Header {`
+- L82: `struct ParsedEntry {`
+- L91: `enum ConsumeResult : uint8_t {`
+- L98: `class Parser {`
+- L100: `void reset();`
+- L103: `bool finish(char *error, size_t error_size) const;`
+- L106: `enum ArrayField : uint8_t { ARRAY_NONE = 0, ARRAY_KIND, ARRAY_DEVICES };`
+- L121: `void begin_entry();`
+- L122: `bool finish_entry(ParsedEntry *entry, char *error, size_t error_size);`
+- L125: `bool parse_asset_id(const char *value, uint64_t *asset_id);`
+- L126: `bool parse_added_date(const char *value, uint16_t *days);`
+- L127: `bool parse_published_time(const char *value, uint32_t *utc_seconds);`
+- L128: `bool canonical_release(const char *repo, const char *tag, const char *release);`
+- L129: `bool valid_sha256(const char *value);`
+- L130: `size_t stored_string_bytes(const ParsedEntry &entry);`
+- L133: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size);`
+- L134: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size);`
+- L135: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size);`
+- L136: `uint32_t hub3_records_end(const Hub3Header &header);`
+
 ### `src/sd_firmware_browser_ui.cpp` (281 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
@@ -101,6 +160,20 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L265: `static ExtensionHint extension_hint(const char *name) {`
 - L272: `static const char *base_name(const char *name) {`
 - L277: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
+
+### `tests/hub_catalog_test.cpp` (404 lines)
+Includes: `hub_catalog.h`, `stdio.h`, `string.h`, `fstream`, `limits`, `string`
+- L18: `struct ParseStats {`
+- L58: `bool fixed_layout_and_memory_bounds() {`
+- L73: `bool checked_asset_and_date_parsing() {`
+- L93: `bool actual_structure_ignores_nested_duplicates() {`
+- L127: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L196: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L233: `bool cache_headers_offsets_and_legacy_layout() {`
+- L278: `bool complete_december_catalogue_structure() {`
+- L279: `struct ExternalFixtureEntry {`
+- L387: `void run(const char *name, bool (*test)()) {`
+- L394: `int main() {`
 
 ### `tests/sd_readonly_test.cpp` (402 lines)
 Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

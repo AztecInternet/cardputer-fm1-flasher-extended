@@ -166,8 +166,8 @@ void header(const char *title, const char *status, uint16_t status_color) {
     draw_header(title, status, COLOR_ACCENT, COLOR_PRIMARY, status_color);
 }
 
-void instrument_header(const char *title, const char *status) {
-    draw_header(title, status, COLOR_DARK_ORANGE, COLOR_BAR_TEXT, COLOR_BAR_TEXT);
+void instrument_header(const char *title, const char *status, uint16_t status_color) {
+    draw_header(title, status, COLOR_DARK_ORANGE, COLOR_BAR_TEXT, status_color);
 }
 
 void branded_instrument_header() {

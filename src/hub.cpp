@@ -16,6 +16,7 @@
 #include "flasher.h"
 #include "fw_file.h"
 #include "help_ui.h"
+#include "hub_catalog.h"
 #include "hub_security.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
@@ -30,30 +31,20 @@ namespace hub {
 
 static constexpr const char *CATALOG_URL = "https://thefirmwarehub.com/catalog.json";
 static constexpr const char *INDEX_PATH = "/fm1/hub_index.dat";
+static constexpr const char *INDEX_TEMP_PATH = "/fm1/hub_index.tmp";
+static constexpr const char *INDEX_BACKUP_PATH = "/fm1/hub_index.bak";
+static constexpr const char *STRINGS_TEMP_PATH = "/fm1/hub_strings.tmp";
 static constexpr const char *WIFI_PATH = "/fm1/wifi.txt";
-static constexpr uint32_t INDEX_MAGIC = 0x48554232;  // "HUB2"
-static constexpr int MAX_ENTRIES = 256;
-static constexpr int MAX_RAM_ENTRIES = 60;
+static constexpr int MAX_ENTRIES = hub_catalog::MAX_ENTRIES;
+static constexpr int MAX_RAM_ENTRIES = hub_catalog::MAX_RAM_ENTRIES;
 
-enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };
-
-struct __attribute__((packed)) HubEntry {
-    char name[32];
-    char author[36];
-    char version[24];
-    char pkg[88];
-    char sha256[65];
-    char kind[16];
-    char what[220];
-    uint32_t size;
-    uint16_t stars;
-    uint8_t chip;
-};
-
-struct IndexHeader {
-    uint32_t magic;
-    uint32_t count;
-};
+using hub_catalog::CHIP_ANY;
+using hub_catalog::CHIP_NEW;
+using hub_catalog::CHIP_OLD;
+using hub_catalog::Hub2Header;
+using hub_catalog::Hub3Header;
+using hub_catalog::HubEntry;
+using hub_catalog::HubRecord;
 
 enum CatId : uint8_t {
     CAT_ALL = 0,
@@ -65,12 +56,27 @@ enum CatId : uint8_t {
     CAT_COUNT = 6,
 };
 
-// In-memory catalog cache (used ONLY when no SD card is inserted)
-static HubEntry *ram_entries = nullptr;
+// In-memory catalog cache (used ONLY when no SD card is inserted).
+// 60 fixed HUB3 records use 31,200 bytes. The separately allocated 6 KiB
+// normalized-string arena is also deferred until after the TLS handshake.
+static HubRecord *ram_entries = nullptr;
+static char *ram_strings = nullptr;
+static uint16_t ram_strings_used = 0;
 static int ram_count = 0;
 static HubEntry selected_download_entry;
 static bool selected_download_entry_valid = false;
 static bool sntp_configured = false;
+
+struct HubTransferUi {
+    hub_ui::TransferKind kind = hub_ui::TRANSFER_FIRMWARE;
+    hub_ui::TransferStage stage = hub_ui::TRANSFER_CONNECTING_HUB;
+    const char *name = "Firmware Hub";
+    const char *version = "";
+    uint32_t downloaded = 0;
+    uint32_t total = 0;
+    uint8_t animation_phase = 0;
+    bool drawn = false;
+};
 
 // Filtered view indices for the active category
 static uint16_t view_idx[MAX_ENTRIES];
@@ -85,14 +91,154 @@ static void free_ram_buf() {
         free(ram_entries);
         ram_entries = nullptr;
     }
+    if (ram_strings) {
+        free(ram_strings);
+        ram_strings = nullptr;
+    }
+    ram_strings_used = 0;
     ram_count = 0;
+}
+
+static void draw_transfer_bar(const HubTransferUi &state,
+                              const hub_ui::TransferPresentation &view) {
+    lcd.fillRect(hub_ui::PROGRESS_X, hub_ui::PROGRESS_Y,
+                 hub_ui::PROGRESS_WIDTH, hub_ui::PROGRESS_HEIGHT,
+                 ui_present::COLOR_TEAL_DIVIDER);
+    if (view.measured) {
+        lcd.fillRect(hub_ui::PROGRESS_X, hub_ui::PROGRESS_Y,
+                     hub_ui::measured_progress_width(view.percent),
+                     hub_ui::PROGRESS_HEIGHT, ui_present::COLOR_INSTRUMENT_SELECTED);
+    } else {
+        lcd.fillRect(hub_ui::indeterminate_progress_x(state.animation_phase),
+                     hub_ui::PROGRESS_Y, hub_ui::PROGRESS_SCANNER_WIDTH,
+                     hub_ui::PROGRESS_HEIGHT, ui_present::COLOR_INSTRUMENT_SELECTED);
+    }
+}
+
+static void draw_transfer_dynamic(const HubTransferUi &state) {
+    const hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
+        state.kind, state.stage, state.downloaded, state.total);
+    lcd.fillRect(0, hub_ui::PROGRESS_ACTIVITY_Y, contextual_ui::SCREEN_WIDTH,
+                 hub_ui::PROGRESS_Y - hub_ui::PROGRESS_ACTIVITY_Y,
+                 ui_present::COLOR_DARK_TEAL);
+    const int activity_width = view.show_percent ? 174 : 224;
+    ui_present::fitted_text(inspector_fonts::Barlow15, 8, hub_ui::PROGRESS_ACTIVITY_Y,
+                            activity_width, view.activity, ui_present::COLOR_PALE_TEAL,
+                            ui_present::COLOR_DARK_TEAL);
+    if (view.show_percent) {
+        char percent[8];
+        snprintf(percent, sizeof percent, "%u%%", static_cast<unsigned>(view.percent));
+        ui_present::text_right(inspector_fonts::BarlowMedium18, 232,
+                               hub_ui::PROGRESS_PERCENT_Y, percent,
+                               ui_present::COLOR_PALE_ORANGE,
+                               ui_present::COLOR_DARK_TEAL);
+    }
+    draw_transfer_bar(state, view);
+}
+
+static void draw_transfer_screen(HubTransferUi *state) {
+    if (!state) return;
+    const hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
+        state->kind, state->stage, state->downloaded, state->total);
+    ui::hide_console();
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header(view.title);
+    ui_present::fitted_text(inspector_fonts::BarlowMedium18, 8, hub_ui::PROGRESS_NAME_Y,
+                            224, state->name, ui_present::COLOR_PALE_ORANGE,
+                            ui_present::COLOR_DARK_TEAL);
+    if (state->version && state->version[0]) {
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, hub_ui::PROGRESS_VERSION_Y,
+                                224, state->version, ui_present::COLOR_PALE_TEAL,
+                                ui_present::COLOR_DARK_TEAL);
+    }
+    draw_transfer_dynamic(*state);
+    ui_present::instrument_action_bar({});
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 111,
+                            state->stage == hub_ui::TRANSFER_FAILED ||
+                                    state->stage == hub_ui::TRANSFER_CANCELLED
+                                ? "ANY KEY: BACK"
+                                : "PLEASE WAIT",
+                            ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
+    lcd.endWrite();
+    state->drawn = true;
+}
+
+static void draw_transfer_footer(const HubTransferUi &state) {
+    lcd.fillRect(0, contextual_ui::ACTION_Y, contextual_ui::SCREEN_WIDTH,
+                 contextual_ui::ACTION_HEIGHT, ui_present::COLOR_DARK_ORANGE);
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 111,
+                            state.stage == hub_ui::TRANSFER_FAILED ||
+                                    state.stage == hub_ui::TRANSFER_CANCELLED
+                                ? "ANY KEY: BACK"
+                                : "PLEASE WAIT",
+                            ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
+}
+
+static void update_transfer_screen(HubTransferUi *state, hub_ui::TransferStage stage,
+                                   uint32_t downloaded = 0, uint32_t total = 0) {
+    if (!state) return;
+    const bool first_draw = !state->drawn;
+    const bool stage_changed = state->stage != stage;
+    state->stage = stage;
+    state->downloaded = downloaded;
+    state->total = total;
+    if (first_draw) {
+        draw_transfer_screen(state);
+        return;
+    }
+    if (stage_changed) state->animation_phase = 0;
+    if (!total) {
+        state->animation_phase = static_cast<uint8_t>(
+            (state->animation_phase + 1) % hub_ui::PROGRESS_SCANNER_PHASES);
+    }
+    lcd.startWrite();
+    draw_transfer_dynamic(*state);
+    if (stage_changed && (stage == hub_ui::TRANSFER_COMPLETE ||
+                          stage == hub_ui::TRANSFER_CANCELLED ||
+                          stage == hub_ui::TRANSFER_FAILED)) {
+        draw_transfer_footer(*state);
+    }
+    lcd.endWrite();
+    ui_present::service_header_battery(millis());
+}
+
+static void show_transfer_failure(HubTransferUi *state, const char *message) {
+    if (!state) return;
+    update_transfer_screen(state, hub_ui::TRANSFER_FAILED, state->downloaded, state->total);
+    if (message && message[0]) {
+        lcd.startWrite();
+        lcd.fillRect(8, hub_ui::PROGRESS_VERSION_Y, 224,
+                     inspector_fonts::Barlow15.line_height, ui_present::COLOR_DARK_TEAL);
+        ui_present::fitted_text(inspector_fonts::Barlow15, 8, hub_ui::PROGRESS_VERSION_Y,
+                                224, message, ui_present::COLOR_WARNING,
+                                ui_present::COLOR_DARK_TEAL);
+        lcd.endWrite();
+    }
+}
+
+static const char *https_failure_message(int http_code, WiFiClientSecure &client) {
+    char ssl_error[128] = {};
+    const int ssl_code = client.lastError(ssl_error, sizeof ssl_error);
+    if (hub_security::certificate_error(ssl_code, ssl_error))
+        return "Firmware Hub security check failed.";
+    if (hub_security::memory_error(http_code, ssl_error))
+        return "Not enough memory for a secure connection.";
+    return "Check Wi-Fi and try again.";
 }
 
 static bool ensure_ram_buf() {
     if (!ram_entries) {
-        ram_entries = (HubEntry *)calloc(MAX_RAM_ENTRIES, sizeof(HubEntry));
+        ram_entries = (HubRecord *)calloc(MAX_RAM_ENTRIES, sizeof(HubRecord));
     }
-    return ram_entries != nullptr;
+    if (!ram_strings) {
+        ram_strings = (char *)calloc(hub_catalog::RAM_STRING_ARENA_SIZE, 1);
+    }
+    if (!ram_entries || !ram_strings) {
+        free_ram_buf();
+        return false;
+    }
+    return true;
 }
 
 static void wifi_off() {
@@ -551,49 +697,6 @@ static bool ensure_secure_network() {
     return ensure_wifi() && ensure_network_time();
 }
 
-// Extracts `"key": "val"` from a single line of pretty-printed catalog.json,
-// cleaning simple JSON escapes (\u2014 -> '-', etc.) for Font0 ASCII display.
-static bool parse_json_str(const char *line, const char *key, char *out, size_t maxlen) {
-    char pat[32];
-    snprintf(pat, sizeof(pat), "\"%s\": \"", key);
-    const char *p = strstr(line, pat);
-    if (!p) return false;
-    p += strlen(pat);
-    size_t i = 0;
-    while (*p && *p != '"' && i + 1 < maxlen) {
-        if (*p == '\\' && p[1]) {
-            p++;
-            if (*p == 'u' && p[1] && p[2] && p[3] && p[4]) {
-                char hex[5] = {p[1], p[2], p[3], p[4], 0};
-                unsigned long cp = strtoul(hex, nullptr, 16);
-                p += 5;
-                if (cp == 0x2013 || cp == 0x2014) out[i++] = '-';
-                else if (cp == 0x2018 || cp == 0x2019) out[i++] = '\'';
-                else if (cp == 0x201C || cp == 0x201D) out[i++] = '"';
-                else if (cp == 0x00FC || cp == 0x00FB) out[i++] = 'u';
-                else if (cp == 0x00E9 || cp == 0x00E8) out[i++] = 'e';
-                else if (cp >= 32 && cp < 127) out[i++] = (char)cp;
-                continue;
-            }
-        }
-        unsigned char c = (unsigned char)*p++;
-        out[i++] = (c >= 32 && c < 127) ? (char)c : ' ';
-    }
-    out[i] = 0;
-    return true;
-}
-
-static bool parse_json_u32(const char *line, const char *key, uint32_t *out) {
-    char pat[32];
-    snprintf(pat, sizeof(pat), "\"%s\": ", key);
-    const char *p = strstr(line, pat);
-    if (!p) return false;
-    p += strlen(pat);
-    if (!isdigit((unsigned char)*p)) return false;
-    *out = (uint32_t)strtoul(p, nullptr, 10);
-    return true;
-}
-
 static CatId kind_to_cat(const char *kind) {
     if (strcasecmp(kind, "synth") == 0) return CAT_SYNTH;
     if (strcasecmp(kind, "groove") == 0) return CAT_GROOVE;
@@ -602,16 +705,200 @@ static CatId kind_to_cat(const char *kind) {
     return CAT_OTHER;  // chords, other, dev
 }
 
+enum CacheFormat : uint8_t { CACHE_INVALID = 0, CACHE_HUB2, CACHE_HUB3 };
+
+struct CacheInfo {
+    CacheFormat format = CACHE_INVALID;
+    uint32_t count = 0;
+    Hub3Header hub3{};
+};
+
+static bool inspect_cache(File &file, CacheInfo *info) {
+    if (info) *info = CacheInfo{};
+    if (!file || file.size() < sizeof(uint32_t) || !file.seek(0)) return false;
+    uint32_t magic = 0;
+    if (file.read(reinterpret_cast<uint8_t *>(&magic), sizeof magic) != sizeof magic || !file.seek(0))
+        return false;
+    CacheInfo result;
+    if (magic == hub_catalog::HUB2_MAGIC) {
+        Hub2Header header{};
+        if (file.read(reinterpret_cast<uint8_t *>(&header), sizeof header) != sizeof header ||
+            !hub_catalog::valid_hub2_header(header, file.size())) return false;
+        result.format = CACHE_HUB2;
+        result.count = header.count;
+    } else if (magic == hub_catalog::HUB3_MAGIC) {
+        if (file.read(reinterpret_cast<uint8_t *>(&result.hub3), sizeof result.hub3) !=
+                sizeof result.hub3 ||
+            !hub_catalog::valid_hub3_header(result.hub3, file.size())) return false;
+        result.format = CACHE_HUB3;
+        result.count = result.hub3.count;
+    } else {
+        return false;
+    }
+    if (info) *info = result;
+    return true;
+}
+
+static bool bounded_text(const char *text, size_t capacity) {
+    return text && memchr(text, 0, capacity) != nullptr;
+}
+
+static bool valid_core_entry(const HubEntry &entry) {
+    return bounded_text(entry.name, sizeof entry.name) && entry.name[0] &&
+           bounded_text(entry.author, sizeof entry.author) &&
+           bounded_text(entry.version, sizeof entry.version) &&
+           bounded_text(entry.pkg, sizeof entry.pkg) && entry.pkg[0] &&
+           bounded_text(entry.sha256, sizeof entry.sha256) &&
+           hub_catalog::valid_sha256(entry.sha256) &&
+           bounded_text(entry.kind, sizeof entry.kind) &&
+           bounded_text(entry.what, sizeof entry.what) && entry.size > 0;
+}
+
+static bool valid_cached_string(File &file, uint32_t strings_base, uint32_t strings_size,
+                                uint16_t offset) {
+    if (offset == hub_catalog::NO_STRING) return true;
+    if (offset >= strings_size || !file.seek(strings_base + offset)) return false;
+    for (uint32_t remaining = strings_size - offset; remaining > 0; --remaining) {
+        uint8_t byte = 0;
+        if (file.read(&byte, 1) != 1) return false;
+        if (byte == 0) return true;
+    }
+    return false;
+}
+
+static bool validate_cache_records(File &file, const CacheInfo &info) {
+    if (!file) return false;
+    if (info.format == CACHE_HUB2) {
+        for (uint32_t i = 0; i < info.count; ++i) {
+            HubEntry entry{};
+            const uint32_t offset = sizeof(Hub2Header) + i * sizeof(HubEntry);
+            if (!file.seek(offset) ||
+                file.read(reinterpret_cast<uint8_t *>(&entry), sizeof entry) != sizeof entry ||
+                !valid_core_entry(entry)) return false;
+        }
+        return true;
+    }
+    const uint32_t strings_base = hub_catalog::hub3_records_end(info.hub3);
+    for (uint32_t i = 0; i < info.count; ++i) {
+        HubRecord record{};
+        const uint32_t offset = sizeof(Hub3Header) + i * sizeof(HubRecord);
+        if (!file.seek(offset) ||
+            file.read(reinterpret_cast<uint8_t *>(&record), sizeof record) != sizeof record ||
+            !hub_catalog::valid_hub3_record(record, info.hub3.strings_size) ||
+            !valid_cached_string(file, strings_base, info.hub3.strings_size,
+                                 record.metadata.repo_offset) ||
+            !valid_cached_string(file, strings_base, info.hub3.strings_size,
+                                 record.metadata.tag_offset) ||
+            !valid_cached_string(file, strings_base, info.hub3.strings_size,
+                                 record.metadata.release_offset) ||
+            !valid_cached_string(file, strings_base, info.hub3.strings_size,
+                                 record.metadata.asset_pkg_offset)) return false;
+    }
+    return true;
+}
+
+static bool valid_cache_path(const char *path, CacheInfo *info = nullptr) {
+    if (!sd_ready() || !SD.exists(path)) return false;
+    File file = SD.open(path, FILE_READ);
+    CacheInfo inspected;
+    const bool valid = inspect_cache(file, &inspected) && validate_cache_records(file, inspected);
+    if (valid && info) *info = inspected;
+    if (file) file.close();
+    return valid;
+}
+
+static const char *usable_cache_path(CacheInfo *info = nullptr) {
+    if (valid_cache_path(INDEX_PATH, info)) return INDEX_PATH;
+    CacheInfo backup;
+    if (!valid_cache_path(INDEX_BACKUP_PATH, &backup)) return nullptr;
+    if (SD.exists(INDEX_PATH)) SD.remove(INDEX_PATH);
+    if (SD.rename(INDEX_BACKUP_PATH, INDEX_PATH) && valid_cache_path(INDEX_PATH, info))
+        return INDEX_PATH;
+    if (info) *info = backup;
+    return INDEX_BACKUP_PATH;
+}
+
+static bool read_cache_entry(File &file, const CacheInfo &info, uint32_t index, HubEntry *entry) {
+    if (!entry || index >= info.count) return false;
+    const uint32_t header_size = info.format == CACHE_HUB3 ? sizeof(Hub3Header) : sizeof(Hub2Header);
+    const uint32_t record_size = info.format == CACHE_HUB3 ? sizeof(HubRecord) : sizeof(HubEntry);
+    const uint32_t offset = header_size + index * record_size;
+    if (!file.seek(offset)) return false;
+    if (info.format == CACHE_HUB2)
+        return file.read(reinterpret_cast<uint8_t *>(entry), sizeof(HubEntry)) == sizeof(HubEntry);
+    HubRecord record{};
+    if (file.read(reinterpret_cast<uint8_t *>(&record), sizeof record) != sizeof record ||
+        !hub_catalog::valid_hub3_record(record, info.hub3.strings_size)) return false;
+    *entry = record.entry;
+    return true;
+}
+
+static bool write_string(File &file, const char *value) {
+    if (!value || !value[0]) return true;
+    const size_t bytes = strlen(value) + 1;
+    return file.write(reinterpret_cast<const uint8_t *>(value), bytes) == bytes;
+}
+
+static bool write_parsed_strings(File &file, const hub_catalog::ParsedEntry &entry) {
+    return write_string(file, entry.repo) && write_string(file, entry.tag) &&
+           ((entry.record.metadata.flags & hub_catalog::META_RELEASE_DERIVED) ||
+            write_string(file, entry.release)) &&
+           write_string(file, entry.asset_pkg);
+}
+
+static bool copy_file(File &source, File &destination, uint32_t expected) {
+    uint8_t buffer[512];
+    uint32_t copied = 0;
+    while (copied < expected) {
+        const size_t wanted = expected - copied < sizeof buffer ? expected - copied : sizeof buffer;
+        const int got = source.read(buffer, wanted);
+        if (got <= 0 || destination.write(buffer, got) != static_cast<size_t>(got)) return false;
+        copied += static_cast<uint32_t>(got);
+    }
+    return copied == expected;
+}
+
+static bool promote_cache() {
+    CacheInfo temp_info;
+    if (!valid_cache_path(INDEX_TEMP_PATH, &temp_info) || temp_info.format != CACHE_HUB3) return false;
+    const bool active_valid = valid_cache_path(INDEX_PATH);
+    const bool backup_valid = valid_cache_path(INDEX_BACKUP_PATH);
+    if (active_valid) {
+        if (SD.exists(INDEX_BACKUP_PATH) && !SD.remove(INDEX_BACKUP_PATH)) return false;
+        if (!SD.rename(INDEX_PATH, INDEX_BACKUP_PATH)) return false;
+    } else if (SD.exists(INDEX_PATH) && !SD.remove(INDEX_PATH)) {
+        return false;
+    } else if (!backup_valid && SD.exists(INDEX_BACKUP_PATH) && !SD.remove(INDEX_BACKUP_PATH)) {
+        return false;
+    }
+    if (!SD.rename(INDEX_TEMP_PATH, INDEX_PATH)) {
+        if ((active_valid || backup_valid) && !SD.exists(INDEX_PATH))
+            SD.rename(INDEX_BACKUP_PATH, INDEX_PATH);
+        return false;
+    }
+    if (!valid_cache_path(INDEX_PATH)) {
+        SD.remove(INDEX_PATH);
+        if (active_valid || backup_valid) SD.rename(INDEX_BACKUP_PATH, INDEX_PATH);
+        return false;
+    }
+    if (active_valid || backup_valid) SD.remove(INDEX_BACKUP_PATH);
+    return true;
+}
+
 static bool fetch_catalog() {
     bool use_sd = sd_ready();
-    // The no-SD catalogue cache is 60 packed HubEntry records (29,280 bytes).
-    // Do not retain or allocate it until after TLS has secured its contiguous
-    // handshake memory. Package downloads follow the same rule below.
+    // Do not retain or allocate the no-SD fixed records or 6 KiB string arena
+    // until after TLS has secured its contiguous handshake memory.
     free_ram_buf();
+    if (use_sd) usable_cache_path();
     if (!ensure_secure_network()) return false;
 
+    HubTransferUi progress;
+    progress.kind = hub_ui::TRANSFER_CATALOGUE;
+    progress.name = "Firmware Hub Catalogue";
+    progress.version = "Latest firmware listings";
     ui::clear_log();
-    ui::console("Updating Hub", ui::CYAN);
+    update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
     ulog("Source: thefirmwarehub.com");
     ulog("GW: %s DNS: %s", WiFi.gatewayIP().toString().c_str(), WiFi.dnsIP(0).toString().c_str());
     IPAddress host_ip;
@@ -627,124 +914,138 @@ static bool fetch_catalog() {
     int code = authenticated_get(client, http, CATALOG_URL);
     if (code != HTTP_CODE_OK) {
         report_https_failure("Catalog GET", code, client, http);
+        show_transfer_failure(&progress, https_failure_message(code, client));
         http.end();
-        ui::status("Any key: continue");
         ui::wait_released();
         while (!ui::read_key()) delay(20);
         return false;
     }
     if (!use_sd && !ensure_ram_buf()) {
         ulog("Not enough memory for the no-SD catalog cache.");
+        show_transfer_failure(&progress, "Not enough memory to update the catalogue.");
         http.end();
         return false;
     }
 
     File idx;
-    bool has_sd_idx = false;
+    File strings;
+    bool storage_ok = true;
     if (use_sd) {
-        idx = SD.open(INDEX_PATH, FILE_WRITE);
-        if (idx) {
-            IndexHeader hdr{INDEX_MAGIC, 0};
-            idx.write((const uint8_t *)&hdr, sizeof(hdr));
-            has_sd_idx = true;
+        if (SD.exists(INDEX_TEMP_PATH)) SD.remove(INDEX_TEMP_PATH);
+        if (SD.exists(STRINGS_TEMP_PATH)) SD.remove(STRINGS_TEMP_PATH);
+        idx = SD.open(INDEX_TEMP_PATH, FILE_WRITE);
+        strings = SD.open(STRINGS_TEMP_PATH, FILE_WRITE);
+        Hub3Header header{hub_catalog::HUB3_MAGIC, hub_catalog::HUB3_VERSION,
+                          sizeof(Hub3Header), sizeof(HubRecord), MAX_ENTRIES,
+                          0, 0, 0, 0, 0};
+        storage_ok = idx && strings &&
+                     idx.write(reinterpret_cast<const uint8_t *>(&header), sizeof header) == sizeof header;
+        if (!storage_ok) {
+            if (idx) idx.close();
+            if (strings) strings.close();
+            SD.remove(INDEX_TEMP_PATH);
+            SD.remove(STRINGS_TEMP_PATH);
+            show_transfer_failure(&progress, "The SD card could not prepare the catalogue.");
+            http.end();
+            return false;
         }
     }
 
     int parsed_count = 0;
     ram_count = 0;
+    ram_strings_used = 0;
     WiFiClient *stream = http.getStreamPtr();
     int total_len = http.getSize();
     int bytes_read = 0;
 
-    bool in_firmwares = false;
+    hub_catalog::Parser parser;
+    parser.reset();
     bool done_firmwares = false;
-    bool in_entry = false;
-    bool in_kind_arr = false;
-    HubEntry cur{};
+    bool parse_ok = true;
+    char parse_error[96] = {};
     char line[1024];
     uint8_t net_buf[1024];
     size_t lpos = 0;
 
     auto process_line = [&](const char *ln) {
-        if (done_firmwares) return;
-        if (!in_firmwares) {
-            if (strstr(ln, "\"firmwares\": [")) in_firmwares = true;
+        if (done_firmwares || !parse_ok) return;
+        hub_catalog::ParsedEntry parsed;
+        const hub_catalog::ConsumeResult result = parser.consume_line(
+            ln, &parsed, parse_error, sizeof parse_error);
+        if (result == hub_catalog::CONSUME_ERROR) {
+            parse_ok = false;
             return;
         }
-        if (strncmp(ln, " ],", 3) == 0 || strcmp(ln, " ]") == 0) {
-            in_firmwares = false;
+        if (result == hub_catalog::CONSUME_DONE) {
             done_firmwares = true;
             return;
         }
-        if (strcmp(ln, "  {") == 0) {
-            memset(&cur, 0, sizeof(cur));
-            in_entry = true;
-            in_kind_arr = false;
+        if (result != hub_catalog::CONSUME_ENTRY) return;
+        if (parsed_count >= MAX_ENTRIES) {
+            snprintf(parse_error, sizeof parse_error, "Catalogue exceeds the %d-entry limit", MAX_ENTRIES);
+            parse_ok = false;
             return;
         }
-        if (strcmp(ln, "  },") == 0 || strcmp(ln, "  }") == 0) {
-            if (in_entry && cur.pkg[0] && parsed_count < MAX_ENTRIES) {
-                parsed_count++;
-                if (has_sd_idx) {
-                    idx.write((const uint8_t *)&cur, sizeof(cur));
-                } else if (ram_entries && ram_count < MAX_RAM_ENTRIES) {
-                    ram_entries[ram_count++] = cur;
-                }
+        if (parsed.record.metadata.flags & hub_catalog::META_RELEASE_PRESENT) {
+            if (hub_catalog::canonical_release(parsed.repo, parsed.tag, parsed.release))
+                parsed.record.metadata.flags |= hub_catalog::META_RELEASE_DERIVED;
+        }
+        if (use_sd) {
+            const uint32_t strings_size = strings.size();
+            if (strings_size >= hub_catalog::NO_STRING ||
+                !hub_catalog::assign_string_offsets(&parsed, static_cast<uint16_t>(strings_size), nullptr) ||
+                !write_parsed_strings(strings, parsed) ||
+                idx.write(reinterpret_cast<const uint8_t *>(&parsed.record), sizeof parsed.record) !=
+                    sizeof parsed.record) {
+                snprintf(parse_error, sizeof parse_error, "The SD card could not store the catalogue");
+                storage_ok = false;
+                parse_ok = false;
+                return;
             }
-            in_entry = false;
-            in_kind_arr = false;
-            return;
-        }
-        if (!in_entry) return;
-        if (in_kind_arr) {
-            if (strncmp(ln, "   ]", 4) == 0) {
-                in_kind_arr = false;
-            } else if (!cur.kind[0]) {
-                const char *q1 = strchr(ln, '"');
-                if (q1) {
-                    q1++;
-                    const char *q2 = strchr(q1, '"');
-                    if (q2 && q2 > q1) {
-                        size_t len = (size_t)(q2 - q1);
-                        if (len >= sizeof(cur.kind)) len = sizeof(cur.kind) - 1;
-                        memcpy(cur.kind, q1, len);
-                        cur.kind[len] = 0;
-                    }
-                }
+        } else if (ram_count < MAX_RAM_ENTRIES) {
+            uint16_t end_offset = 0;
+            if (!hub_catalog::assign_string_offsets(&parsed, ram_strings_used, &end_offset) ||
+                end_offset > hub_catalog::RAM_STRING_ARENA_SIZE) {
+                snprintf(parse_error, sizeof parse_error, "The no-SD catalogue cache is full");
+                parse_ok = false;
+                return;
             }
-            return;
+            char *destination = ram_strings + ram_strings_used;
+            auto store = [&](const char *value) {
+                if (!value || !value[0]) return;
+                const size_t bytes = strlen(value) + 1;
+                memcpy(destination, value, bytes);
+                destination += bytes;
+            };
+            store(parsed.repo);
+            store(parsed.tag);
+            if (!(parsed.record.metadata.flags & hub_catalog::META_RELEASE_DERIVED)) store(parsed.release);
+            store(parsed.asset_pkg);
+            ram_strings_used = end_offset;
+            ram_entries[ram_count++] = parsed.record;
         }
-        if (strncmp(ln, "   \"kind\": [", 12) == 0) {
-            in_kind_arr = true;
-            return;
-        }
-        if (strncmp(ln, "   \"", 4) == 0) {
-            parse_json_str(ln, "name", cur.name, sizeof(cur.name));
-            parse_json_str(ln, "author", cur.author, sizeof(cur.author));
-            parse_json_str(ln, "version", cur.version, sizeof(cur.version));
-            parse_json_str(ln, "pkg", cur.pkg, sizeof(cur.pkg));
-            parse_json_str(ln, "sha256", cur.sha256, sizeof(cur.sha256));
-            parse_json_str(ln, "kind", cur.kind, sizeof(cur.kind));
-            parse_json_str(ln, "what", cur.what, sizeof(cur.what));
-            uint32_t v = 0;
-            if (parse_json_u32(ln, "size", &v)) cur.size = v;
-            if (parse_json_u32(ln, "stars", &v)) cur.stars = (uint16_t)(v > 65535 ? 65535 : v);
-            char chip_s[16];
-            if (parse_json_str(ln, "chip", chip_s, sizeof(chip_s))) {
-                if (strcmp(chip_s, "new") == 0) cur.chip = CHIP_NEW;
-                else if (strcmp(chip_s, "any") == 0) cur.chip = CHIP_ANY;
-                else cur.chip = CHIP_OLD;
-            }
-        }
+        ++parsed_count;
     };
 
     uint32_t last_ui = 0;
     uint32_t last_data = millis();
-    while (!done_firmwares && (http.connected() || stream->available() > 0) &&
+    bool stream_timed_out = false;
+    update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING, 0,
+                           total_len > 0 ? static_cast<uint32_t>(total_len) : 0);
+    while ((http.connected() || stream->available() > 0) &&
            (total_len <= 0 || bytes_read < total_len)) {
         int avail = stream->available();
         if (avail <= 0) {
-            if (millis() - last_data > 15000) break;
+            if (millis() - last_data > 15000) {
+                stream_timed_out = true;
+                break;
+            }
+            if (millis() - last_ui > 250) {
+                last_ui = millis();
+                update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING,
+                                       static_cast<uint32_t>(bytes_read),
+                                       total_len > 0 ? static_cast<uint32_t>(total_len) : 0);
+            }
             delay(5);
             continue;
         }
@@ -761,31 +1062,77 @@ static bool fetch_catalog() {
                 line[lpos] = 0;
                 process_line(line);
                 lpos = 0;
-                if (done_firmwares) break;
-            } else if (c != '\r' && lpos + 1 < sizeof(line)) {
-                line[lpos++] = c;
+            } else if (c != '\r') {
+                if (lpos + 1 < sizeof(line)) line[lpos++] = c;
+                else {
+                    snprintf(parse_error, sizeof parse_error, "Catalogue line exceeds the parser limit");
+                    parse_ok = false;
+                }
             }
         }
         if (millis() - last_ui > 250) {
             last_ui = millis();
-            ui::status("Parsed %d fw (%d KB)", parsed_count, bytes_read / 1024);
+            update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING,
+                                   static_cast<uint32_t>(bytes_read),
+                                   total_len > 0 ? static_cast<uint32_t>(total_len) : 0);
         }
     }
-    if (!done_firmwares && lpos > 0) {
+    if (parse_ok && !done_firmwares && lpos > 0) {
         line[lpos] = 0;
         process_line(line);
     }
 
-    if (has_sd_idx) {
-        IndexHeader hdr{INDEX_MAGIC, (uint32_t)parsed_count};
-        idx.seek(0);
-        idx.write((const uint8_t *)&hdr, sizeof(hdr));
-        idx.close();
+    update_transfer_screen(&progress, hub_ui::TRANSFER_FINALISING,
+                           static_cast<uint32_t>(bytes_read),
+                           total_len > 0 ? static_cast<uint32_t>(total_len) : 0);
+    if (parse_ok && !parser.finish(parse_error, sizeof parse_error)) parse_ok = false;
+    if (parse_ok && (stream_timed_out || (total_len > 0 && bytes_read != total_len))) {
+        snprintf(parse_error, sizeof parse_error, "Catalogue download ended before completion");
+        parse_ok = false;
+    }
+    if (!use_sd && parsed_count > MAX_RAM_ENTRIES) parsed_count = ram_count;
+    if (use_sd) {
+        const uint32_t strings_size = strings ? strings.size() : 0;
+        if (strings) strings.close();
+        if (parse_ok && storage_ok) {
+            File strings_read = SD.open(STRINGS_TEMP_PATH, FILE_READ);
+            storage_ok = strings_read && copy_file(strings_read, idx, strings_size);
+            if (strings_read) strings_read.close();
+        }
+        Hub3Header header{hub_catalog::HUB3_MAGIC, hub_catalog::HUB3_VERSION,
+                          sizeof(Hub3Header), sizeof(HubRecord), MAX_ENTRIES,
+                          static_cast<uint32_t>(parsed_count), strings_size,
+                          hub_catalog::HUB3_COMPLETE, 0, 0};
+        storage_ok = storage_ok && idx && idx.seek(0) &&
+                     idx.write(reinterpret_cast<const uint8_t *>(&header), sizeof header) == sizeof header;
+        if (idx) idx.close();
+        SD.remove(STRINGS_TEMP_PATH);
+        if (!parse_ok || !storage_ok || parsed_count <= 0 || !promote_cache()) {
+            SD.remove(INDEX_TEMP_PATH);
+            parse_ok = false;
+            if (!parse_error[0])
+                snprintf(parse_error, sizeof parse_error, "The catalogue cache could not be completed");
+        }
     }
     http.end();
 
-    ulog("Indexed %d firmwares!", parsed_count);
-    return parsed_count > 0;
+    if (!parse_ok || parsed_count <= 0) {
+        if (!use_sd) {
+            free_ram_buf();
+            total_entries = 0;
+            view_count = 0;
+            memset(cat_counts, 0, sizeof cat_counts);
+        }
+        ulog("Catalogue update rejected: %s", parse_error[0] ? parse_error : "no usable entries");
+        show_transfer_failure(&progress, parse_error[0] ? parse_error : "No firmware listings were received.");
+        return false;
+    }
+    ulog("Indexed %d FM-1 firmwares!", parsed_count);
+    update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE,
+                           static_cast<uint32_t>(bytes_read),
+                           total_len > 0 ? static_cast<uint32_t>(total_len) : 0);
+    delay(500);
+    return true;
 }
 
 static bool ci_contains(const char *hay, const char *needle) {
@@ -827,18 +1174,22 @@ static void rebuild_view(CatId cat) {
         }
     };
 
-    if (sd_ready() && SD.exists(INDEX_PATH)) {
+    CacheInfo cache;
+    const char *cache_path = usable_cache_path(&cache);
+    if (cache_path) {
         free_ram_buf();
-        File idx = SD.open(INDEX_PATH, FILE_READ);
+        File idx = SD.open(cache_path, FILE_READ);
         if (!idx) return;
-        IndexHeader hdr{};
-        if (idx.read((uint8_t *)&hdr, sizeof(hdr)) == sizeof(hdr) && hdr.magic == INDEX_MAGIC) {
-            total_entries = hdr.count > MAX_ENTRIES ? MAX_ENTRIES : (int)hdr.count;
-            for (int i = 0; i < total_entries; i++) {
-                HubEntry e;
-                if (idx.read((uint8_t *)&e, sizeof(e)) != sizeof(e)) break;
-                tally(e, i);
+        total_entries = static_cast<int>(cache.count);
+        for (int i = 0; i < total_entries; i++) {
+            HubEntry e{};
+            if (!read_cache_entry(idx, cache, static_cast<uint32_t>(i), &e)) {
+                total_entries = 0;
+                view_count = 0;
+                memset(cat_counts, 0, sizeof(cat_counts));
+                break;
             }
+            tally(e, i);
         }
         idx.close();
         return;
@@ -846,38 +1197,37 @@ static void rebuild_view(CatId cat) {
     if (!ram_entries) return;
     total_entries = ram_count;
     for (int i = 0; i < total_entries; i++) {
-        tally(ram_entries[i], i);
+        tally(ram_entries[i].entry, i);
     }
 }
 
 static bool read_entry(int raw_idx, HubEntry *out) {
-    if (sd_ready() && SD.exists(INDEX_PATH)) {
-        File idx = SD.open(INDEX_PATH, FILE_READ);
+    CacheInfo cache;
+    const char *cache_path = usable_cache_path(&cache);
+    if (cache_path) {
+        File idx = SD.open(cache_path, FILE_READ);
         if (!idx) return false;
-        uint32_t off = sizeof(IndexHeader) + (uint32_t)raw_idx * sizeof(HubEntry);
-        bool ok = idx.seek(off) && idx.read((uint8_t *)out, sizeof(HubEntry)) == sizeof(HubEntry);
+        const bool ok = raw_idx >= 0 &&
+                        read_cache_entry(idx, cache, static_cast<uint32_t>(raw_idx), out);
         idx.close();
         return ok;
     }
     if (!ram_entries || raw_idx < 0 || raw_idx >= ram_count) return false;
-    *out = ram_entries[raw_idx];
+    *out = ram_entries[raw_idx].entry;
     return true;
 }
 
 bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity) {
     if (identity) *identity = backup_metadata::Identity{};
     if (!identity || !sha256 || strlen(sha256) != 64) return false;
-    if (sd_ready() && SD.exists(INDEX_PATH)) {
-        File idx = SD.open(INDEX_PATH, FILE_READ);
-        IndexHeader header{};
-        if (!idx || idx.read(reinterpret_cast<uint8_t *>(&header), sizeof header) != sizeof header ||
-            header.magic != INDEX_MAGIC || header.count > MAX_ENTRIES) {
-            if (idx) idx.close();
-            return false;
-        }
-        for (uint32_t i = 0; i < header.count; ++i) {
+    CacheInfo cache;
+    const char *cache_path = usable_cache_path(&cache);
+    if (cache_path) {
+        File idx = SD.open(cache_path, FILE_READ);
+        if (!idx) return false;
+        for (uint32_t i = 0; i < cache.count; ++i) {
             HubEntry entry{};
-            if (idx.read(reinterpret_cast<uint8_t *>(&entry), sizeof entry) != sizeof entry) break;
+            if (!read_cache_entry(idx, cache, i, &entry)) break;
             if (strcasecmp(entry.sha256, sha256) != 0) continue;
             identity->known = entry.name[0] != 0;
             identity->version_known = entry.version[0] != 0;
@@ -889,11 +1239,12 @@ bool lookup_package_identity(const char *sha256, backup_metadata::Identity *iden
         idx.close();
     }
     for (int i = 0; ram_entries && i < ram_count; ++i) {
-        if (strcasecmp(ram_entries[i].sha256, sha256) != 0) continue;
-        identity->known = ram_entries[i].name[0] != 0;
-        identity->version_known = ram_entries[i].version[0] != 0;
-        snprintf(identity->name, sizeof identity->name, "%s", ram_entries[i].name);
-        snprintf(identity->version, sizeof identity->version, "%s", ram_entries[i].version);
+        const HubEntry &entry = ram_entries[i].entry;
+        if (strcasecmp(entry.sha256, sha256) != 0) continue;
+        identity->known = entry.name[0] != 0;
+        identity->version_known = entry.version[0] != 0;
+        snprintf(identity->name, sizeof identity->name, "%s", entry.name);
+        snprintf(identity->version, sizeof identity->version, "%s", entry.version);
         return identity->known;
     }
     if (selected_download_entry_valid &&
@@ -1053,19 +1404,19 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         return;
     }
 
+    CacheInfo cache;
+    const char *cache_path = usable_cache_path(&cache);
     File idx;
-    bool use_sd = sd_ready() && SD.exists(INDEX_PATH);
-    if (use_sd) idx = SD.open(INDEX_PATH, FILE_READ);
+    const bool use_sd = cache_path != nullptr;
+    if (use_sd) idx = SD.open(cache_path, FILE_READ);
 
     for (int i = 0; i < hub_ui::BROWSER_VISIBLE_ROWS && state.first_visible + i < view_count; i++) {
         HubEntry e{};
         int raw = view_idx[state.first_visible + i];
         if (use_sd && idx) {
-            uint32_t off = sizeof(IndexHeader) + (uint32_t)raw * sizeof(HubEntry);
-            idx.seek(off);
-            idx.read((uint8_t *)&e, sizeof(e));
+            read_cache_entry(idx, cache, static_cast<uint32_t>(raw), &e);
         } else if (ram_entries && raw < ram_count) {
-            e = ram_entries[raw];
+            e = ram_entries[raw].entry;
         }
         const int y = hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool active = state.first_visible + i == state.selection;
@@ -1106,6 +1457,12 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     free_ram_buf();
 
     if (!ensure_secure_network()) return false;
+    HubTransferUi progress;
+    progress.kind = hub_ui::TRANSFER_FIRMWARE;
+    progress.name = e.name[0] ? e.name : "Firmware";
+    char version[48] = "";
+    if (e.version[0]) snprintf(version, sizeof version, "Version %s", e.version);
+    progress.version = version;
     const char *base = strrchr(e.pkg, '/');
     base = base ? base + 1 : e.pkg;
     snprintf(dst_path, dst_len, "/fm1/firmware/%s", base);
@@ -1114,11 +1471,12 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     if (!hub_security::package_url(e.pkg, url, sizeof url)) {
         ulog("Firmware Hub supplied an unsafe package path.");
         ulog("Download cancelled.");
+        show_transfer_failure(&progress, "Firmware download address was rejected.");
         return false;
     }
 
     ui::clear_log();
-    ui::console("Downloading", ui::CYAN);
+    update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
     ulog("%s %s", e.name, e.version);
     ulog("By %s", e.author);
     IPAddress host_ip;
@@ -1145,6 +1503,7 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     }
     if (code != HTTP_CODE_OK) {
         report_https_failure("Package GET", code, client, http);
+        show_transfer_failure(&progress, https_failure_message(code, client));
         http.end();
         return false;
     }
@@ -1155,6 +1514,7 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     File out = SD.open(dst_path, FILE_WRITE);
     if (!out) {
         ulog("SD write failed.");
+        show_transfer_failure(&progress, "Could not save firmware to the SD card.");
         http.end();
         return false;
     }
@@ -1167,10 +1527,18 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     uint8_t dl_buf[2048];
     int done = 0;
     uint32_t last_data = millis(), last_ui = 0;
+    update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING, 0,
+                           len > 0 ? static_cast<uint32_t>(len) : 0);
     while ((http.connected() || stream->available() > 0) && (len <= 0 || done < len)) {
         int avail = stream->available();
         if (avail <= 0) {
             if (millis() - last_data > 15000) break;
+            if (millis() - last_ui > 200) {
+                last_ui = millis();
+                update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING,
+                                       static_cast<uint32_t>(done),
+                                       len > 0 ? static_cast<uint32_t>(len) : 0);
+            }
             delay(2);
             continue;
         }
@@ -1186,19 +1554,24 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
             mbedtls_sha256_free(&sha);
             SD.remove(dst_path);
             ulog("SD disk write error.");
+            show_transfer_failure(&progress, "The SD card could not save the firmware.");
             return false;
         }
         mbedtls_sha256_update(&sha, dl_buf, n);
         done += n;
         if (millis() - last_ui > 200) {
             last_ui = millis();
-            int pct = len > 0 ? (done * 100 / len) : 0;
-            ui::status("%d%% (%d/%d KB)", pct, done / 1024, len / 1024);
+            update_transfer_screen(&progress, hub_ui::TRANSFER_DOWNLOADING,
+                                   static_cast<uint32_t>(done),
+                                   len > 0 ? static_cast<uint32_t>(len) : 0);
         }
     }
     out.close();
     http.end();
 
+    update_transfer_screen(&progress, hub_ui::TRANSFER_FINALISING,
+                           static_cast<uint32_t>(done),
+                           len > 0 ? static_cast<uint32_t>(len) : 0);
     uint8_t digest[32];
     mbedtls_sha256_finish(&sha, digest);
     mbedtls_sha256_free(&sha);
@@ -1208,10 +1581,15 @@ static bool download_firmware(const HubEntry &e, char *dst_path, size_t dst_len)
     if (e.sha256[0] && strcasecmp(hex, e.sha256) != 0) {
         SD.remove(dst_path);
         ulog("SHA-256 mismatch (%d/%d B)!", done, len);
+        show_transfer_failure(&progress, "File integrity check failed. Please try again.");
         return false;
     }
 
     ulog("Download & SHA-256 OK!");
+    update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE,
+                           static_cast<uint32_t>(done),
+                           len > 0 ? static_cast<uint32_t>(len) : 0);
+    delay(500);
     return true;
 }
 

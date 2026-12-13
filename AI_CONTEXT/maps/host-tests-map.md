@@ -340,6 +340,20 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L258: `void run_test(const char *name, bool (*test)()) {`
 - L265: `int main() {`
 
+### `tests/hub_catalog_test.cpp` (404 lines)
+Includes: `hub_catalog.h`, `stdio.h`, `string.h`, `fstream`, `limits`, `string`
+- L18: `struct ParseStats {`
+- L58: `bool fixed_layout_and_memory_bounds() {`
+- L73: `bool checked_asset_and_date_parsing() {`
+- L93: `bool actual_structure_ignores_nested_duplicates() {`
+- L127: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L196: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L233: `bool cache_headers_offsets_and_legacy_layout() {`
+- L278: `bool complete_december_catalogue_structure() {`
+- L279: `struct ExternalFixtureEntry {`
+- L387: `void run(const char *name, bool (*test)()) {`
+- L394: `int main() {`
+
 ### `tests/hub_security_test.cpp` (66 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L11: `bool accepts_only_authenticated_hub_urls() {`
@@ -349,28 +363,31 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L53: `void run(const char *name, bool (*test)()) {`
 - L59: `int main() {`
 
-### `tests/hub_ui_test.cpp` (460 lines)
+### `tests/hub_ui_test.cpp` (569 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `wifi_ui.h`, `stdio.h`
 - L30: `struct has_execute : std::false_type {};`
 - L32: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L40: `bool category_order_and_labels() {`
-- L57: `bool context_local_key_mapping() {`
-- L94: `bool options_geometry_labels_and_filter_wording() {`
-- L126: `bool options_navigation_and_action_dispatch() {`
-- L173: `struct Shortcut {`
-- L199: `bool options_return_preserves_category_selection() {`
-- L210: `bool firmware_list_navigation_and_preservation() {`
-- L236: `bool metadata_and_file_sizes() {`
-- L260: `bool measured_description_wrapping() {`
-- L274: `bool long_description_has_no_ui_line_cap() {`
-- L292: `bool help_topics_and_action_isolation() {`
-- L310: `bool shared_help_regressions() {`
-- L330: `bool contextual_actions_fit() {`
-- L355: `bool numeric_search_input_is_not_a_soft_key() {`
-- L371: `bool search_lifetime_editing_and_indication() {`
-- L392: `bool wifi_navigation_text_and_geometry() {`
-- L430: `void run_test(const char *name, bool (*test)()) {`
-- L442: `int main() {`
+- L44: `bool category_order_and_labels() {`
+- L61: `bool context_local_key_mapping() {`
+- L98: `bool options_geometry_labels_and_filter_wording() {`
+- L130: `bool options_navigation_and_action_dispatch() {`
+- L177: `struct Shortcut {`
+- L203: `bool options_return_preserves_category_selection() {`
+- L214: `bool firmware_list_navigation_and_preservation() {`
+- L240: `bool metadata_and_file_sizes() {`
+- L264: `bool transfer_progress_calculation_and_geometry() {`
+- L299: `bool transfer_stage_transitions_and_wording() {`
+- L347: `bool transfer_cancellation_and_failure_presentation() {`
+- L366: `bool measured_description_wrapping() {`
+- L380: `bool long_description_has_no_ui_line_cap() {`
+- L398: `bool help_topics_and_action_isolation() {`
+- L416: `bool shared_help_regressions() {`
+- L436: `bool contextual_actions_fit() {`
+- L461: `bool numeric_search_input_is_not_a_soft_key() {`
+- L477: `bool search_lifetime_editing_and_indication() {`
+- L498: `bool wifi_navigation_text_and_geometry() {`
+- L536: `void run_test(const char *name, bool (*test)()) {`
+- L548: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -497,7 +514,7 @@ Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h
 - L91: `void run(const char *name, bool (*test)()) {`
 - L98: `int main() {`
 
-### `tests/installation_ui_test.cpp` (291 lines)
+### `tests/installation_ui_test.cpp` (352 lines)
 Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
 - L15: `bool confirmation_actions_and_transition_guard() {`
 - L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
@@ -507,9 +524,11 @@ Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_
 - L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
 - L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
 - L191: `bool result_distinctions_are_evidence_based() {`
-- L246: `bool geometry_typography_and_wrapping_fit() {`
-- L272: `void run(const char *name, bool (*test)()) {`
-- L279: `int main() {`
+- L249: `bool completion_headlines_rotate_and_wrap() {`
+- L267: `bool completion_name_fallback_and_geometry_fit() {`
+- L305: `bool geometry_typography_and_wrapping_fit() {`
+- L331: `void run(const char *name, bool (*test)()) {`
+- L338: `int main() {`
 
 ### `tests/official_legacy_ota_hardware_enabled_test.cpp` (43 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`

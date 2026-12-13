@@ -169,6 +169,8 @@ void status(const char *fmt, ...) {
 
 void clear_log() { log_n = 0; }
 
+void hide_console() { con_visible = false; }
+
 void show_console() {
     con_title = "Details";
     con_color = TFT_LIGHTGREY;
