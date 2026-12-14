@@ -121,14 +121,17 @@ static void draw_brand_emblem(uint16_t foreground, uint16_t background) {
 }
 
 static void draw_header(const char *title, const char *status, uint16_t background,
-                        uint16_t foreground, uint16_t status_color) {
+                        uint16_t foreground, uint16_t status_color,
+                        bool browser = false, bool compact = false) {
     if (!status) status = "";
     battery_monitor::refresh(millis());
     const int status_width = ui_type::text_width(inspector_fonts::Barlow15, status, 0);
     const int status_right = BATTERY_X - 4;
     lcd.fillRect(0, 0, SCREEN_WIDTH, HEADER_HEIGHT, background);
-    fitted_text(inspector_fonts::Barlow18, 6, 1,
-                SCREEN_WIDTH - BATTERY_WIDTH - status_width - 20,
+    fitted_text(compact ? inspector_fonts::Barlow15 : inspector_fonts::Barlow18,
+                6, compact ? 3 : 1,
+                browser ? browser_title_width(status_width)
+                        : SCREEN_WIDTH - BATTERY_WIDTH - status_width - 20,
                 title, foreground, background);
     text_right(inspector_fonts::Barlow15, status_right, 3, status, status_color, background);
     draw_battery(background);
@@ -168,6 +171,10 @@ void header(const char *title, const char *status, uint16_t status_color) {
 
 void instrument_header(const char *title, const char *status, uint16_t status_color) {
     draw_header(title, status, COLOR_DARK_ORANGE, COLOR_BAR_TEXT, status_color);
+}
+
+void instrument_browser_header(const char *title, const char *status, bool compact) {
+    draw_header(title, status, COLOR_DARK_ORANGE, COLOR_BAR_TEXT, COLOR_BAR_TEXT, true, compact);
 }
 
 void branded_instrument_header() {

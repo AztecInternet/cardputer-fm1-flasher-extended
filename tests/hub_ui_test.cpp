@@ -5,6 +5,7 @@
 #include "inspector_fonts.h"
 #include "search_ui.h"
 #include "ui_keys.h"
+#include "ui_presentation.h"
 #include "ui_typography.h"
 #include "wifi_ui.h"
 
@@ -97,28 +98,30 @@ bool context_local_key_mapping() {
 
 bool options_geometry_labels_and_filter_wording() {
     static const char *const LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
-        "Update Catalogue", "Search Firmware", "Installable Only", "Wi-Fi Settings", "Help",
+        "Update Catalogue", "Search Firmware", "Sort By", "Installable Only", "Wi-Fi Settings", "Help",
     };
     static const char *const SEARCH_LABELS[hub_ui::OPTIONS_ITEM_COUNT_SEARCH] = {
-        "Update Catalogue", "Clear Search", "Edit Search", "Installable Only", "Wi-Fi Settings", "Help",
+        "Update Catalogue", "Clear Search", "Edit Search", "Sort By", "Installable Only", "Wi-Fi Settings", "Help",
     };
     CHECK(hub_ui::BROWSER_LIST_Y +
               hub_ui::OPTIONS_VISIBLE_ROWS * hub_ui::BROWSER_ROW_HEIGHT +
               (hub_ui::OPTIONS_VISIBLE_ROWS - 1) * hub_ui::BROWSER_ROW_GAP <=
           contextual_ui::ACTION_Y);
-    CHECK(hub_ui::options_item_count(false) == 5);
-    CHECK(hub_ui::options_item_count(true) == 6);
+    CHECK(hub_ui::options_item_count(false) == 6);
+    CHECK(hub_ui::options_item_count(true) == 7);
     for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_IDLE; ++item) {
         CHECK(strcmp(hub_ui::option_label(item, false), LABELS[item]) == 0);
-        CHECK(hub_ui::is_filter_option(item, false) == (item == 2));
+        CHECK(hub_ui::is_sort_option(item, false) == (item == 2));
+        CHECK(hub_ui::is_filter_option(item, false) == (item == 3));
         CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
-                                  hub_ui::option_label(item, false)) <= (item == 2 ? 195 : 220));
+                                  hub_ui::option_label(item, false)) <= (item == 3 ? 195 : 220));
     }
     for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_SEARCH; ++item) {
         CHECK(strcmp(hub_ui::option_label(item, true), SEARCH_LABELS[item]) == 0);
-        CHECK(hub_ui::is_filter_option(item, true) == (item == 3));
+        CHECK(hub_ui::is_sort_option(item, true) == (item == 3));
+        CHECK(hub_ui::is_filter_option(item, true) == (item == 4));
         CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
-                                  hub_ui::option_label(item, true)) <= (item == 3 ? 195 : 220));
+                                  hub_ui::option_label(item, true)) <= (item == 4 ? 195 : 220));
     }
     CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(true), 2), "OPEN") == 0);
     CHECK(contextual_ui::action_label(hub_ui::detail_actions(false), 2) == nullptr);
@@ -128,10 +131,39 @@ bool options_geometry_labels_and_filter_wording() {
     return true;
 }
 
+bool sort_menu_labels_and_navigation() {
+    static const char *const expected[] = {
+        "Recently Updated", "Most Installed", "Trending (7 Days)", "New to the Hub", "A-Z",
+    };
+    CHECK(hub_sort::MODE_COUNT == 5);
+    hub_ui::ListState state;
+    for (uint8_t i = 0; i < hub_sort::MODE_COUNT; ++i) {
+        const auto mode = hub_sort::preference(i);
+        CHECK(static_cast<uint8_t>(mode) == i);
+        CHECK(strcmp(hub_ui::sort_label(mode), expected[i]) == 0);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, expected[i]) <= 195);
+        // Both labels on the Options row must fit without clipping.
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, "Sort By") +
+              ui_type::text_width(inspector_fonts::Barlow15, expected[i]) <= 208);
+        CHECK(state.selection == i);
+        CHECK(hub_ui::selection_visible(state, hub_ui::OPTIONS_VISIBLE_ROWS));
+        if (i + 1 < hub_sort::MODE_COUNT)
+            CHECK(hub_ui::move_list(&state, hub_sort::MODE_COUNT, 1, hub_ui::OPTIONS_VISIBLE_ROWS));
+    }
+    CHECK(!hub_ui::move_list(&state, hub_sort::MODE_COUNT, 1, hub_ui::OPTIONS_VISIBLE_ROWS));
+    CHECK(hub_ui::has_above(state));
+    CHECK(!hub_ui::has_below(state, hub_sort::MODE_COUNT, hub_ui::OPTIONS_VISIBLE_ROWS));
+    CHECK(hub_sort::preference(255) == hub_sort::RECENTLY_UPDATED);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '6') == hub_ui::INPUT_SELECT);
+    return true;
+}
+
 bool options_navigation_and_action_dispatch() {
     static const hub_ui::OptionAction IDLE_EXPECTED[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
         hub_ui::OPTION_ACTION_UPDATE_CATALOGUE,
         hub_ui::OPTION_ACTION_SEARCH_FIRMWARE,
+        hub_ui::OPTION_ACTION_SORT_BY,
         hub_ui::OPTION_ACTION_TOGGLE_FILTER,
         hub_ui::OPTION_ACTION_WIFI_SETTINGS,
         hub_ui::OPTION_ACTION_HELP,
@@ -140,6 +172,7 @@ bool options_navigation_and_action_dispatch() {
         hub_ui::OPTION_ACTION_UPDATE_CATALOGUE,
         hub_ui::OPTION_ACTION_CLEAR_SEARCH,
         hub_ui::OPTION_ACTION_EDIT_SEARCH,
+        hub_ui::OPTION_ACTION_SORT_BY,
         hub_ui::OPTION_ACTION_TOGGLE_FILTER,
         hub_ui::OPTION_ACTION_WIFI_SETTINGS,
         hub_ui::OPTION_ACTION_HELP,
@@ -505,6 +538,63 @@ bool search_lifetime_editing_and_indication() {
     return true;
 }
 
+bool browser_titles_and_counter_geometry() {
+    static const char *const categories[] = {"All", "Synths", "Groove", "Drums", "Trackers", "Chords+"};
+    static const char *const orders[] = {"Updated", "Most Installed", "Trending", "New to Hub", "A-Z"};
+    char title[64], expected[64], counter[24];
+    bool retained = false, omitted = false;
+    for (uint8_t c = 0; c < hub_ui::CATEGORY_COUNT; ++c) {
+        for (uint8_t m = 0; m < hub_sort::MODE_COUNT; ++m) {
+            hub_ui::format_browser_title(c, hub_sort::preference(m), false, "", title, sizeof title);
+            snprintf(expected, sizeof expected, "%s %s", categories[c], orders[m]);
+            CHECK(strcmp(title, expected) == 0);
+            for (uint16_t count : {uint16_t(0), uint16_t(9), uint16_t(99), uint16_t(474), uint16_t(1024)}) {
+                const auto layout = hub_ui::browser_header_layout(title, count);
+                const auto &font = layout.compact ? inspector_fonts::Barlow15 : inspector_fonts::Barlow18;
+                retained |= layout.show_position;
+                omitted |= !layout.show_position;
+                for (unsigned pos = count ? 1u : 0u; pos <= count; ++pos) {
+                    snprintf(counter, sizeof counter, "%u/%u", pos, static_cast<unsigned>(count));
+                    const int status_width = layout.show_position ? ui_type::text_width(inspector_fonts::Barlow15, counter) : 0;
+                    CHECK(ui_type::text_width(font, title) <= ui_present::browser_title_width(status_width));
+                }
+            }
+        }
+        hub_ui::format_browser_title(c, hub_sort::MOST_INSTALLED, true, "", title, sizeof title);
+        snprintf(expected, sizeof expected, "%s Catalogue order", categories[c]);
+        CHECK(strcmp(title, expected) == 0);
+        const auto layout = hub_ui::browser_header_layout(title, 1024);
+        CHECK(ui_type::text_width(layout.compact ? inspector_fonts::Barlow15 : inspector_fonts::Barlow18, title) <= ui_present::browser_title_width(0));
+    }
+    CHECK(retained && omitted);
+    hub_ui::format_browser_title(2, hub_sort::TRENDING, false, "Felucca", title, sizeof title);
+    CHECK(strcmp(title, "Search: Felucca") == 0);
+    return true;
+}
+
+bool search_submission_and_matching() {
+    char query[24] = "Shrub";
+    CHECK(hub_ui::submit_search(query, sizeof query, "JamesOS", false) == hub_ui::SEARCH_CANCELLED);
+    CHECK(strcmp(query, "Shrub") == 0);
+    CHECK(hub_ui::submit_search(query, sizeof query, "JamesOS", true) == hub_ui::SEARCH_RESULTS);
+    CHECK(strcmp(query, "JamesOS") == 0);
+    // An unchanged but submitted query still opens its results.
+    CHECK(hub_ui::submit_search(query, sizeof query, "JamesOS", true) == hub_ui::SEARCH_RESULTS);
+    CHECK(hub_ui::submit_search(query, sizeof query, "", true) == hub_ui::SEARCH_CLEARED);
+    CHECK(query[0] == 0);
+    hub_catalog::HubEntry entry{};
+    snprintf(entry.name, sizeof entry.name, "  ToresQ");
+    snprintf(entry.pkg, sizeof entry.pkg, "fw/piToresQ-0.1.2.fwsc");
+    snprintf(entry.author, sizeof entry.author, "Creator");
+    snprintf(entry.kind, sizeof entry.kind, "synth");
+    snprintf(entry.version, sizeof entry.version, "0.1.2-beta");
+    snprintf(entry.what, sizeof entry.what, "A wavetable instrument");
+    for (const char *q : {"", "toresq", "pitoresq", "0.1.2-beta", "CREATOR", "synth", "wavetable"})
+        CHECK(hub_ui::matches_search(entry, q));
+    CHECK(!hub_ui::matches_search(entry, "not present"));
+    return true;
+}
+
 bool wifi_navigation_text_and_geometry() {
     CHECK(wifi_ui::LIST_Y + wifi_ui::VISIBLE_ROWS * wifi_ui::ROW_HEIGHT +
               (wifi_ui::VISIBLE_ROWS - 1) * wifi_ui::ROW_GAP <= contextual_ui::ACTION_Y);
@@ -559,6 +649,7 @@ int main() {
     run_test("category order and labels", category_order_and_labels);
     run_test("context-local key mapping", context_local_key_mapping);
     run_test("options geometry labels and filter wording", options_geometry_labels_and_filter_wording);
+    run_test("sort menu labels and navigation", sort_menu_labels_and_navigation);
     run_test("options navigation and action dispatch", options_navigation_and_action_dispatch);
     run_test("options return preserves category selection", options_return_preserves_category_selection);
     run_test("firmware list navigation and preservation", firmware_list_navigation_and_preservation);
@@ -573,6 +664,8 @@ int main() {
     run_test("contextual actions fit", contextual_actions_fit);
     run_test("numeric search input is not a soft key", numeric_search_input_is_not_a_soft_key);
     run_test("search lifetime editing and indication", search_lifetime_editing_and_indication);
+    run_test("browser titles and counter geometry", browser_titles_and_counter_geometry);
+    run_test("search submission and matching", search_submission_and_matching);
     run_test("wifi navigation text and geometry", wifi_navigation_text_and_geometry);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

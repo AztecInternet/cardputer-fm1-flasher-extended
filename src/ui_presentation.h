@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "battery_ui.h"
 #include "contextual_ui.h"
 #include "ui_typography.h"
 
@@ -44,6 +45,11 @@ enum ListIcon : uint8_t {
     ICON_FIRMWARE,
 };
 
+// Browser titles may reclaim the counter area when it is not displayed.
+constexpr int browser_title_width(int status_width) {
+    return battery_ui::REGION_X - (status_width ? 20 + status_width : 10);
+}
+
 #ifdef ARDUINO
 int text(const ui_type::Font &font, int x, int y, const char *value, uint16_t color,
          uint16_t background = COLOR_BG, int spacing = 0, const ui_type::Rect *clip = nullptr);
@@ -56,6 +62,7 @@ void text_center(const ui_type::Font &font, int center, int y, const char *value
 void header(const char *title, const char *status, uint16_t status_color);
 void instrument_header(const char *title, const char *status = nullptr,
                        uint16_t status_color = COLOR_BAR_TEXT);
+void instrument_browser_header(const char *title, const char *status, bool compact);
 void branded_instrument_header();
 void service_header_battery(uint32_t now_ms);
 void footer(const char *hint);

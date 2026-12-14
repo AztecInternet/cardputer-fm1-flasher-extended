@@ -10,18 +10,19 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r3`.
+- Current implemented development source: `9.0.0-r5`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API. It does not implement release-tag
-  resolution, alternative package fallback, sorting controls, search navigation,
+  resolution, alternative package fallback,
   catalogue throttling or installation-authority changes.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
-- r2 source implementation is present, but owner-run r2 host tests, Cardputer ADV
-  compilation, resource measurement and physical validation are unobserved.
-- The uncommitted r2 source now also corrects HUB3 catalogue finalisation to use
+- Owner reports successful corrected r2 Cardputer operation, including catalogue
+  creation, responsive browsing and direct downloads/installations. Exact r2
+  compilation resource figures and measured timings were not supplied.
+- The r2 source also corrects HUB3 catalogue finalisation to use
   the temporary string file's logical write position rather than buffered filesystem
   size metadata. Catalogue failures remain visible until acknowledged, and focused
   regressions cover HUB3 string offsets, exact validation and fail-safe promotion.
@@ -31,11 +32,64 @@ validation, target checks and every firmware-writing safety gate remain in force
   and a changed search performs one sequential record scan rather than another full
   validation. The descriptor and index are invalidated on catalogue replacement, SD
   remount/generation changes, RAM catalogue release and access failures. The development
-  identifier remains `9.0.0-r2`; validation is still pending.
+  identifier for those corrections was `9.0.0-r2`.
+
+### Task 9.0.0-r5 — Direct search and contextual sorted lists
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Submitting a nonempty search from Options, the category shortcut or a browser
+  goes directly to the All-category matching list. Editing a search stays in
+  the same browser loop; Back returns to the category grid. Cancellation keeps
+  the query and current selection; empty submission clears and returns to the grid.
+- Search matches the existing fields plus package basename and version. The
+  existing query-match flags, availability filter and sorted order remain in use.
+- Confirming a sort returns to the six-category grid; cancelling or failing to
+  sort returns to Options. The active query, if any, remains active until cleared.
+- Browser headers identify category and selected sort (e.g. Synths Most Installed,
+  Groove Trending). Search titles identify the query instead. Existing Barlow
+  fonts and battery geometry are preserved, and the position counter is retained
+  when there is room for the whole title. No new catalogue or heap allocation.
+- Host regressions cover query outcomes, matching and actual-font title widths;
+  physical navigation, responsiveness and compilation remain owner checks.
+- No changes to download, cache trust, installation or sorting algorithm.
+
+### Task 9.0.0-r4 — Persistent catalogue sorting
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Add Sort By in Hub Options; the current order is displayed in the row and a
+  check mark identifies it in the five-choice menu. Default Recently Updated;
+  also offer Most Installed, Trending (7 Days), New to the Hub and A-Z.
+- Persist the selected mode in Preferences (`fm1hub/sort_order`). Invalid
+  preference values use the default. No network requests or catalogue refresh
+  are required to change sort mode.
+- Numeric modes use retained published UTC, installs, installs7 and added days
+  respectively. Known zero sorts above missing values. A-Z compares ASCII names
+  case-insensitively. Ties retain original catalogue order. Legacy HUB2 numeric
+  modes retain catalogue order because these metadata fields are absent.
+- One bounded raw-index order (2,052 bytes including state) is reused for all
+  categories, search results and Installable Only filtering. Build once per
+  validated catalogue session or changed sort, using a sequential record scan
+  and temporary keys (8 bytes per record for numeric modes, 32 for A-Z).
+  Scratch keys are released before returning, never retained during networking.
+  Invalidate the order with the browsing index; preserve the previous order on
+  allocation failure when changing modes. If initial allocation fails, notify
+  the user and browse in catalogue order rather than block access.
+- Host regressions exercise all modes on the complete 474-entry fixture,
+  missing/zero values, stable ties, failed reads, maximum capacity, filtered
+  views and menu labels/navigation. Compilation and physical preference,
+  responsiveness, memory and selection/download checks remain required.
+- No change to HUB2/HUB3 layouts, download security, compatibility or installer
+  handoff. Direct search navigation and future acquisition modes remain separate.
+  Top Rated remains deferred because GitHub stars are not user ratings.
 
 ### Task 9.0.0-r3 — Installable Only browsing preference
 
-**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+**Status: OWNER-REPORTED PHYSICAL ACCEPTANCE**
+
+Owner reports the r3 patch worked perfectly and approved the commit. Individual
+physical test measurements were not supplied.
 
 - Owner reports the corrected r2 catalogue/navigation is fast and JamesOS, Felucca
   and Miku-FM have been successfully downloaded and installed. No measured r2

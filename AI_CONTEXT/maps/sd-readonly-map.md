@@ -161,38 +161,38 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L272: `static const char *base_name(const char *name) {`
 - L277: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/hub_catalog_test.cpp` (882 lines)
-Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`, `algorithm`
-- L26: `struct ParseStats {`
-- L33: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
-- L38: `void append_string(std::vector<uint8_t> *output, const char *value) {`
-- L53: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
-- L114: `struct PromotionFile {`
-- L120: `struct PromotionFilesystem {`
-- L125: `bool valid_hub3(const char *path) {`
-- L129: `bool valid(const char *path) {`
-- L135: `bool rename(const char *from, const char *to) {`
-- L182: `bool fixed_layout_and_memory_bounds() {`
-- L197: `bool checked_asset_and_date_parsing() {`
-- L217: `bool actual_structure_ignores_nested_duplicates() {`
-- L251: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
-- L320: `bool filters_external_packages_without_relaxing_package_bounds() {`
-- L373: `bool cache_headers_offsets_and_legacy_layout() {`
-- L418: `bool complete_december_catalogue_structure() {`
-- L419: `struct ExternalFixtureEntry {`
-- L577: `bool complete_hub3_creation_offsets_and_validation() {`
-- L578: `struct BufferedPositionModel {`
-- L601: `std::vector<uint8_t> browse_index(records.size());`
-- L602: `struct ImageFile {`
-- L606: `bool seek(uint32_t position) {`
-- L611: `size_t read(uint8_t *out, size_t count) {`
-- L667: `bool safe_hub3_promotion_and_rollback() {`
-- L699: `bool validated_cache_session_reuse_and_invalidation() {`
-- L700: `struct SessionInfo {`
-- L731: `bool buffered_string_pool_validation() {`
-- L732: `struct BufferFile {`
-- L739: `bool seek(uint32_t offset) {`
-- L745: `size_t read(uint8_t *output, size_t length) {`
+### `tests/hub_catalog_test.cpp` (1013 lines)
+Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
+- L27: `struct ParseStats {`
+- L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
+- L39: `void append_string(std::vector<uint8_t> *output, const char *value) {`
+- L54: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
+- L115: `struct PromotionFile {`
+- L121: `struct PromotionFilesystem {`
+- L126: `bool valid_hub3(const char *path) {`
+- L130: `bool valid(const char *path) {`
+- L136: `bool rename(const char *from, const char *to) {`
+- L183: `bool fixed_layout_and_memory_bounds() {`
+- L198: `bool checked_asset_and_date_parsing() {`
+- L218: `bool actual_structure_ignores_nested_duplicates() {`
+- L252: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L321: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L374: `bool cache_headers_offsets_and_legacy_layout() {`
+- L419: `bool complete_december_catalogue_structure() {`
+- L420: `struct ExternalFixtureEntry {`
+- L578: `bool complete_hub3_creation_offsets_and_validation() {`
+- L579: `struct BufferedPositionModel {`
+- L602: `std::vector<uint8_t> browse_index(records.size());`
+- L603: `struct ImageFile {`
+- L607: `bool seek(uint32_t position) {`
+- L612: `size_t read(uint8_t *out, size_t count) {`
+- L668: `bool safe_hub3_promotion_and_rollback() {`
+- L700: `bool validated_cache_session_reuse_and_invalidation() {`
+- L701: `struct SessionInfo {`
+- L732: `bool buffered_string_pool_validation() {`
+- L733: `struct BufferFile {`
+- L740: `bool seek(uint32_t offset) {`
+- L746: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/sd_readonly_test.cpp` (402 lines)
 Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

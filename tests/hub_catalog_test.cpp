@@ -1,6 +1,7 @@
 #include "hub_catalog.h"
 #include "hub_availability.h"
 #include "hub_browse_index.h"
+#include "hub_sort.h"
 #include "hub_cache_promotion.h"
 #include "hub_cache_session.h"
 #include "hub_cache_validation.h"
@@ -856,6 +857,134 @@ bool installable_only_policy() {
     return true;
 }
 
+bool sort_keys_and_missing_values() {
+    using namespace hub_sort;
+    hub_catalog::HubRecord records[5]{};
+    const char *names[] = {"zeta", "Beta", "alpha", "ALPHA", "  ToresQ"};
+    for (uint16_t i = 0; i < 5; ++i)
+        snprintf(records[i].entry.name, sizeof records[i].entry.name, "%s", names[i]);
+    records[0].metadata.installs = UINT32_MAX;  // absent, despite stored value
+    records[1].metadata.flags = hub_catalog::META_INSTALLS_PRESENT;
+    records[2].metadata.flags = hub_catalog::META_INSTALLS_PRESENT;
+    records[2].metadata.installs = UINT32_MAX;
+    records[3].metadata.flags = hub_catalog::META_INSTALLS_PRESENT;
+    records[3].metadata.installs = UINT32_MAX;
+    records[4].metadata.flags = hub_catalog::META_INSTALLS_PRESENT;
+    records[4].metadata.installs = 7;
+    Order order;
+    uint16_t reads = 0;
+    auto reader = [&](uint16_t index, hub_catalog::HubRecord *out) {
+        if (index != reads++) return false;
+        *out = records[index];
+        return true;
+    };
+    CHECK(order.build(MOST_INSTALLED, 5, reader) == BUILT);
+    CHECK(reads == 5 && order.valid(MOST_INSTALLED, 5));
+    const uint16_t expected[] = {2, 3, 4, 1, 0};
+    for (uint16_t i = 0; i < 5; ++i) CHECK(order.at(i) == expected[i]);
+    CHECK(!order.valid(TRENDING, 5) && !order.valid(MOST_INSTALLED, 4));
+    // An incomplete replacement must leave the previous order intact.
+    CHECK(order.build(TRENDING, 5, [&](uint16_t i, hub_catalog::HubRecord *out) {
+        *out = records[i]; return i < 2;
+    }) == READ_FAILED);
+    CHECK(order.valid(MOST_INSTALLED, 5));
+    for (uint16_t i = 0; i < 5; ++i) CHECK(order.at(i) == expected[i]);
+    reads = 0;
+    CHECK(order.build(ALPHABETICAL, 5, reader) == BUILT);
+    const uint16_t alphabetical[] = {2, 3, 1, 4, 0};
+    for (uint16_t i = 0; i < 5; ++i) CHECK(order.at(i) == alphabetical[i]);
+    reads = 0;
+    CHECK(order.build(RECENTLY_UPDATED, 5, reader) == BUILT);  // all dates absent
+    for (uint16_t i = 0; i < 5; ++i) CHECK(order.at(i) == i);
+    hub_catalog::HubMetadata metadata{};
+    metadata.flags = hub_catalog::META_PUBLISHED_PRESENT | hub_catalog::META_ADDED_PRESENT |
+                     hub_catalog::META_INSTALLS7_PRESENT;
+    metadata.published_utc = 1700000000;
+    metadata.added_days = 20000;
+    metadata.installs7 = 42;
+    CHECK(numeric_key(RECENTLY_UPDATED, metadata) == ((uint64_t{1} << 32) | 1700000000u));
+    CHECK(numeric_key(NEW_TO_HUB, metadata) == ((uint64_t{1} << 32) | 20000u));
+    CHECK(numeric_key(TRENDING, metadata) == ((uint64_t{1} << 32) | 42u));
+    CHECK(numeric_key(MOST_INSTALLED, metadata) == 0);
+    order.invalidate();
+    CHECK(!order.valid(RECENTLY_UPDATED, 5));
+    CHECK(order.build(RECENTLY_UPDATED, 0, reader) == BUILT);
+    CHECK(order.valid(RECENTLY_UPDATED, 0));
+    CHECK(order.build(RECENTLY_UPDATED, 1025, reader) == READ_FAILED);
+    return true;
+}
+
+bool sort_complete_fixture_and_capacity() {
+    using namespace hub_sort;
+    std::vector<uint8_t> image, strings;
+    std::vector<hub_catalog::HubRecord> records;
+    CHECK(build_fixture_hub3(&image, &records, &strings));
+    CHECK(records.size() == 474);
+    Order order;
+    const uint16_t count = static_cast<uint16_t>(records.size());
+    // Independent counts from the original JSON fixture, not inferred from
+    // the sort comparator. In particular, unknown popularity is not zero.
+    uint16_t published = 0, installed = 0, trending = 0, added = 0;
+    for (const auto &record : records) {
+        published += !!(record.metadata.flags & hub_catalog::META_PUBLISHED_PRESENT);
+        installed += !!(record.metadata.flags & hub_catalog::META_INSTALLS_PRESENT);
+        trending += !!(record.metadata.flags & hub_catalog::META_INSTALLS7_PRESENT);
+        added += !!(record.metadata.flags & hub_catalog::META_ADDED_PRESENT);
+    }
+    CHECK(published == 474 && installed == 410 && trending == 285 && added == 474);
+    for (uint8_t m = 0; m < MODE_COUNT; ++m) {
+        const Mode mode = preference(m);
+        uint16_t reads = 0;
+        CHECK(order.build(mode, count, [&](uint16_t i, hub_catalog::HubRecord *out) {
+            if (i != reads++) return false;
+            *out = records[i]; return true;
+        }) == BUILT);
+        CHECK(order.valid(mode, count) && reads == count);
+        const auto &first = records[order.at(0)];
+        if (mode == RECENTLY_UPDATED) CHECK(strcmp(first.entry.name, "fm1-dock") == 0);
+        if (mode == MOST_INSTALLED) CHECK(first.metadata.installs == 21226);
+        if (mode == TRENDING) CHECK(first.metadata.installs7 == 2483);
+        if (mode == ALPHABETICAL) CHECK(strcmp(first.entry.name, "386DX") == 0);
+        bool seen[hub_catalog::MAX_ENTRIES]{};
+        uint16_t filtered = 0;
+        uint16_t filtered_expected = 0;
+        for (uint16_t i = 0; i < count; ++i) {
+            if (i % 3 == 0 && i % 7 == 0) ++filtered_expected;
+            const uint16_t raw = order.at(i);
+            CHECK(raw < count && !seen[raw]);
+            seen[raw] = true;
+            const uint8_t flags = hub_browse_index::base_flags(1 + raw % 5, raw % 3 == 0);
+            uint8_t search_flags = flags;
+            hub_browse_index::set_search_match(&search_flags, raw % 7 == 0);
+            if (hub_browse_index::included(search_flags, 0, true, true)) ++filtered;
+            if (!i) continue;
+            const uint16_t before = order.at(i - 1);
+            if (mode == ALPHABETICAL) {
+                NameKey a{}, b{};
+                name_key(records[before].entry, &a);
+                name_key(records[raw].entry, &b);
+                CHECK(strcmp(a.text, b.text) < 0 ||
+                      (strcmp(a.text, b.text) == 0 && before < raw));
+            } else {
+                const auto a = numeric_key(mode, records[before].metadata);
+                const auto b = numeric_key(mode, records[raw].metadata);
+                CHECK(a > b || (a == b && before < raw));
+            }
+        }
+        CHECK(filtered == filtered_expected);
+    }
+    // Maximum capacity, including records above the former 256 boundary.
+    CHECK(order.build(MOST_INSTALLED, hub_catalog::MAX_ENTRIES,
+        [](uint16_t i, hub_catalog::HubRecord *out) {
+            out->metadata.flags = hub_catalog::META_INSTALLS_PRESENT;
+            out->metadata.installs = i;
+            return true;
+        }) == BUILT);
+    for (uint16_t i = 0; i < hub_catalog::MAX_ENTRIES; ++i)
+        CHECK(order.at(i) == hub_catalog::MAX_ENTRIES - 1 - i);
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) { ++passed; printf("PASS %s\n", name); }
     else { ++failed; printf("FAIL %s\n", name); }
@@ -864,6 +993,8 @@ void run(const char *name, bool (*test)()) {
 }  // namespace
 
 int main() {
+    run("sort keys, missing values and stable ties", sort_keys_and_missing_values);
+    run("all five orders on full fixture and capacity", sort_complete_fixture_and_capacity);
     run("installable-only availability policy", installable_only_policy);
     run("fixed layout and memory bounds", fixed_layout_and_memory_bounds);
     run("checked asset and date parsing", checked_asset_and_date_parsing);

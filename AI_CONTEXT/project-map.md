@@ -69,7 +69,7 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 2276 lines
+- `src/hub.cpp` — 2447 lines
 - `src/hub.h` — 17 lines
 - `src/hub_availability.h` — 79 lines
 - `src/hub_browse_index.h` — 37 lines
@@ -80,8 +80,9 @@ Navigation index only; verify in source.
 - `src/hub_catalog.h` — 146 lines
 - `src/hub_security.cpp` — 193 lines
 - `src/hub_security.h` — 46 lines
-- `src/hub_ui.cpp` — 497 lines
-- `src/hub_ui.h` — 163 lines
+- `src/hub_sort.h` — 125 lines
+- `src/hub_ui.cpp` — 584 lines
+- `src/hub_ui.h` — 178 lines
 - `src/inspection_presenter.cpp` — 546 lines
 - `src/inspection_presenter.h` — 80 lines
 - `src/inspection_service.cpp` — 489 lines
@@ -143,8 +144,8 @@ Navigation index only; verify in source.
 - `src/ui.cpp` — 467 lines
 - `src/ui.h` — 63 lines
 - `src/ui_keys.h` — 23 lines
-- `src/ui_presentation.cpp` — 299 lines
-- `src/ui_presentation.h` — 73 lines
+- `src/ui_presentation.cpp` — 306 lines
+- `src/ui_presentation.h` — 80 lines
 - `src/ui_typography.cpp` — 193 lines
 - `src/ui_typography.h` — 72 lines
 - `src/usbkey.cpp` — 420 lines
@@ -174,9 +175,9 @@ Navigation index only; verify in source.
 - `tests/fw_file_test.cpp` — 535 lines
 - `tests/help_ui_test.cpp` — 215 lines
 - `tests/home_ui_test.cpp` — 278 lines
-- `tests/hub_catalog_test.cpp` — 882 lines
+- `tests/hub_catalog_test.cpp` — 1013 lines
 - `tests/hub_security_test.cpp` — 133 lines
-- `tests/hub_ui_test.cpp` — 579 lines
+- `tests/hub_ui_test.cpp` — 672 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
 - `tests/inspector_ui_test.cpp` — 1555 lines

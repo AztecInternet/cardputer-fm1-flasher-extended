@@ -340,38 +340,38 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L258: `void run_test(const char *name, bool (*test)()) {`
 - L265: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (882 lines)
-Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`, `algorithm`
-- L26: `struct ParseStats {`
-- L33: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
-- L38: `void append_string(std::vector<uint8_t> *output, const char *value) {`
-- L53: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
-- L114: `struct PromotionFile {`
-- L120: `struct PromotionFilesystem {`
-- L125: `bool valid_hub3(const char *path) {`
-- L129: `bool valid(const char *path) {`
-- L135: `bool rename(const char *from, const char *to) {`
-- L182: `bool fixed_layout_and_memory_bounds() {`
-- L197: `bool checked_asset_and_date_parsing() {`
-- L217: `bool actual_structure_ignores_nested_duplicates() {`
-- L251: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
-- L320: `bool filters_external_packages_without_relaxing_package_bounds() {`
-- L373: `bool cache_headers_offsets_and_legacy_layout() {`
-- L418: `bool complete_december_catalogue_structure() {`
-- L419: `struct ExternalFixtureEntry {`
-- L577: `bool complete_hub3_creation_offsets_and_validation() {`
-- L578: `struct BufferedPositionModel {`
-- L601: `std::vector<uint8_t> browse_index(records.size());`
-- L602: `struct ImageFile {`
-- L606: `bool seek(uint32_t position) {`
-- L611: `size_t read(uint8_t *out, size_t count) {`
-- L667: `bool safe_hub3_promotion_and_rollback() {`
-- L699: `bool validated_cache_session_reuse_and_invalidation() {`
-- L700: `struct SessionInfo {`
-- L731: `bool buffered_string_pool_validation() {`
-- L732: `struct BufferFile {`
-- L739: `bool seek(uint32_t offset) {`
-- L745: `size_t read(uint8_t *output, size_t length) {`
+### `tests/hub_catalog_test.cpp` (1013 lines)
+Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
+- L27: `struct ParseStats {`
+- L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
+- L39: `void append_string(std::vector<uint8_t> *output, const char *value) {`
+- L54: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
+- L115: `struct PromotionFile {`
+- L121: `struct PromotionFilesystem {`
+- L126: `bool valid_hub3(const char *path) {`
+- L130: `bool valid(const char *path) {`
+- L136: `bool rename(const char *from, const char *to) {`
+- L183: `bool fixed_layout_and_memory_bounds() {`
+- L198: `bool checked_asset_and_date_parsing() {`
+- L218: `bool actual_structure_ignores_nested_duplicates() {`
+- L252: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L321: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L374: `bool cache_headers_offsets_and_legacy_layout() {`
+- L419: `bool complete_december_catalogue_structure() {`
+- L420: `struct ExternalFixtureEntry {`
+- L578: `bool complete_hub3_creation_offsets_and_validation() {`
+- L579: `struct BufferedPositionModel {`
+- L602: `std::vector<uint8_t> browse_index(records.size());`
+- L603: `struct ImageFile {`
+- L607: `bool seek(uint32_t position) {`
+- L612: `size_t read(uint8_t *out, size_t count) {`
+- L668: `bool safe_hub3_promotion_and_rollback() {`
+- L700: `bool validated_cache_session_reuse_and_invalidation() {`
+- L701: `struct SessionInfo {`
+- L732: `bool buffered_string_pool_validation() {`
+- L733: `struct BufferFile {`
+- L740: `bool seek(uint32_t offset) {`
+- L746: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_security_test.cpp` (133 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`
@@ -386,31 +386,34 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (579 lines)
-Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_typography.h`, `wifi_ui.h`, `stdio.h`
-- L30: `struct has_execute : std::false_type {};`
-- L32: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L44: `bool category_order_and_labels() {`
-- L61: `bool context_local_key_mapping() {`
-- L98: `bool options_geometry_labels_and_filter_wording() {`
-- L131: `bool options_navigation_and_action_dispatch() {`
-- L178: `struct Shortcut {`
-- L204: `bool options_return_preserves_category_selection() {`
-- L215: `bool firmware_list_navigation_and_preservation() {`
-- L241: `bool metadata_and_file_sizes() {`
-- L265: `bool transfer_progress_calculation_and_geometry() {`
-- L300: `bool transfer_stage_transitions_and_wording() {`
-- L351: `bool transfer_cancellation_and_failure_presentation() {`
-- L376: `bool measured_description_wrapping() {`
-- L390: `bool long_description_has_no_ui_line_cap() {`
-- L408: `bool help_topics_and_action_isolation() {`
-- L426: `bool shared_help_regressions() {`
-- L446: `bool contextual_actions_fit() {`
-- L471: `bool numeric_search_input_is_not_a_soft_key() {`
-- L487: `bool search_lifetime_editing_and_indication() {`
-- L508: `bool wifi_navigation_text_and_geometry() {`
-- L546: `void run_test(const char *name, bool (*test)()) {`
-- L558: `int main() {`
+### `tests/hub_ui_test.cpp` (672 lines)
+Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `wifi_ui.h`
+- L31: `struct has_execute : std::false_type {};`
+- L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L45: `bool category_order_and_labels() {`
+- L62: `bool context_local_key_mapping() {`
+- L99: `bool options_geometry_labels_and_filter_wording() {`
+- L134: `bool sort_menu_labels_and_navigation() {`
+- L162: `bool options_navigation_and_action_dispatch() {`
+- L211: `struct Shortcut {`
+- L237: `bool options_return_preserves_category_selection() {`
+- L248: `bool firmware_list_navigation_and_preservation() {`
+- L274: `bool metadata_and_file_sizes() {`
+- L298: `bool transfer_progress_calculation_and_geometry() {`
+- L333: `bool transfer_stage_transitions_and_wording() {`
+- L384: `bool transfer_cancellation_and_failure_presentation() {`
+- L409: `bool measured_description_wrapping() {`
+- L423: `bool long_description_has_no_ui_line_cap() {`
+- L441: `bool help_topics_and_action_isolation() {`
+- L459: `bool shared_help_regressions() {`
+- L479: `bool contextual_actions_fit() {`
+- L504: `bool numeric_search_input_is_not_a_soft_key() {`
+- L520: `bool search_lifetime_editing_and_indication() {`
+- L541: `bool browser_titles_and_counter_geometry() {`
+- L575: `bool search_submission_and_matching() {`
+- L598: `bool wifi_navigation_text_and_geometry() {`
+- L636: `void run_test(const char *name, bool (*test)()) {`
+- L648: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

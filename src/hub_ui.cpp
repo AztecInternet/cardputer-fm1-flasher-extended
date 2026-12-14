@@ -1,10 +1,12 @@
 #include "hub_ui.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "inspector_fonts.h"
 #include "ui_keys.h"
+#include "ui_presentation.h"
 
 namespace hub_ui {
 
@@ -43,7 +45,7 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Options",
         "Choose an existing Firmware Hub action with Up and Down. The bottom boxes map 4 to Back and 6 to Select. "
-        "Installable Only hides firmware without a supported download or local package. Your choice is remembered. "
+        "Sort By changes every list and returns to categories. Search opens matching firmware directly. Installable Only hides firmware without a supported download or local package. Both preferences are remembered. "
         "Updating and Wi-Fi need a network; cached catalogue browsing remains available offline.",
     },
 };
@@ -58,6 +60,7 @@ static const contextual_ui::Actions ACTIONS[] = {
 static const char *const OPTION_LABELS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
     "Update Catalogue",
     "Search Firmware",
+    "Sort By",
     "Installable Only",
     "Wi-Fi Settings",
     "Help",
@@ -66,6 +69,7 @@ static const char *const OPTION_LABELS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
 static const OptionAction OPTION_ACTIONS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
     OPTION_ACTION_UPDATE_CATALOGUE,
     OPTION_ACTION_SEARCH_FIRMWARE,
+    OPTION_ACTION_SORT_BY,
     OPTION_ACTION_TOGGLE_FILTER,
     OPTION_ACTION_WIFI_SETTINGS,
     OPTION_ACTION_HELP,
@@ -75,6 +79,7 @@ static const char *const OPTION_LABELS_SEARCH[OPTIONS_ITEM_COUNT_SEARCH] = {
     "Update Catalogue",
     "Clear Search",
     "Edit Search",
+    "Sort By",
     "Installable Only",
     "Wi-Fi Settings",
     "Help",
@@ -84,6 +89,7 @@ static const OptionAction OPTION_ACTIONS_SEARCH[OPTIONS_ITEM_COUNT_SEARCH] = {
     OPTION_ACTION_UPDATE_CATALOGUE,
     OPTION_ACTION_CLEAR_SEARCH,
     OPTION_ACTION_EDIT_SEARCH,
+    OPTION_ACTION_SORT_BY,
     OPTION_ACTION_TOGGLE_FILTER,
     OPTION_ACTION_WIFI_SETTINGS,
     OPTION_ACTION_HELP,
@@ -257,7 +263,21 @@ const char *option_label(uint8_t item, bool search_active) {
 }
 
 bool is_filter_option(uint8_t item, bool search_active) {
+    return item == (search_active ? 4 : 3);
+}
+
+bool is_sort_option(uint8_t item, bool search_active) {
     return item == (search_active ? 3 : 2);
+}
+
+const char *sort_label(hub_sort::Mode mode) {
+    switch (mode) {
+        case hub_sort::MOST_INSTALLED: return "Most Installed";
+        case hub_sort::TRENDING: return "Trending (7 Days)";
+        case hub_sort::NEW_TO_HUB: return "New to the Hub";
+        case hub_sort::ALPHABETICAL: return "A-Z";
+        default: return "Recently Updated";
+    }
 }
 
 const contextual_ui::Actions &detail_actions(bool can_open) {
@@ -291,6 +311,73 @@ bool clear_search(char *query, size_t query_size) {
     if (!query || query_size == 0 || !query[0]) return false;
     query[0] = 0;
     return true;
+}
+
+SearchOutcome submit_search(char *query, size_t query_size, const char *edited, bool accepted) {
+    if (!query || !query_size || !edited || !accepted) return SEARCH_CANCELLED;
+    commit_search(query, query_size, edited, true);
+    return query[0] ? SEARCH_RESULTS : SEARCH_CLEARED;
+}
+
+static bool contains_ignore_case(const char *haystack, const char *query) {
+    const size_t length = strlen(query);
+    for (size_t i = 0; haystack[i]; ++i) {
+        size_t j = 0;
+        while (j < length && haystack[i + j] &&
+               tolower(static_cast<unsigned char>(haystack[i + j])) ==
+               tolower(static_cast<unsigned char>(query[j]))) ++j;
+        if (j == length) return true;
+    }
+    return length == 0;
+}
+
+bool matches_search(const hub_catalog::HubEntry &entry, const char *query) {
+    if (!query || !query[0]) return true;
+    const char *basename = strrchr(entry.pkg, '/');
+    basename = basename ? basename + 1 : entry.pkg;
+    return contains_ignore_case(entry.name, query) || contains_ignore_case(entry.author, query) ||
+           contains_ignore_case(entry.kind, query) || contains_ignore_case(entry.what, query) ||
+           contains_ignore_case(basename, query) || contains_ignore_case(entry.version, query);
+}
+
+void format_browser_title(uint8_t category, hub_sort::Mode mode, bool catalogue_order,
+                          const char *search, char *output, size_t output_size) {
+    if (!output || !output_size) return;
+    if (search && search[0]) {
+        snprintf(output, output_size, "Search: %s", search);
+        return;
+    }
+    static const char *const names[CATEGORY_COUNT] = {
+        "All", "Synths", "Groove", "Drums", "Trackers", "Chords+",
+    };
+    const char *order = "Updated";
+    switch (mode) {
+        case hub_sort::MOST_INSTALLED: order = "Most Installed"; break;
+        case hub_sort::TRENDING: order = "Trending"; break;
+        case hub_sort::NEW_TO_HUB: order = "New to Hub"; break;
+        case hub_sort::ALPHABETICAL: order = "A-Z"; break;
+        default: break;
+    }
+    if (catalogue_order) order = "Catalogue order";
+    snprintf(output, output_size, "%s %s", category < CATEGORY_COUNT ? names[category] : names[0], order);
+}
+
+BrowserHeaderLayout browser_header_layout(const char *title, uint16_t count) {
+    // Reserve the widest digits for this list's counter so the title does not
+    // change size or lose the counter when scrolling into double/triple digits.
+    unsigned digits = 1;
+    for (uint16_t n = count; n >= 10; n /= 10) ++digits;
+    char widest[12]{};
+    memset(widest, '4', digits * 2 + 1);
+    widest[digits] = '/';
+    const int status_width = ui_type::text_width(inspector_fonts::Barlow15, widest);
+    const int available = ui_present::browser_title_width(status_width);
+    const int large = ui_type::text_width(inspector_fonts::Barlow18, title);
+    const int small = ui_type::text_width(inspector_fonts::Barlow15, title);
+    if (large <= available) return {false, true};
+    if (small <= available) return {true, true};
+    if (large <= ui_present::browser_title_width(0)) return {false, false};
+    return {true, false}; // Long search terms are fitted by the renderer.
 }
 
 const char *category_name(uint8_t category) { return category < CATEGORY_COUNT ? CATEGORY_NAMES[category] : ""; }

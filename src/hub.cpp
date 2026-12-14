@@ -5,7 +5,6 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <ctype.h>
 #include <mbedtls/sha256.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +22,7 @@
 #include "hub_cache_validation.h"
 #include "hub_catalog.h"
 #include "hub_security.h"
+#include "hub_sort.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
 #include "search_ui.h"
@@ -95,6 +95,9 @@ struct HubTransferUi {
 // Filtered view indices for the active category
 static uint16_t view_idx[MAX_ENTRIES];
 static uint8_t browse_index[MAX_ENTRIES];
+static hub_sort::Order sorted_order;
+static hub_sort::Mode sort_mode = hub_sort::RECENTLY_UPDATED;
+static bool sort_memory_failure = false;
 static uint16_t browse_index_count = 0;
 static uint32_t browse_index_generation = 0;
 static bool browse_index_valid = false;
@@ -107,6 +110,8 @@ static bool installable_only = hub_availability::DEFAULT_INSTALLABLE_ONLY;
 static char search_q[24] = "";
 
 static void invalidate_browse_index() {
+    sorted_order.invalidate();
+    sort_memory_failure = false;
     browse_index_count = 0;
     browse_index_generation = 0;
     browse_index_valid = false;
@@ -1241,21 +1246,8 @@ static bool fetch_catalog() {
     return true;
 }
 
-static bool ci_contains(const char *hay, const char *needle) {
-    if (!needle[0]) return true;
-    size_t nl = strlen(needle);
-    for (size_t i = 0; hay[i]; i++) {
-        size_t j = 0;
-        while (j < nl && hay[i + j] && tolower((unsigned char)hay[i + j]) == tolower((unsigned char)needle[j])) j++;
-        if (j == nl) return true;
-    }
-    return false;
-}
-
 static bool entry_matches_search(const HubEntry &entry) {
-    return !search_q[0] || ci_contains(entry.name, search_q) ||
-           ci_contains(entry.author, search_q) || ci_contains(entry.kind, search_q) ||
-           ci_contains(entry.what, search_q);
+    return hub_ui::matches_search(entry, search_q);
 }
 
 static bool refresh_search_index() {
@@ -1320,13 +1312,71 @@ static bool refresh_search_index() {
     return true;
 }
 
+// Collect the selected sort's keys in one sequential pass, then release the
+// temporary workspace. Filtering and category changes reuse the raw order.
+static hub_sort::BuildResult build_sort_order(hub_sort::Mode mode) {
+    if (!browse_index_valid) return hub_sort::BUILT;  // preference for a future catalogue
+    if (!browse_index_sd) {
+        if (!ram_entries || browse_index_count != ram_count) {
+            fail_validated_cache_access();
+            return hub_sort::READ_FAILED;
+        }
+        if (sorted_order.valid(mode, browse_index_count)) return hub_sort::BUILT;
+        return sorted_order.build(mode, browse_index_count,
+            [](uint16_t i, HubRecord *record) { *record = ram_entries[i]; return true; });
+    }
+    CacheInfo cache;
+    const char *path = nullptr;
+    if (!current_validated_cache(&path, &cache) || !current_sd_browse_index(cache)) {
+        fail_validated_cache_access();
+        return hub_sort::READ_FAILED;
+    }
+    if (sorted_order.valid(mode, browse_index_count)) return hub_sort::BUILT;
+    File file = SD.open(path, FILE_READ);
+    const bool legacy = cache.format == CACHE_HUB2;
+    if (!file || !file.seek(legacy ? sizeof(Hub2Header) : sizeof(Hub3Header))) {
+        if (file) file.close();
+        fail_validated_cache_access();
+        return hub_sort::READ_FAILED;
+    }
+    const hub_sort::BuildResult result = sorted_order.build(mode, browse_index_count,
+        [&](uint16_t, HubRecord *record) {
+            if (legacy) {
+                return file.read(reinterpret_cast<uint8_t *>(&record->entry), sizeof(HubEntry)) ==
+                           sizeof(HubEntry) && valid_core_entry(record->entry);
+            }
+            return file.read(reinterpret_cast<uint8_t *>(record), sizeof(HubRecord)) ==
+                       sizeof(HubRecord) && valid_core_entry(record->entry) &&
+                   hub_catalog::valid_hub3_record(*record, cache.hub3.strings_size);
+        });
+    file.close();
+    if (result == hub_sort::READ_FAILED) fail_validated_cache_access();
+    return result;
+}
+
+static void sort_notice(const char *message, const char *detail) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Sort By");
+    ui_present::instrument_body_line(39, message, ui_present::COLOR_WARNING);
+    ui_present::fitted_text(inspector_fonts::Barlow15, 8, 69, 224, detail,
+                            ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+    lcd.endWrite();
+    ui::wait_released();
+    while (!ui::read_key()) delay(20);
+    ui::wait_released();
+}
+
 static void apply_browse_index(CatId cat) {
     total_entries = 0;
     view_count = 0;
     memset(cat_counts, 0, sizeof(cat_counts));
     if (!browse_index_valid) return;
     total_entries = browse_index_count;
-    for (uint16_t i = 0; i < browse_index_count; ++i) {
+    const bool sorted = sorted_order.valid(sort_mode, browse_index_count);
+    for (uint16_t position = 0; position < browse_index_count; ++position) {
+        const uint16_t i = sorted ? sorted_order.at(position) : position;
         const uint8_t flags = browse_index[i];
         if (!hub_browse_index::included(flags, CAT_ALL, installable_only, search_q[0]))
             continue;
@@ -1335,6 +1385,25 @@ static void apply_browse_index(CatId cat) {
         cat_counts[entry_cat]++;
         if (cat == CAT_ALL || entry_cat == cat) view_idx[view_count++] = i;
     }
+}
+
+static void refresh_sorted_view(CatId cat) {
+    if (!refresh_search_index()) {
+        fail_validated_cache_access();
+        return;
+    }
+    if (!sort_memory_failure) {
+        const hub_sort::BuildResult result = build_sort_order(sort_mode);
+        if (result == hub_sort::READ_FAILED) {
+            sort_notice("Could not read catalogue", "Update catalogue or check SD card.");
+            return;
+        }
+        if (result == hub_sort::NO_MEMORY) {
+            sort_memory_failure = true;
+            sort_notice("Not enough memory to sort", "Using catalogue order for now.");
+        }
+    }
+    apply_browse_index(cat);
 }
 
 static void establish_ram_browse_index() {
@@ -1358,16 +1427,17 @@ static void establish_ram_browse_index() {
 
 static void rebuild_view(CatId cat) {
     if (browse_index_valid && !browse_index_sd) {
-        if (refresh_search_index()) apply_browse_index(cat);
+        refresh_sorted_view(cat);
         return;
     }
     CacheInfo cache;
     const char *cache_path = nullptr;
     if (current_validated_cache(&cache_path, &cache) && current_sd_browse_index(cache)) {
-        if (refresh_search_index()) apply_browse_index(cat);
+        refresh_sorted_view(cat);
         return;
     }
 
+    invalidate_browse_index();
     cache_path = usable_cache_path(&cache, browse_index);
     if (cache_path) {
         release_ram_storage();
@@ -1377,12 +1447,12 @@ static void rebuild_view(CatId cat) {
         browse_index_valid = true;
         browse_index_search[0] = 0;
         validated_cache.establish(cache_path, cache, browse_index_generation);
-        if (refresh_search_index()) apply_browse_index(cat);
+        refresh_sorted_view(cat);
         return;
     }
     if (!browse_index_valid || browse_index_sd || browse_index_count != ram_count)
         establish_ram_browse_index();
-    if (refresh_search_index()) apply_browse_index(cat);
+    refresh_sorted_view(cat);
 }
 
 static bool read_selection(int raw_idx, DownloadSelection *out) {
@@ -1492,7 +1562,11 @@ static void draw_options_menu(const hub_ui::OptionsState &state) {
                       row * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool selected = item == state.selection;
         ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT,
-                             hub_ui::option_label(item, search_active), selected);
+                             hub_ui::option_label(item, search_active), selected,
+                             ui_present::ICON_NONE,
+                             hub_ui::is_sort_option(item, search_active)
+                                 ? (sort_memory_failure ? "Catalogue order" : hub_ui::sort_label(sort_mode))
+                                 : nullptr);
         if (hub_ui::is_filter_option(item, search_active)) {
             const uint16_t color = selected ? ui_present::COLOR_SELECTED_TEXT
                                             : ui_present::COLOR_PALE_ORANGE;
@@ -1522,14 +1596,12 @@ static void update_catalogue(CatId cat) {
     rebuild_view(cat);
 }
 
-static bool search_firmware(CatId cat) {
+static hub_ui::SearchOutcome search_firmware() {
     char editing[sizeof search_q];
     snprintf(editing, sizeof editing, "%s", search_q);
-    if (!prompt_text("Search Firmware", "Names, authors and descriptions", "SEARCH",
-                     editing, sizeof editing, false)) return false;
-    hub_ui::commit_search(search_q, sizeof search_q, editing, true);
-    rebuild_view(cat);
-    return true;
+    const bool accepted = prompt_text("Search Firmware", "Names, versions and descriptions", "SEARCH",
+                                      editing, sizeof editing, false);
+    return hub_ui::submit_search(search_q, sizeof search_q, editing, accepted);
 }
 
 static void clear_search(CatId cat) {
@@ -1557,6 +1629,80 @@ static void toggle_firmware_filter(CatId cat) {
     rebuild_view(cat);
 }
 
+static void draw_sort_menu(const hub_ui::ListState &state) {
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Sort By");
+    for (uint8_t row = 0; row < hub_ui::OPTIONS_VISIBLE_ROWS; ++row) {
+        const uint16_t item = state.first_visible + row;
+        if (item >= hub_sort::MODE_COUNT) break;
+        const int y = hub_ui::BROWSER_LIST_Y +
+                      row * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
+        const bool selected = item == state.selection;
+        ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT,
+                             hub_ui::sort_label(static_cast<hub_sort::Mode>(item)), selected);
+        if (item == sort_mode && !sort_memory_failure) {
+            const uint16_t color = selected ? ui_present::COLOR_SELECTED_TEXT
+                                            : ui_present::COLOR_PALE_ORANGE;
+            lcd.drawLine(214, y + 12, 217, y + 15, color);
+            lcd.drawLine(217, y + 15, 222, y + 8, color);
+        }
+        if (!selected) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
+                                        ui_present::COLOR_TEAL_DIVIDER);
+    }
+    if (hub_ui::has_above(state))
+        lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
+    if (hub_ui::has_below(state, hub_sort::MODE_COUNT, hub_ui::OPTIONS_VISIBLE_ROWS))
+        lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
+    ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_OPTIONS));
+    lcd.endWrite();
+}
+
+static bool choose_sort_order(CatId cat) {
+    hub_ui::ListState state;
+    state.selection = static_cast<uint16_t>(sort_mode);
+    if (state.selection >= hub_ui::OPTIONS_VISIBLE_ROWS)
+        state.first_visible = state.selection - hub_ui::OPTIONS_VISIBLE_ROWS + 1;
+    draw_sort_menu(state);
+    ui::wait_released();
+    for (;;) {
+        const int key = ui::read_key();
+        if (!key) { delay(15); continue; }
+        const hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, key);
+        if (input == hub_ui::INPUT_BACK) {
+            ui::wait_released();
+            return false;
+        }
+        if (input == hub_ui::INPUT_UP || input == hub_ui::INPUT_DOWN) {
+            if (hub_ui::move_list(&state, hub_sort::MODE_COUNT,
+                                  input == hub_ui::INPUT_UP ? -1 : 1,
+                                  hub_ui::OPTIONS_VISIBLE_ROWS)) draw_sort_menu(state);
+            continue;
+        }
+        if (input != hub_ui::INPUT_SELECT) continue;
+        const hub_sort::Mode next = static_cast<hub_sort::Mode>(state.selection);
+        if (next == sort_mode && !sort_memory_failure) return true;
+        const hub_sort::BuildResult result = build_sort_order(next);
+        if (result != hub_sort::BUILT) {
+            if (result == hub_sort::NO_MEMORY)
+                sort_notice("Not enough memory to sort", "Previous order retained.");
+            else sort_notice("Could not read catalogue", "Update catalogue or check SD card.");
+            return false;
+        }
+        sort_mode = next;
+        sort_memory_failure = false;
+        Preferences prefs;
+        bool saved = false;
+        if (prefs.begin("fm1hub", false)) {
+            saved = prefs.putUChar("sort_order", static_cast<uint8_t>(sort_mode)) != 0;
+            prefs.end();
+        }
+        if (!saved) sort_notice("Could not save sort order", "Using this order until restart.");
+        apply_browse_index(cat);
+        return true;
+    }
+}
+
 static void configure_hub_wifi(CatId cat) {
     if (wifi_setup_ui()) {
         fetch_catalog();
@@ -1564,7 +1710,8 @@ static void configure_hub_wifi(CatId cat) {
     }
 }
 
-static void show_options(CatId cat) {
+// True requests the All-category results browser; false returns to the grid.
+static bool show_options(CatId cat) {
     bool search_active = search_q[0] != 0;
     hub_ui::OptionsState state = hub_ui::initial_options_state(search_active);
     draw_options_menu(state);
@@ -1580,7 +1727,7 @@ static void show_options(CatId cat) {
             &state, hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, key), search_active, &action);
         if (effect == hub_ui::OPTION_EFFECT_BACK) {
             ui::wait_released();
-            return;
+            return false;
         }
         if (effect == hub_ui::OPTION_EFFECT_REDRAW) {
             draw_options_menu(state);
@@ -1589,12 +1736,21 @@ static void show_options(CatId cat) {
         if (effect != hub_ui::OPTION_EFFECT_SELECT) continue;
         if (action == hub_ui::OPTION_ACTION_UPDATE_CATALOGUE) {
             update_catalogue(cat);
-        } else if (action == hub_ui::OPTION_ACTION_SEARCH_FIRMWARE) {
-            search_firmware(cat);
+        } else if (action == hub_ui::OPTION_ACTION_SEARCH_FIRMWARE ||
+                   action == hub_ui::OPTION_ACTION_EDIT_SEARCH) {
+            const hub_ui::SearchOutcome outcome = search_firmware();
+            if (outcome == hub_ui::SEARCH_RESULTS) return true;
+            if (outcome == hub_ui::SEARCH_CLEARED) {
+                rebuild_view(cat);
+                return false;
+            }
         } else if (action == hub_ui::OPTION_ACTION_CLEAR_SEARCH) {
             clear_search(cat);
-        } else if (action == hub_ui::OPTION_ACTION_EDIT_SEARCH) {
-            search_firmware(cat);
+        } else if (action == hub_ui::OPTION_ACTION_SORT_BY) {
+            if (choose_sort_order(cat)) {
+                ui::wait_released();
+                return false;
+            }
         } else if (action == hub_ui::OPTION_ACTION_TOGGLE_FILTER) {
             toggle_firmware_filter(cat);
         } else if (action == hub_ui::OPTION_ACTION_WIFI_SETTINGS) {
@@ -1620,14 +1776,16 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         snprintf(status, sizeof status, "0/0");
     }
     char title[64];
-    if (search_q[0]) hub_ui::format_hub_title(search_q, title, sizeof title);
-    else snprintf(title, sizeof title, "%s", hub_ui::category_name(cat));
-    ui_present::instrument_header(title, status);
+    hub_ui::format_browser_title(cat, sort_mode, sort_memory_failure, search_q, title, sizeof title);
+    const hub_ui::BrowserHeaderLayout layout = hub_ui::browser_header_layout(title, static_cast<uint16_t>(view_count));
+    ui_present::instrument_browser_header(title, layout.show_position ? status : nullptr, layout.compact);
 
     if (view_count == 0) {
         ui_present::instrument_body_line(38,
             total_entries == 0 ? "No catalog loaded." : "No matching firmwares.");
-        ui_present::instrument_body_line(64, "U updates; C toggles filter.", ui_present::COLOR_PALE_TEAL);
+        ui_present::instrument_body_line(64,
+            search_q[0] && total_entries > 0 ? "5 to search again; C filters." : "U updates; C toggles filter.",
+            ui_present::COLOR_PALE_TEAL);
         ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_BROWSER));
         lcd.endWrite();
         return;
@@ -2171,8 +2329,17 @@ static void browse_category(CatId cat) {
             draw_fw_browser(cat, state);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_SEARCH) {
-            search_firmware(cat);
-            state = hub_ui::ListState{};
+            const hub_ui::SearchOutcome outcome = search_firmware();
+            if (outcome == hub_ui::SEARCH_CLEARED) {
+                rebuild_view(CAT_ALL);
+                ui::wait_released();
+                return;
+            }
+            if (outcome == hub_ui::SEARCH_RESULTS) {
+                cat = CAT_ALL;
+                rebuild_view(cat);
+                state = hub_ui::ListState{};
+            }
             draw_fw_browser(cat, state);
             ui::wait_released();
         } else if (view_count > 0) {
@@ -2198,8 +2365,10 @@ static void browse_category(CatId cat) {
 void run() {
     Preferences prefs;
     installable_only = hub_availability::DEFAULT_INSTALLABLE_ONLY;
+    sort_mode = hub_sort::RECENTLY_UPDATED;
     if (prefs.begin("fm1hub", true)) {
         installable_only = prefs.getBool("installable", installable_only);
+        sort_mode = hub_sort::preference(prefs.getUChar("sort_order", sort_mode));
         prefs.end();
     }
     invalidate_validated_cache();
@@ -2235,11 +2404,13 @@ void run() {
             help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES));
             draw_category_menu(cat_sel);
         } else if (input == hub_ui::INPUT_OPTIONS) {
-            show_options((CatId)cat_sel);
+            if (show_options((CatId)cat_sel)) browse_category(CAT_ALL);
             draw_category_menu(cat_sel);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_SEARCH) {
-            search_firmware((CatId)cat_sel);
+            const hub_ui::SearchOutcome outcome = search_firmware();
+            if (outcome == hub_ui::SEARCH_RESULTS) browse_category(CAT_ALL);
+            else if (outcome == hub_ui::SEARCH_CLEARED) rebuild_view((CatId)cat_sel);
             draw_category_menu(cat_sel);
             ui::wait_released();
         } else if (input == hub_ui::INPUT_LEFT) {
