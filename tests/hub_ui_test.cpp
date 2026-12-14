@@ -89,21 +89,18 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, ';') == hub_ui::INPUT_UP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, '.') == hub_ui::INPUT_DOWN);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'U') == hub_ui::INPUT_UPDATE);
-    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'C') == hub_ui::INPUT_CHIP);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'C') == hub_ui::INPUT_FILTER);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'W') == hub_ui::INPUT_WIFI);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, 'i') == hub_ui::INPUT_HELP);
     return true;
 }
 
 bool options_geometry_labels_and_filter_wording() {
-    static const char *const NEW_LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
-        "Update Catalogue", "Search Firmware", "Show All Firmware", "Wi-Fi Settings", "Help",
-    };
-    static const char *const ALL_LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
-        "Update Catalogue", "Search Firmware", "Show New Only", "Wi-Fi Settings", "Help",
+    static const char *const LABELS[hub_ui::OPTIONS_ITEM_COUNT_IDLE] = {
+        "Update Catalogue", "Search Firmware", "Installable Only", "Wi-Fi Settings", "Help",
     };
     static const char *const SEARCH_LABELS[hub_ui::OPTIONS_ITEM_COUNT_SEARCH] = {
-        "Update Catalogue", "Clear Search", "Edit Search", "Show All Firmware", "Wi-Fi Settings", "Help",
+        "Update Catalogue", "Clear Search", "Edit Search", "Installable Only", "Wi-Fi Settings", "Help",
     };
     CHECK(hub_ui::BROWSER_LIST_Y +
               hub_ui::OPTIONS_VISIBLE_ROWS * hub_ui::BROWSER_ROW_HEIGHT +
@@ -112,18 +109,22 @@ bool options_geometry_labels_and_filter_wording() {
     CHECK(hub_ui::options_item_count(false) == 5);
     CHECK(hub_ui::options_item_count(true) == 6);
     for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_IDLE; ++item) {
-        CHECK(strcmp(hub_ui::option_label(item, true, false), NEW_LABELS[item]) == 0);
-        CHECK(strcmp(hub_ui::option_label(item, false, false), ALL_LABELS[item]) == 0);
+        CHECK(strcmp(hub_ui::option_label(item, false), LABELS[item]) == 0);
+        CHECK(hub_ui::is_filter_option(item, false) == (item == 2));
         CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
-                                  hub_ui::option_label(item, true, false)) <= 220);
-        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
-                                  hub_ui::option_label(item, false, false)) <= 220);
+                                  hub_ui::option_label(item, false)) <= (item == 2 ? 195 : 220));
     }
     for (uint8_t item = 0; item < hub_ui::OPTIONS_ITEM_COUNT_SEARCH; ++item) {
-        CHECK(strcmp(hub_ui::option_label(item, true, true), SEARCH_LABELS[item]) == 0);
+        CHECK(strcmp(hub_ui::option_label(item, true), SEARCH_LABELS[item]) == 0);
+        CHECK(hub_ui::is_filter_option(item, true) == (item == 3));
         CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
-                                  hub_ui::option_label(item, true, true)) <= 220);
+                                  hub_ui::option_label(item, true)) <= (item == 3 ? 195 : 220));
     }
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(true), 2), "OPEN") == 0);
+    CHECK(contextual_ui::action_label(hub_ui::detail_actions(false), 2) == nullptr);
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(false), 0), "BACK") == 0);
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(false), 1), "HELP") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "Get from developer; SD install") <= 224);
     return true;
 }
 
@@ -181,7 +182,7 @@ bool options_navigation_and_action_dispatch() {
     static const Shortcut SHORTCUTS[] = {
         {hub_ui::INPUT_UPDATE, hub_ui::OPTION_ACTION_UPDATE_CATALOGUE},
         {hub_ui::INPUT_SEARCH, hub_ui::OPTION_ACTION_SEARCH_FIRMWARE},
-        {hub_ui::INPUT_CHIP, hub_ui::OPTION_ACTION_TOGGLE_FILTER},
+        {hub_ui::INPUT_FILTER, hub_ui::OPTION_ACTION_TOGGLE_FILTER},
         {hub_ui::INPUT_WIFI, hub_ui::OPTION_ACTION_WIFI_SETTINGS},
         {hub_ui::INPUT_HELP, hub_ui::OPTION_ACTION_HELP},
     };
@@ -306,6 +307,9 @@ bool transfer_stage_transitions_and_wording() {
 
     view = hub_ui::transfer_presentation(
         hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_CONNECTING_HUB, 0, 0);
+    CHECK(strcmp(view.activity, "Connecting securely to GitHub...") == 0);
+    view = hub_ui::transfer_presentation(
+        hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_CONNECTING_HUB, 0, 0);
     CHECK(strcmp(view.activity, "Connecting to Firmware Hub...") == 0);
     view = hub_ui::transfer_presentation(
         hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_DOWNLOADING, 512, 1024);
@@ -360,6 +364,12 @@ bool transfer_cancellation_and_failure_presentation() {
     view = hub_ui::transfer_presentation(
         hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_FAILED, 0, 0);
     CHECK(strcmp(view.activity, "Catalogue update failed.") == 0);
+    CHECK(hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_FAILED));
+    CHECK(hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_CANCELLED));
+    CHECK(!hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_CONNECTING_HUB));
+    CHECK(!hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_DOWNLOADING));
+    CHECK(!hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_FINALISING));
+    CHECK(!hub_ui::transfer_requires_acknowledgement(hub_ui::TRANSFER_COMPLETE));
     return true;
 }
 

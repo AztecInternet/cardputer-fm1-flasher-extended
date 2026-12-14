@@ -20,3 +20,5 @@ bool sd_mount_read_only();
 SdReadOnlyMountStatus sd_mount_read_only_status();
 // A mounted card that still answers, or one mounted now.
 bool sd_ready();
+// Changes whenever the SD/FAT stack is remounted, including failed remounts.
+uint32_t sd_mount_generation();

@@ -1,11 +1,19 @@
 #include "hub_catalog.h"
+#include "hub_availability.h"
+#include "hub_browse_index.h"
+#include "hub_cache_promotion.h"
+#include "hub_cache_session.h"
+#include "hub_cache_validation.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #include <fstream>
+#include <algorithm>
 #include <limits>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -20,6 +28,122 @@ struct ParseStats {
     uint32_t normalized_bytes = 0;
     uint32_t stored_bytes = 0;
     uint32_t tag_only_without_asset_pkg = 0;
+};
+
+void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {
+    const uint8_t *bytes = static_cast<const uint8_t *>(data);
+    output->insert(output->end(), bytes, bytes + length);
+}
+
+void append_string(std::vector<uint8_t> *output, const char *value) {
+    if (!value || !value[0]) return;
+    append_bytes(output, value, strlen(value) + 1);
+}
+
+bool cached_string_valid(const std::vector<uint8_t> &image,
+                         const hub_catalog::Hub3Header &header, uint16_t offset) {
+    if (offset == hub_catalog::NO_STRING) return true;
+    if (offset >= header.strings_size) return false;
+    const size_t base = hub_catalog::hub3_records_end(header);
+    for (size_t index = base + offset; index < base + header.strings_size; ++index)
+        if (image[index] == 0) return true;
+    return false;
+}
+
+bool valid_hub3_image(const std::vector<uint8_t> &image) {
+    if (image.size() < sizeof(hub_catalog::Hub3Header)) return false;
+    hub_catalog::Hub3Header header{};
+    memcpy(&header, image.data(), sizeof header);
+    if (!hub_catalog::valid_hub3_header(header, static_cast<uint32_t>(image.size()))) return false;
+    for (uint32_t index = 0; index < header.count; ++index) {
+        hub_catalog::HubRecord record{};
+        const size_t offset = sizeof header + index * sizeof record;
+        memcpy(&record, image.data() + offset, sizeof record);
+        if (!hub_catalog::valid_hub3_record(record, header.strings_size) ||
+            !cached_string_valid(image, header, record.metadata.repo_offset) ||
+            !cached_string_valid(image, header, record.metadata.tag_offset) ||
+            !cached_string_valid(image, header, record.metadata.release_offset) ||
+            !cached_string_valid(image, header, record.metadata.asset_pkg_offset)) return false;
+    }
+    return true;
+}
+
+bool build_fixture_hub3(std::vector<uint8_t> *image,
+                        std::vector<hub_catalog::HubRecord> *records,
+                        std::vector<uint8_t> *strings) {
+    if (!image || !records || !strings) return false;
+    std::ifstream input("/tmp/fwh-catalog.json");
+    if (!input.good()) return false;
+    hub_catalog::Parser parser;
+    parser.reset();
+    char error[128] = {};
+    std::string line;
+    while (std::getline(input, line)) {
+        hub_catalog::ParsedEntry entry;
+        const hub_catalog::ConsumeResult result = parser.consume_line(
+            line.c_str(), &entry, error, sizeof error);
+        if (result == hub_catalog::CONSUME_ERROR) return false;
+        if (result != hub_catalog::CONSUME_ENTRY) continue;
+        if ((entry.record.metadata.flags & hub_catalog::META_RELEASE_PRESENT) &&
+            hub_catalog::canonical_release(entry.repo, entry.tag, entry.release))
+            entry.record.metadata.flags |= hub_catalog::META_RELEASE_DERIVED;
+        if (strings->size() >= hub_catalog::NO_STRING ||
+            !hub_catalog::assign_string_offsets(
+                &entry, static_cast<uint16_t>(strings->size()), nullptr)) return false;
+        append_string(strings, entry.repo);
+        append_string(strings, entry.tag);
+        if (!(entry.record.metadata.flags & hub_catalog::META_RELEASE_DERIVED))
+            append_string(strings, entry.release);
+        append_string(strings, entry.asset_pkg);
+        records->push_back(entry.record);
+    }
+    if (!parser.finish(error, sizeof error) || records->empty() ||
+        records->size() > hub_catalog::MAX_ENTRIES ||
+        strings->size() >= hub_catalog::NO_STRING) return false;
+    const hub_catalog::Hub3Header header{
+        hub_catalog::HUB3_MAGIC, hub_catalog::HUB3_VERSION,
+        sizeof(hub_catalog::Hub3Header), sizeof(hub_catalog::HubRecord),
+        hub_catalog::MAX_ENTRIES, static_cast<uint32_t>(records->size()),
+        static_cast<uint32_t>(strings->size()), hub_catalog::HUB3_COMPLETE, 0, 0};
+    append_bytes(image, &header, sizeof header);
+    append_bytes(image, records->data(), records->size() * sizeof((*records)[0]));
+    append_bytes(image, strings->data(), strings->size());
+    return true;
+}
+
+struct PromotionFile {
+    bool valid = false;
+    bool hub3 = false;
+    int identity = 0;
+};
+
+struct PromotionFilesystem {
+    std::map<std::string, PromotionFile> files;
+    bool fail_install_rename = false;
+    bool corrupt_after_install = false;
+
+    bool valid_hub3(const char *path) {
+        auto file = files.find(path);
+        return file != files.end() && file->second.valid && file->second.hub3;
+    }
+    bool valid(const char *path) {
+        auto file = files.find(path);
+        return file != files.end() && file->second.valid;
+    }
+    bool exists(const char *path) { return files.count(path) != 0; }
+    bool remove(const char *path) { return files.erase(path) != 0; }
+    bool rename(const char *from, const char *to) {
+        auto source = files.find(from);
+        if (source == files.end() || files.count(to)) return false;
+        if (fail_install_rename && strcmp(from, "/temp") == 0 &&
+            strcmp(to, "/active") == 0) return false;
+        PromotionFile moved = source->second;
+        files.erase(source);
+        if (corrupt_after_install && strcmp(from, "/temp") == 0 &&
+            strcmp(to, "/active") == 0) moved.valid = false;
+        files[to] = moved;
+        return true;
+    }
 };
 
 bool consume_lines(const char *const *lines, size_t count,
@@ -206,6 +330,22 @@ bool filters_external_packages_without_relaxing_package_bounds() {
     CHECK(consume_lines(EXTERNAL, sizeof EXTERNAL / sizeof EXTERNAL[0], nullptr, &stats));
     CHECK(stats.entries == 0);
 
+    static const char *const APPROVED_EXTERNAL[] = {
+        "{", " \"firmwares\": [", "  {", "   \"name\": \"OG Synth\",",
+        "   \"repo\": \"mikejohnsonbeats/OG-Synth-source\",",
+        "   \"devices\": [", "    \"m-vave-fm-1\"", "   ],",
+        "   \"pkg\": \"https://github.com/mikejohnsonbeats/OG-Synth-source/releases/download/v3.1.0/ogs-3.1.0.fwsc\",",
+        "   \"size\": 693780,",
+        "   \"sha256\": \"019fc7911123ed194100a2688773e455ec9286b9900bda6a151d40fbb554eafd\",",
+        "   \"asset\": \"870609443 2026-12-12T15:19:37Z\"",
+        "  }", " ]", "}",
+    };
+    hub_catalog::ParsedEntry approved;
+    CHECK(consume_lines(APPROVED_EXTERNAL,
+                        sizeof APPROVED_EXTERNAL / sizeof APPROVED_EXTERNAL[0], &approved));
+    CHECK(strcmp(approved.record.entry.pkg, "ogs-3.1.0.fwsc") == 0);
+    CHECK(approved.record.metadata.asset_id == 870609443ULL);
+
     static const char *const OVERSIZED_RELATIVE[] = {
         "{", " \"firmwares\": [", "  {", "   \"name\": \"Oversized package\",",
         "   \"devices\": [", "    \"m-vave-fm-1\"", "   ],",
@@ -277,48 +417,76 @@ bool cache_headers_offsets_and_legacy_layout() {
 
 bool complete_december_catalogue_structure() {
     struct ExternalFixtureEntry {
+        const char *firmware;
         const char *name_line;
+        const char *repo_line;
         const char *pkg_line;
         const char *size_line;
         const char *sha_line;
         const char *asset_line;
         const char *asset_pkg_line;
+        const char *normalized_pkg;
+        const char *display_name;
+        const char *repository;
+        uint64_t asset_id;
+        uint32_t size;
+        const char *sha256;
     };
     static const ExternalFixtureEntry EXTERNAL_FIXTURE_ENTRIES[] = {
         {
+            "Miku-FM",
             "   \"name\": \"Miku-FM\",",
+            "   \"repo\": \"MichaelAPerry/MIKU-FM1\",",
             "   \"pkg\": \"https://github.com/MichaelAPerry/MIKU-FM1/releases/download/v0.9/miku-fm-0.9.fwsc\",",
             "   \"size\": 612223,",
             "   \"sha256\": \"2b26a30b46fda4ed7aa7e1b13f33e93d9c822d6d33b39cbeb2d5375e638321b1\",",
             "   \"asset\": \"768115209 2026-11-19T15:01:15Z\",",
             "   \"assetPkg\": \"miku-fm-[\\\\d.]+\\\\.fwsc\",",
+            "miku-fm-0.9.fwsc", "Miku-FM", "MichaelAPerry/MIKU-FM1",
+            768115209ULL, 612223,
+            "2b26a30b46fda4ed7aa7e1b13f33e93d9c822d6d33b39cbeb2d5375e638321b1",
         },
         {
+            "FM-2000",
             "   \"name\": \"FM-2000\",",
+            "   \"repo\": \"Disorientator/fm2000\",",
             "   \"pkg\": \"https://github.com/Disorientator/fm2000/releases/download/v1.3.2/fm-2000-1.3.2.fwsc\",",
             "   \"size\": 487988,",
             "   \"sha256\": \"c928e6830ebf7a9db25e1424bb888a52aab881ea3d1156d80b3ca13a9ba9a248\",",
             "   \"asset\": \"871877442 2026-12-12T21:35:09Z\",",
             "   \"assetPkg\": \"fm-2000-[\\\\d.]+\\\\.fwsc\",",
+            "fm-2000-1.3.2.fwsc", "FM-2000", "Disorientator/fm2000",
+            871877442ULL, 487988,
+            "c928e6830ebf7a9db25e1424bb888a52aab881ea3d1156d80b3ca13a9ba9a248",
         },
         {
+            "OG Synth",
             "   \"name\": \"OG Synth\",",
+            "   \"repo\": \"mikejohnsonbeats/OG-Synth-source\",",
             "   \"pkg\": \"https://github.com/mikejohnsonbeats/OG-Synth-source/releases/download/v3.1.0/ogs-3.1.0.fwsc\",",
             "   \"size\": 693780,",
             "   \"sha256\": \"019fc7911123ed194100a2688773e455ec9286b9900bda6a151d40fbb554eafd\",",
             "   \"asset\": \"870609443 2026-12-12T15:19:37Z\",",
             "   \"assetPkg\": \"ogs-[\\\\d.]+\\\\.fwsc\",",
+            "ogs-3.1.0.fwsc", "OG Synth", "mikejohnsonbeats/OG-Synth-source",
+            870609443ULL, 693780,
+            "019fc7911123ed194100a2688773e455ec9286b9900bda6a151d40fbb554eafd",
         },
         {
+            "πToresQ",
             "   \"name\": \"πToresQ\",",
+            "   \"repo\": \"timomacquis/piToresQ-FM1-Public\",",
             "   \"pkg\": \"https://github.com/timomacquis/piToresQ-FM1-Public/releases/download/v0.1.2/toresq-0.1.2-public-skin-clair.fwsc\",",
             "   \"size\": 616059,",
             "   \"sha256\": \"a5ae2276a7a1f61c0827225df998ec19b728202089002a9d9f14b44349e283cf\",",
             "   \"asset\": \"865928028 2026-12-11T15:14:49Z\",",
             "   \"assetPkg\": \"toresq-[\\\\d.]+[\\\\w.-]*\\\\.fwsc\",",
+            "toresq-0.1.2-public-skin-clair.fwsc", "  ToresQ",
+            "timomacquis/piToresQ-FM1-Public", 865928028ULL, 616059,
+            "a5ae2276a7a1f61c0827225df998ec19b728202089002a9d9f14b44349e283cf",
         },
     };
-    static constexpr uint8_t ALL_EXTERNAL_FIELDS = 0x1F;
+    static constexpr uint8_t ALL_EXTERNAL_FIELDS = 0x3F;
 
     std::ifstream input("/tmp/fwh-catalog.json");
     CHECK(input.good());
@@ -338,11 +506,12 @@ bool complete_december_catalogue_structure() {
         }
         if (current_external >= 0) {
             const ExternalFixtureEntry &expected = EXTERNAL_FIXTURE_ENTRIES[current_external];
-            if (line == expected.pkg_line) external_fields[current_external] |= 1u << 0;
-            else if (line == expected.size_line) external_fields[current_external] |= 1u << 1;
-            else if (line == expected.sha_line) external_fields[current_external] |= 1u << 2;
-            else if (line == expected.asset_line) external_fields[current_external] |= 1u << 3;
-            else if (line == expected.asset_pkg_line) external_fields[current_external] |= 1u << 4;
+            if (line == expected.repo_line) external_fields[current_external] |= 1u << 0;
+            else if (line == expected.pkg_line) external_fields[current_external] |= 1u << 1;
+            else if (line == expected.size_line) external_fields[current_external] |= 1u << 2;
+            else if (line == expected.sha_line) external_fields[current_external] |= 1u << 3;
+            else if (line == expected.asset_line) external_fields[current_external] |= 1u << 4;
+            else if (line == expected.asset_pkg_line) external_fields[current_external] |= 1u << 5;
         }
 
         hub_catalog::ParsedEntry entry;
@@ -350,12 +519,23 @@ bool complete_december_catalogue_structure() {
         CHECK(result != hub_catalog::CONSUME_ERROR);
         if (result != hub_catalog::CONSUME_ENTRY) continue;
         for (size_t i = 0; i < sizeof EXTERNAL_FIXTURE_ENTRIES / sizeof EXTERNAL_FIXTURE_ENTRIES[0]; ++i) {
-            const char *name = EXTERNAL_FIXTURE_ENTRIES[i].name_line + strlen("   \"name\": \"");
-            const size_t name_length = strlen(EXTERNAL_FIXTURE_ENTRIES[i].name_line) -
-                                       strlen("   \"name\": \"") - strlen("\",");
-            if (strlen(entry.record.entry.name) == name_length &&
-                strncmp(entry.record.entry.name, name, name_length) == 0)
-                external_emitted[i] = true;
+            const ExternalFixtureEntry &expected = EXTERNAL_FIXTURE_ENTRIES[i];
+            if (strcmp(entry.record.entry.pkg, expected.normalized_pkg) != 0) continue;
+            external_emitted[i] = true;
+            if (strcmp(entry.record.entry.name, expected.display_name) != 0 ||
+                strcmp(entry.repo, expected.repository) != 0 ||
+                entry.record.metadata.asset_id != expected.asset_id ||
+                entry.record.entry.size != expected.size ||
+                strcmp(entry.record.entry.sha256, expected.sha256) != 0) {
+                fprintf(stderr,
+                        "FAIL restored firmware %s emitted with unexpected metadata: "
+                        "name='%s' repo='%s' asset=%llu size=%lu sha256='%s'\n",
+                        expected.firmware, entry.record.entry.name, entry.repo,
+                        static_cast<unsigned long long>(entry.record.metadata.asset_id),
+                        static_cast<unsigned long>(entry.record.entry.size),
+                        entry.record.entry.sha256);
+                return false;
+            }
         }
         ++stats.entries;
         if ((entry.record.metadata.flags & hub_catalog::META_RELEASE_PRESENT) &&
@@ -373,14 +553,306 @@ bool complete_december_catalogue_structure() {
     }
     CHECK(parser.finish(error, sizeof error));
     for (size_t i = 0; i < sizeof EXTERNAL_FIXTURE_ENTRIES / sizeof EXTERNAL_FIXTURE_ENTRIES[0]; ++i) {
-        CHECK(external_fields[i] == ALL_EXTERNAL_FIELDS);
-        CHECK(!external_emitted[i]);
+        if (external_fields[i] != ALL_EXTERNAL_FIELDS) {
+            fprintf(stderr, "FAIL restored firmware %s fixture fields: got 0x%02x expected 0x%02x\n",
+                    EXTERNAL_FIXTURE_ENTRIES[i].firmware, external_fields[i], ALL_EXTERNAL_FIELDS);
+            return false;
+        }
+        if (!external_emitted[i]) {
+            fprintf(stderr,
+                    "FAIL restored firmware %s was not emitted as normalized package '%s'\n",
+                    EXTERNAL_FIXTURE_ENTRIES[i].firmware,
+                    EXTERNAL_FIXTURE_ENTRIES[i].normalized_pkg);
+            return false;
+        }
     }
-    CHECK(stats.entries == 470);
-    CHECK(stats.normalized_bytes == 21949);
+    CHECK(stats.entries == 474);
+    CHECK(stats.normalized_bytes == 22158);
     CHECK(stats.stored_bytes >= stats.normalized_bytes);
     CHECK(stats.stored_bytes <= stats.normalized_bytes + 4 * stats.entries);
     CHECK(stats.tag_only_without_asset_pkg == 6);
+    return true;
+}
+
+bool complete_hub3_creation_offsets_and_validation() {
+    struct BufferedPositionModel {
+        uint32_t logical_position = 0;
+        uint32_t persisted_size = 0;
+        void write(size_t bytes) { logical_position += static_cast<uint32_t>(bytes); }
+    } buffered;
+    buffered.write(strlen("owner/repository") + 1);
+    CHECK(buffered.persisted_size == 0);
+    CHECK(buffered.logical_position == strlen("owner/repository") + 1);
+
+    std::vector<uint8_t> image;
+    std::vector<hub_catalog::HubRecord> records;
+    std::vector<uint8_t> strings;
+    CHECK(build_fixture_hub3(&image, &records, &strings));
+    CHECK(records.size() == 474);
+    CHECK(valid_hub3_image(image));
+
+    hub_catalog::Hub3Header header{};
+    memcpy(&header, image.data(), sizeof header);
+    CHECK(header.count == records.size());
+    CHECK(header.strings_size == strings.size());
+    CHECK(image.size() == sizeof header + records.size() * sizeof(records[0]) + strings.size());
+    CHECK(hub_catalog::valid_hub3_record(records[255], header.strings_size));
+    CHECK(hub_catalog::valid_hub3_record(records[256], header.strings_size));
+    std::vector<uint8_t> browse_index(records.size());
+    struct ImageFile {
+        const std::vector<uint8_t> &data;
+        size_t cursor = 0;
+        size_t reads = 0;
+        bool seek(uint32_t position) {
+            if (position > data.size()) return false;
+            cursor = position;
+            return true;
+        }
+        size_t read(uint8_t *out, size_t count) {
+            ++reads;
+            if (count > data.size() - cursor) return 0;
+            memcpy(out, data.data() + cursor, count);
+            cursor += count;
+            return count;
+        }
+    } file{image};
+    hub_availability::RepositoryWindow repositories;
+    unsigned direct_count = 0;
+    for (size_t index = 0; index < records.size(); ++index) {
+        const hub_catalog::HubEntry &entry = records[index].entry;
+        uint8_t category = 5;
+        if (strcmp(entry.kind, "synth") == 0) category = 1;
+        else if (strcmp(entry.kind, "groove") == 0) category = 2;
+        else if (strcmp(entry.kind, "drums") == 0) category = 3;
+        else if (strcmp(entry.kind, "tracker") == 0) category = 4;
+        const auto &metadata = records[index].metadata;
+        char repo[97]{};
+        const uint32_t resume = sizeof header + (index + 1) * sizeof(records[0]);
+        CHECK(file.seek(resume));
+        if (hub_availability::has_asset_metadata(metadata)) {
+            CHECK(repositories.read(file, hub_catalog::hub3_records_end(header),
+                                    header.strings_size, metadata.repo_offset, resume, repo));
+            CHECK(file.cursor == resume);
+            CHECK(strcmp(repo, reinterpret_cast<const char *>(strings.data() + metadata.repo_offset)) == 0);
+        }
+        const bool direct = hub_availability::direct_download(entry, metadata, repo);
+        if (direct) ++direct_count;
+        browse_index[index] = hub_browse_index::base_flags(category, direct);
+    }
+    CHECK(browse_index.size() == 474);
+    CHECK(direct_count == 446);
+    CHECK(file.reads < 150);
+    for (uint8_t flags : browse_index)
+        CHECK((flags & hub_browse_index::CATEGORY_MASK) >= 1 &&
+              (flags & hub_browse_index::CATEGORY_MASK) <= 5);
+
+    const char *const expected_names[] = {"JamesOS", "ABYSS", "FM-2000", "OG Synth"};
+    bool found[sizeof expected_names / sizeof expected_names[0]] = {};
+    for (const hub_catalog::HubRecord &record : records) {
+        for (size_t index = 0; index < sizeof expected_names / sizeof expected_names[0]; ++index)
+            if (strcmp(record.entry.name, expected_names[index]) == 0) found[index] = true;
+    }
+    for (bool present : found) CHECK(present);
+
+    std::vector<uint8_t> corrupt = image;
+    hub_catalog::HubRecord corrupted_record{};
+    memcpy(&corrupted_record, corrupt.data() + sizeof header, sizeof corrupted_record);
+    corrupted_record.metadata.repo_offset = static_cast<uint16_t>(header.strings_size);
+    corrupted_record.metadata.flags |= hub_catalog::META_REPO_PRESENT;
+    memcpy(corrupt.data() + sizeof header, &corrupted_record, sizeof corrupted_record);
+    CHECK(!valid_hub3_image(corrupt));
+    return true;
+}
+
+bool safe_hub3_promotion_and_rollback() {
+    PromotionFilesystem filesystem;
+    filesystem.files["/active"] = {true, false, 1};
+    filesystem.files["/temp"] = {false, true, 2};
+    CHECK(!hub_cache_promotion::promote(
+        filesystem, "/temp", "/active", "/backup"));
+    CHECK(filesystem.files["/active"].identity == 1);
+
+    filesystem.files["/temp"] = {true, true, 2};
+    CHECK(hub_cache_promotion::promote(
+        filesystem, "/temp", "/active", "/backup"));
+    CHECK(filesystem.files["/active"].identity == 2);
+    CHECK(!filesystem.exists("/backup"));
+
+    filesystem.files["/temp"] = {true, true, 3};
+    filesystem.fail_install_rename = true;
+    CHECK(!hub_cache_promotion::promote(
+        filesystem, "/temp", "/active", "/backup"));
+    CHECK(filesystem.files["/active"].identity == 2);
+    CHECK(filesystem.files["/temp"].identity == 3);
+    CHECK(!filesystem.exists("/backup"));
+
+    filesystem.fail_install_rename = false;
+    filesystem.corrupt_after_install = true;
+    CHECK(!hub_cache_promotion::promote(
+        filesystem, "/temp", "/active", "/backup"));
+    CHECK(filesystem.files["/active"].identity == 2);
+    CHECK(filesystem.files["/active"].valid);
+    CHECK(!filesystem.exists("/backup"));
+    return true;
+}
+
+bool validated_cache_session_reuse_and_invalidation() {
+    struct SessionInfo {
+        uint32_t count = 0;
+        uint32_t strings_size = 0;
+    };
+
+    hub_cache_session::Session<SessionInfo> session;
+    const char *path = nullptr;
+    SessionInfo info;
+    CHECK(!session.get(1, &path, &info));
+
+    const SessionInfo validated{474, 24054};
+    session.establish("/fm1/hub_index.dat", validated, 7);
+    for (int redraw = 0; redraw < 100; ++redraw) {
+        path = nullptr;
+        info = SessionInfo{};
+        CHECK(session.get(7, &path, &info));
+        CHECK(strcmp(path, "/fm1/hub_index.dat") == 0);
+        CHECK(info.count == 474);
+        CHECK(info.strings_size == 24054);
+    }
+
+    CHECK(!session.get(8, &path, &info));
+    CHECK(!session.get(8, &path, &info));
+    session.establish("/fm1/hub_index.bak", SessionInfo{470, 22000}, 8);
+    CHECK(session.get(8, &path, &info));
+    CHECK(strcmp(path, "/fm1/hub_index.bak") == 0);
+    session.invalidate();
+    CHECK(!session.get(8, &path, &info));
+    return true;
+}
+
+bool buffered_string_pool_validation() {
+    struct BufferFile {
+        const std::vector<uint8_t> *bytes = nullptr;
+        size_t position = 0;
+        size_t maximum_read = std::numeric_limits<size_t>::max();
+        unsigned seeks = 0;
+        unsigned reads = 0;
+
+        bool seek(uint32_t offset) {
+            ++seeks;
+            if (!bytes || offset > bytes->size()) return false;
+            position = offset;
+            return true;
+        }
+        size_t read(uint8_t *output, size_t length) {
+            ++reads;
+            if (!bytes || position > bytes->size()) return 0;
+            const size_t available = bytes->size() - position;
+            const size_t count = std::min(length, std::min(available, maximum_read));
+            if (count) memcpy(output, bytes->data() + position, count);
+            position += count;
+            return count;
+        }
+    };
+
+    std::vector<uint8_t> pool(700, 'x');
+    pool[0] = 0;
+    pool[17] = 0;
+    pool[511] = 0;
+    pool[699] = 0;
+    BufferFile file{&pool};
+    hub_cache_validation::StringPoolSummary summary;
+    CHECK(hub_cache_validation::scan_string_pool(file, 0, pool.size(), &summary));
+    CHECK(file.seeks == 1);
+    CHECK(file.reads == 3);
+    CHECK(summary.has_nul);
+    CHECK(summary.final_nul == 699);
+    for (uint32_t offset = 0; offset <= UINT16_MAX; ++offset) {
+        const bool expected = offset == hub_catalog::NO_STRING || offset <= 699;
+        CHECK(hub_cache_validation::valid_string_offset(
+                  static_cast<uint16_t>(offset), hub_catalog::NO_STRING,
+                  pool.size(), summary) == expected);
+    }
+
+    std::vector<uint8_t> malformed(32, 'x');
+    BufferFile malformed_file{&malformed};
+    CHECK(hub_cache_validation::scan_string_pool(
+        malformed_file, 0, malformed.size(), &summary));
+    CHECK(!summary.has_nul);
+    CHECK(!hub_cache_validation::valid_string_offset(
+        0, hub_catalog::NO_STRING, malformed.size(), summary));
+    CHECK(hub_cache_validation::valid_string_offset(
+        hub_catalog::NO_STRING, hub_catalog::NO_STRING, malformed.size(), summary));
+
+    BufferFile short_file{&pool};
+    short_file.maximum_read = 100;
+    CHECK(!hub_cache_validation::scan_string_pool(
+        short_file, 0, pool.size(), &summary));
+    return true;
+}
+
+bool bounded_browse_index_category_switching() {
+    uint8_t index[hub_catalog::MAX_ENTRIES] = {};
+    for (uint16_t i = 0; i < hub_catalog::MAX_ENTRIES; ++i) {
+        const uint8_t category = static_cast<uint8_t>(1 + i % 5);
+        index[i] = hub_browse_index::base_flags(category, i % 7 == 0);
+        hub_browse_index::set_search_match(&index[i], i % 3 == 0);
+    }
+
+    auto count = [&](uint8_t category, bool installable_only, bool search_active) {
+        uint16_t result = 0;
+        for (uint16_t i = 0; i < hub_catalog::MAX_ENTRIES; ++i) {
+            if (hub_browse_index::included(
+                    index[i], category, installable_only, search_active)) ++result;
+        }
+        return result;
+    };
+
+    CHECK(sizeof index == 1024);
+    CHECK(count(0, false, false) == hub_catalog::MAX_ENTRIES);
+    CHECK(count(1, false, false) + count(2, false, false) +
+              count(3, false, false) + count(4, false, false) +
+              count(5, false, false) == hub_catalog::MAX_ENTRIES);
+    CHECK(count(0, true, false) == (hub_catalog::MAX_ENTRIES + 6) / 7);
+    hub_browse_index::set_available(&index[1], true);
+    CHECK(count(0, true, false) == (hub_catalog::MAX_ENTRIES + 6) / 7 + 1);
+    hub_browse_index::set_available(&index[1], false);
+    CHECK(count(0, true, false) == (hub_catalog::MAX_ENTRIES + 6) / 7);
+    CHECK(count(0, false, true) < count(0, false, false));
+    CHECK(count(3, true, true) <= count(3, false, true));
+    return true;
+}
+
+bool installable_only_policy() {
+    CHECK(hub_availability::DEFAULT_INSTALLABLE_ONLY);
+    hub_catalog::HubEntry entry{};
+    snprintf(entry.pkg, sizeof entry.pkg, "fw/example.fwsc");
+    hub_catalog::HubMetadata metadata{};
+    metadata.flags = hub_catalog::META_REPO_PRESENT | hub_catalog::META_ASSET_PRESENT |
+                     hub_catalog::META_ASSET_VALID;
+    metadata.repo_offset = 0;
+    metadata.asset_id = 123;
+    CHECK(hub_availability::direct_download(entry, metadata, "owner/repository"));
+    CHECK(!hub_availability::direct_download(entry, metadata, "https://example.com"));
+    metadata.asset_id = 0;
+    CHECK(!hub_availability::direct_download(entry, metadata, "owner/repository"));
+    metadata.asset_id = 123;
+    metadata.repo_offset = hub_catalog::NO_STRING;
+    CHECK(!hub_availability::direct_download(entry, metadata, "owner/repository"));
+    char path[128];
+    CHECK(hub_availability::local_path(entry, path, sizeof path));
+    CHECK(strcmp(path, "/fm1/firmware/example.fwsc") == 0);
+    char small[8];
+    CHECK(!hub_availability::local_path(entry, small, sizeof small));
+    snprintf(entry.pkg, sizeof entry.pkg, "../example.fwsc");
+    CHECK(!hub_availability::local_path(entry, path, sizeof path));
+    metadata.repo_offset = 0;
+    CHECK(!hub_availability::direct_download(entry, metadata, "owner/repository"));
+    uint8_t flags = hub_browse_index::base_flags(1, false);
+    CHECK(!hub_browse_index::included(flags, 0, true, false));
+    CHECK(hub_browse_index::included(flags, 0, false, false));
+    hub_browse_index::set_available(&flags, true);
+    CHECK(hub_browse_index::included(flags, 0, true, false));
+    hub_browse_index::set_search_match(&flags, false);
+    CHECK(!hub_browse_index::included(flags, 0, true, true));
     return true;
 }
 
@@ -392,6 +864,7 @@ void run(const char *name, bool (*test)()) {
 }  // namespace
 
 int main() {
+    run("installable-only availability policy", installable_only_policy);
     run("fixed layout and memory bounds", fixed_layout_and_memory_bounds);
     run("checked asset and date parsing", checked_asset_and_date_parsing);
     run("actual structure ignores nested duplicates", actual_structure_ignores_nested_duplicates);
@@ -399,6 +872,11 @@ int main() {
     run("external package filtering and package bounds", filters_external_packages_without_relaxing_package_bounds);
     run("cache headers offsets and legacy layout", cache_headers_offsets_and_legacy_layout);
     run("complete 13 December catalogue structure", complete_december_catalogue_structure);
+    run("complete HUB3 creation offsets and validation", complete_hub3_creation_offsets_and_validation);
+    run("safe HUB3 promotion and rollback", safe_hub3_promotion_and_rollback);
+    run("validated cache session reuse and invalidation", validated_cache_session_reuse_and_invalidation);
+    run("buffered string pool validation", buffered_string_pool_validation);
+    run("bounded browse index category switching", bounded_browse_index_category_switching);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

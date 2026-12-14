@@ -7,7 +7,7 @@ Includes: `new`, `sd_readonly_core.h`
 - L7: `namespace sdreadonly {`
 - L15: `class FirmwareCatalogOwner {`
 
-### `src/hub_catalog.cpp` (504 lines)
+### `src/hub_catalog.cpp` (551 lines)
 Includes: `hub_catalog.h`, `ctype.h`, `stdio.h`, `string.h`, `limits`
 - L9: `namespace hub_catalog {`
 - L12: `void set_error(char *error, size_t size, const char *message) {`
@@ -25,19 +25,19 @@ Includes: `hub_catalog.h`, `ctype.h`, `stdio.h`, `string.h`, `limits`
 - L168: `bool parse_added_date(const char *value, uint16_t *days) {`
 - L179: `bool parse_published_time(const char *value, uint32_t *utc_seconds) {`
 - L192: `bool canonical_release(const char *repo, const char *tag, const char *release) {`
-- L199: `bool valid_sha256(const char *value) {`
-- L206: `size_t stored_string_bytes(const ParsedEntry &entry) {`
-- L215: `bool assign_string_offsets(ParsedEntry *entry, uint16_t base_offset, uint16_t *end_offset) {`
-- L245: `uint32_t hub3_records_end(const Hub3Header &header) {`
-- L249: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size) {`
-- L255: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size) {`
-- L264: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size) {`
-- L288: `void Parser::reset() {`
-- L303: `void Parser::begin_entry() {`
-- L318: `bool Parser::finish_entry(ParsedEntry *entry, char *error, size_t error_size) {`
-- L496: `bool Parser::finish(char *error, size_t error_size) const {`
+- L228: `bool valid_sha256(const char *value) {`
+- L235: `size_t stored_string_bytes(const ParsedEntry &entry) {`
+- L244: `bool assign_string_offsets(ParsedEntry *entry, uint16_t base_offset, uint16_t *end_offset) {`
+- L274: `uint32_t hub3_records_end(const Hub3Header &header) {`
+- L278: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size) {`
+- L284: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size) {`
+- L293: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size) {`
+- L317: `void Parser::reset() {`
+- L332: `void Parser::begin_entry() {`
+- L347: `bool Parser::finish_entry(ParsedEntry *entry, char *error, size_t error_size) {`
+- L543: `bool Parser::finish(char *error, size_t error_size) const {`
 
-### `src/hub_catalog.h` (143 lines)
+### `src/hub_catalog.h` (146 lines)
 Includes: `stddef.h`, `stdint.h`
 - L6: `namespace hub_catalog {`
 - L17: `enum ChipCompat : uint8_t { CHIP_OLD = 0, CHIP_NEW = 1, CHIP_ANY = 2 };`
@@ -48,23 +48,23 @@ Includes: `stddef.h`, `stdint.h`
 - L64: `struct __attribute__((packed)) Hub2Header {`
 - L69: `struct __attribute__((packed)) Hub3Header {`
 - L82: `struct ParsedEntry {`
-- L91: `enum ConsumeResult : uint8_t {`
-- L98: `class Parser {`
-- L100: `void reset();`
-- L103: `bool finish(char *error, size_t error_size) const;`
-- L106: `enum ArrayField : uint8_t { ARRAY_NONE = 0, ARRAY_KIND, ARRAY_DEVICES };`
-- L121: `void begin_entry();`
-- L122: `bool finish_entry(ParsedEntry *entry, char *error, size_t error_size);`
-- L125: `bool parse_asset_id(const char *value, uint64_t *asset_id);`
-- L126: `bool parse_added_date(const char *value, uint16_t *days);`
-- L127: `bool parse_published_time(const char *value, uint32_t *utc_seconds);`
-- L128: `bool canonical_release(const char *repo, const char *tag, const char *release);`
-- L129: `bool valid_sha256(const char *value);`
-- L130: `size_t stored_string_bytes(const ParsedEntry &entry);`
-- L133: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size);`
-- L134: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size);`
-- L135: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size);`
-- L136: `uint32_t hub3_records_end(const Hub3Header &header);`
+- L92: `enum ConsumeResult : uint8_t {`
+- L99: `class Parser {`
+- L101: `void reset();`
+- L104: `bool finish(char *error, size_t error_size) const;`
+- L107: `enum ArrayField : uint8_t { ARRAY_NONE = 0, ARRAY_KIND, ARRAY_DEVICES };`
+- L122: `void begin_entry();`
+- L123: `bool finish_entry(ParsedEntry *entry, char *error, size_t error_size);`
+- L126: `bool parse_asset_id(const char *value, uint64_t *asset_id);`
+- L127: `bool parse_added_date(const char *value, uint16_t *days);`
+- L128: `bool parse_published_time(const char *value, uint32_t *utc_seconds);`
+- L129: `bool canonical_release(const char *repo, const char *tag, const char *release);`
+- L132: `bool valid_sha256(const char *value);`
+- L133: `size_t stored_string_bytes(const ParsedEntry &entry);`
+- L136: `bool valid_hub2_header(const Hub2Header &header, uint32_t file_size);`
+- L137: `bool valid_hub3_header(const Hub3Header &header, uint32_t file_size);`
+- L138: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size);`
+- L139: `uint32_t hub3_records_end(const Hub3Header &header);`
 
 ### `src/sd_firmware_browser_ui.cpp` (281 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
@@ -161,19 +161,38 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L272: `static const char *base_name(const char *name) {`
 - L277: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/hub_catalog_test.cpp` (404 lines)
-Includes: `hub_catalog.h`, `stdio.h`, `string.h`, `fstream`, `limits`, `string`
-- L18: `struct ParseStats {`
-- L58: `bool fixed_layout_and_memory_bounds() {`
-- L73: `bool checked_asset_and_date_parsing() {`
-- L93: `bool actual_structure_ignores_nested_duplicates() {`
-- L127: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
-- L196: `bool filters_external_packages_without_relaxing_package_bounds() {`
-- L233: `bool cache_headers_offsets_and_legacy_layout() {`
-- L278: `bool complete_december_catalogue_structure() {`
-- L279: `struct ExternalFixtureEntry {`
-- L387: `void run(const char *name, bool (*test)()) {`
-- L394: `int main() {`
+### `tests/hub_catalog_test.cpp` (882 lines)
+Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`, `algorithm`
+- L26: `struct ParseStats {`
+- L33: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
+- L38: `void append_string(std::vector<uint8_t> *output, const char *value) {`
+- L53: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
+- L114: `struct PromotionFile {`
+- L120: `struct PromotionFilesystem {`
+- L125: `bool valid_hub3(const char *path) {`
+- L129: `bool valid(const char *path) {`
+- L135: `bool rename(const char *from, const char *to) {`
+- L182: `bool fixed_layout_and_memory_bounds() {`
+- L197: `bool checked_asset_and_date_parsing() {`
+- L217: `bool actual_structure_ignores_nested_duplicates() {`
+- L251: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L320: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L373: `bool cache_headers_offsets_and_legacy_layout() {`
+- L418: `bool complete_december_catalogue_structure() {`
+- L419: `struct ExternalFixtureEntry {`
+- L577: `bool complete_hub3_creation_offsets_and_validation() {`
+- L578: `struct BufferedPositionModel {`
+- L601: `std::vector<uint8_t> browse_index(records.size());`
+- L602: `struct ImageFile {`
+- L606: `bool seek(uint32_t position) {`
+- L611: `size_t read(uint8_t *out, size_t count) {`
+- L667: `bool safe_hub3_promotion_and_rollback() {`
+- L699: `bool validated_cache_session_reuse_and_invalidation() {`
+- L700: `struct SessionInfo {`
+- L731: `bool buffered_string_pool_validation() {`
+- L732: `struct BufferFile {`
+- L739: `bool seek(uint32_t offset) {`
+- L745: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/sd_readonly_test.cpp` (402 lines)
 Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

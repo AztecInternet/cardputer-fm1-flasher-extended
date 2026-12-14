@@ -3,6 +3,7 @@
 #include <SPI.h>
 
 bool sd_ok;
+static uint32_t mount_generation;
 
 static bool mount_card() {
     static bool spi_started;
@@ -10,6 +11,7 @@ static bool mount_card() {
         SPI.begin(40, 39, 14, 12);  // SCK, MISO, MOSI, CS (Cardputer ADV)
         spi_started = true;
     }
+    ++mount_generation;
     SD.end();
     sd_ok = SD.begin(12, SPI, 20000000);
     return sd_ok;
@@ -41,3 +43,5 @@ bool sd_ready() {
     if (sd_ok && SD.exists("/fm1")) return true;
     return sd_mount();
 }
+
+uint32_t sd_mount_generation() { return mount_generation; }

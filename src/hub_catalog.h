@@ -81,6 +81,7 @@ struct __attribute__((packed)) Hub3Header {
 
 struct ParsedEntry {
     HubRecord record{};
+    char package_reference[257]{};
     char repo[97]{};
     char tag[97]{};
     char release[193]{};
@@ -126,6 +127,8 @@ bool parse_asset_id(const char *value, uint64_t *asset_id);
 bool parse_added_date(const char *value, uint16_t *days);
 bool parse_published_time(const char *value, uint32_t *utc_seconds);
 bool canonical_release(const char *repo, const char *tag, const char *release);
+bool github_release_asset_filename(const char *repo, const char *url,
+                                   char *filename, size_t filename_size);
 bool valid_sha256(const char *value);
 size_t stored_string_bytes(const ParsedEntry &entry);
 bool assign_string_offsets(ParsedEntry *entry, uint16_t base_offset,

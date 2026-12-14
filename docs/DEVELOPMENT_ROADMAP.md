@@ -10,14 +10,127 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r1`.
+- Current implemented development source: `9.0.0-r3`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
-- This revision retains creator-origin and offline-sort catalogue metadata only.
-  It does not implement GitHub networking, creator-hosted downloads, alternative
-  resolution, sorting controls, search navigation, catalogue throttling, UI
-  changes or installation changes.
-- Source implementation is present, but owner-run host tests, Cardputer ADV
+- This revision implements cache-first direct creator-origin firmware acquisition
+  through the GitHub release asset binary API. It does not implement release-tag
+  resolution, alternative package fallback, sorting controls, search navigation,
+  catalogue throttling or installation-authority changes.
+- Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
+  and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
+  compile metrics, not r2 measurements or physical acceptance evidence.
+- r2 source implementation is present, but owner-run r2 host tests, Cardputer ADV
   compilation, resource measurement and physical validation are unobserved.
+- The uncommitted r2 source now also corrects HUB3 catalogue finalisation to use
+  the temporary string file's logical write position rather than buffered filesystem
+  size metadata. Catalogue failures remain visible until acknowledged, and focused
+  regressions cover HUB3 string offsets, exact validation and fail-safe promotion.
+  It also retains the fully validated active catalogue descriptor and a bounded
+  one-byte-per-record browsing index. Category changes and the existing filter derive
+  their counts and raw indices from that index; navigation reads only visible records,
+  and a changed search performs one sequential record scan rather than another full
+  validation. The descriptor and index are invalidated on catalogue replacement, SD
+  remount/generation changes, RAM catalogue release and access failures. The development
+  identifier remains `9.0.0-r2`; validation is still pending.
+
+### Task 9.0.0-r3 — Installable Only browsing preference
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports the corrected r2 catalogue/navigation is fast and JamesOS, Felucca
+  and Miku-FM have been successfully downloaded and installed. No measured r2
+  timings or compile resource figures are supplied.
+- Replace the chip-based NEW/ALL filter with a persistent Installable Only
+  checkbox, default on. Retain the C shortcut; no change to installer compatibility.
+- Reuse the existing one-byte index. Determine direct acquisition from validated
+  repository/asset metadata and safe filename; read repositories through a bounded
+  256-byte window. Local-only entries with matching filename/size remain candidates;
+  verify their full SHA-256 before offering Open and again before installer handoff.
+- Unticking reveals informational entries marked Manual install, with descriptions,
+  developer/SD guidance and no Open action. No new cache format or heap allocation.
+- Sorting, direct search navigation, release-tag resolution and alternative sources
+  remain separate tasks. The original provisional r3 tag task is deferred to a
+  later revision number to distinguish this independently testable build from r2.
+- Owner validation: default/persistent checkbox, all categories and search counts,
+  manual-entry action gating, valid/corrupt local packages, responsiveness, existing
+  direct downloads and SD installer. Host tests do not establish physical behaviour.
+
+### Task 9.0.0-r2 — Direct creator-origin GitHub firmware acquisition
+
+**Status: IMPLEMENTED / VALIDATION PENDING**
+
+Implemented bounded scope:
+
+- Check an existing SD package against the catalogue's exact byte size and SHA-256
+  before Wi-Fi, time synchronization or TLS activity. A valid cache enters the
+  unchanged installer handoff without a network request.
+- Retain the selected HUB3 repository and checked 64-bit asset ID before releasing
+  catalogue allocations, then request
+  `https://api.github.com/repos/{owner}/{repo}/releases/assets/{asset_id}` with
+  `Accept: application/octet-stream`. Firmware Hub package URLs and release-tag
+  resolution are not used as fallbacks.
+- Follow at most three firmware redirects, separately from catalogue redirects,
+  and permit only exact HTTPS `api.github.com` and
+  `release-assets.githubusercontent.com` hosts. Reject credentials, explicit ports,
+  fragments, malformed and unrelated URLs; release each HTTP/TLS connection before
+  opening the redirected connection; preserve signed query parameters without
+  logging them.
+- Download into a sibling `.part`, enforce the catalogue size bound while streaming
+  through the existing 2 KiB buffer, require exact final size and SHA-256, then use
+  a recoverable destination/`.previous` rename sequence. Partial or invalid files
+  are never dispatched to the installer.
+- Keep HUB3 version and packed layouts unchanged. HUB2 retains offline browsing and
+  may use an already valid cached package, but cannot start a direct download because
+  it has no creator-origin metadata.
+- Strictly normalize approved GitHub release/download package URLs to safe `.fwsc`
+  basenames. The retained 13 December fixture now emits all 474 FM-1 entries,
+  restoring Miku-FM, FM-2000, OG Synth and πToresQ.
+- Add focused portable coverage for repository/API validation, trusted redirects,
+  cache-first acquisition policy, unavailable/rate-limited responses, filename
+  safety, origin URL normalization and the 474-entry fixture result. Update the
+  minimal firmware connection wording to identify secure GitHub access.
+- Preserve `APP_VERSION 0.2.0`, the 32 KiB loop stack, deferred catalogue allocation
+  release, no-SD behavior, all package/target/preflight validation, and the existing
+  `flasher::flash_path(..., SOURCE_FIRMWARE_HUB)` installation handoff.
+- Finalize HUB3 temporary catalogues from the logical string-stream position, retain
+  exact header/record/string validation before promotion, preserve or restore the
+  previous valid cache on failure, and keep catalogue failures on screen until the
+  user acknowledges them.
+- Reuse a fixed-size validated catalogue session descriptor for browser redraw and
+  selection. Directional navigation opens the established cache and reads only the
+  required visible records; catalogue replacement, SD remounts and access failures
+  invalidate the descriptor. Initial discovery, replacement and recovery perform
+  complete HUB2/HUB3 validation using sequential record reads and a bounded buffered
+  string-pool scan that rejects short reads and malformed offsets. A 1,024-byte
+  record index retains category, existing filter and current search-match state so
+  category/filter rebuilds require no catalogue scan; a changed query performs one
+  sequential record scan and reuses its match bits. No catalogue capacity, heap
+  allocation or loop-stack change is introduced, and Hub exit no longer rebuilds.
+
+Owner-supplied direct API evidence before implementation:
+
+- ABYSS: HTTP 200, 610,299 bytes, expected SHA-256 passed.
+- Guru-600: HTTP 200, 695,828 bytes, expected SHA-256 passed.
+- OG Synth: HTTP 200, 693,780 bytes, expected SHA-256 passed.
+- All three finished at `release-assets.githubusercontent.com` and required no
+  Firmware Hub package request. This validates the intended external service route,
+  not the r2 Cardputer implementation.
+
+Required owner validation before this task can be called verified:
+
+- Run the focused Hub catalogue, security, UI, development-build and Home UI host
+  regressions, followed by affected identity and installation regressions.
+- Compile the Cardputer ADV target and record r2 RAM/flash use; confirm the loop task
+  remains 32 KiB and that TLS succeeds with the catalogue allocations released.
+- Physically verify HUB2 valid-cache use and no-origin rejection, HUB3 valid-cache
+  use before network, responsive repeated browser navigation, descriptor invalidation
+  after SD removal/remount or catalogue replacement, responsive category/filter
+  switching without repeated validation, direct GitHub downloads, exact
+  size/hash rejection, 404/410,
+  rate-limit/refusal wording, redirect-host rejection, interrupted transfer cleanup,
+  FAT rename failure/recovery, no-SD insertion flow and unchanged installer handoff.
+- Repeat representative SD/FAT tests on actual media. Compilation and host tests do
+  not establish hardware, network, FAT rename or installation behavior.
 
 ### Task 9.0.0-r1 — Creator-origin catalogue metadata foundation
 

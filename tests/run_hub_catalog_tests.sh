@@ -3,6 +3,6 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p .pio/native-tests
 ${CXX:-c++} -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc \
-    src/hub_catalog.cpp tests/hub_catalog_test.cpp \
+    src/hub_catalog.cpp src/hub_security.cpp tests/hub_catalog_test.cpp \
     -o .pio/native-tests/hub_catalog_test
 .pio/native-tests/hub_catalog_test

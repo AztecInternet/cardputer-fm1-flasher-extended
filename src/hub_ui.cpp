@@ -15,7 +15,7 @@ static const char *const CATEGORY_NAMES[CATEGORY_COUNT] = {
 };
 
 static const char *const CATEGORY_SUBTITLES[CATEGORY_COUNT] = {
-    "Every compatible firmware",
+    "All matching firmware",
     "Leads, FM, poly & wavetable",
     "Sequencers & grooveboxes",
     "Drum machines & samplers",
@@ -32,16 +32,18 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Browser",
         "Browse matching firmware with Up and Down. The bottom boxes map 4 to Back, 5 to Search and 6 to View. C changes "
-        "the chip filter and U updates the catalog. Search and help do not download or flash firmware.",
+        "Installable Only and U updates the catalogue. Search and help do not download or flash firmware.",
     },
     {
         "Firmware Details",
         "Read the description with Up and Down. The bottom boxes map 4 to Back, 5 to Help and 6 to the existing Open/download "
-        "action. Catalog descriptions and ratings do not establish compatibility or permission to flash.",
+        "action when available. Manual install entries are informational. Obtain those packages from their developer and use SD Install. "
+        "Catalogue details do not establish compatibility or permission to flash.",
     },
     {
         "Hub Options",
         "Choose an existing Firmware Hub action with Up and Down. The bottom boxes map 4 to Back and 6 to Select. "
+        "Installable Only hides firmware without a supported download or local package. Your choice is remembered. "
         "Updating and Wi-Fi need a network; cached catalogue browsing remains available offline.",
     },
 };
@@ -56,7 +58,7 @@ static const contextual_ui::Actions ACTIONS[] = {
 static const char *const OPTION_LABELS_IDLE[OPTIONS_ITEM_COUNT_IDLE] = {
     "Update Catalogue",
     "Search Firmware",
-    nullptr,
+    "Installable Only",
     "Wi-Fi Settings",
     "Help",
 };
@@ -73,7 +75,7 @@ static const char *const OPTION_LABELS_SEARCH[OPTIONS_ITEM_COUNT_SEARCH] = {
     "Update Catalogue",
     "Clear Search",
     "Edit Search",
-    nullptr,
+    "Installable Only",
     "Wi-Fi Settings",
     "Help",
 };
@@ -141,7 +143,7 @@ Input map_key(Context context, int key) {
     if (key == 'i') return INPUT_HELP;
     if (key == 27) return INPUT_BACK;
     if (key == '\n') return INPUT_SELECT;
-    if (key == 'c' || key == 'C') return INPUT_CHIP;
+    if (key == 'c' || key == 'C') return INPUT_FILTER;
     if (key == 'u' || key == 'U') return INPUT_UPDATE;
     if (context == CONTEXT_CATEGORIES) {
         if (key == ui_key::UP || key == ';' || key == 'k') return INPUT_UP;
@@ -227,7 +229,7 @@ OptionEffect options_transition(OptionsState *state, Input input, bool search_ac
     if (input == INPUT_UPDATE) shortcut = OPTION_ACTION_UPDATE_CATALOGUE;
     else if (input == INPUT_SEARCH) shortcut = search_active ? OPTION_ACTION_EDIT_SEARCH
                                                               : OPTION_ACTION_SEARCH_FIRMWARE;
-    else if (input == INPUT_CHIP) shortcut = OPTION_ACTION_TOGGLE_FILTER;
+    else if (input == INPUT_FILTER) shortcut = OPTION_ACTION_TOGGLE_FILTER;
     else if (input == INPUT_WIFI) shortcut = OPTION_ACTION_WIFI_SETTINGS;
     else if (input == INPUT_HELP) shortcut = OPTION_ACTION_HELP;
     if (shortcut != OPTION_ACTION_NONE) {
@@ -249,12 +251,18 @@ bool options_has_below(const OptionsState &state, bool search_active) {
     return state.first_visible + OPTIONS_VISIBLE_ROWS < options_item_count(search_active);
 }
 
-const char *option_label(uint8_t item, bool new_filter_active, bool search_active) {
-    const uint8_t count = options_item_count(search_active);
-    if (item >= count) return "";
-    const uint8_t filter_item = search_active ? 3 : 2;
-    if (item == filter_item) return new_filter_active ? "Show All Firmware" : "Show New Only";
+const char *option_label(uint8_t item, bool search_active) {
+    if (item >= options_item_count(search_active)) return "";
     return search_active ? OPTION_LABELS_SEARCH[item] : OPTION_LABELS_IDLE[item];
+}
+
+bool is_filter_option(uint8_t item, bool search_active) {
+    return item == (search_active ? 3 : 2);
+}
+
+const contextual_ui::Actions &detail_actions(bool can_open) {
+    static const contextual_ui::Actions manual = {"BACK", "HELP", nullptr};
+    return can_open ? ACTIONS[CONTEXT_DETAIL] : manual;
 }
 
 void format_hub_title(const char *search, char *output, size_t output_size) {
@@ -421,7 +429,9 @@ TransferPresentation transfer_presentation(TransferKind kind, TransferStage stag
             view.activity = "Connecting to Wi-Fi...";
             break;
         case TRANSFER_CONNECTING_HUB:
-            view.activity = "Connecting to Firmware Hub...";
+            view.activity = kind == TRANSFER_CATALOGUE
+                                ? "Connecting to Firmware Hub..."
+                                : "Connecting securely to GitHub...";
             break;
         case TRANSFER_DOWNLOADING:
             view.activity = kind == TRANSFER_CATALOGUE
@@ -456,6 +466,10 @@ TransferPresentation transfer_presentation(TransferKind kind, TransferStage stag
             break;
     }
     return view;
+}
+
+bool transfer_requires_acknowledgement(TransferStage stage) {
+    return stage == TRANSFER_CANCELLED || stage == TRANSFER_FAILED;
 }
 
 int measured_progress_width(uint8_t percent) {

@@ -196,6 +196,35 @@ bool canonical_release(const char *repo, const char *tag, const char *release) {
     return length > 0 && static_cast<size_t>(length) < sizeof expected && strcmp(expected, release) == 0;
 }
 
+bool github_release_asset_filename(const char *repo, const char *url,
+                                   char *filename, size_t filename_size) {
+    if (!repo || !repo[0] || !url || !filename || !filename_size || strlen(repo) > 96) return false;
+    filename[0] = 0;
+    static constexpr const char *PREFIX = "https://github.com/";
+    if (strncmp(url, PREFIX, strlen(PREFIX)) != 0) return false;
+    const char *path = url + strlen(PREFIX);
+    const char *release = strstr(path, "/releases/download/");
+    if (!release || release == path) return false;
+    const size_t repo_length = static_cast<size_t>(release - path);
+    if (repo_length != strlen(repo)) return false;
+    for (size_t i = 0; i < repo_length; ++i)
+        if (tolower(static_cast<unsigned char>(path[i])) !=
+            tolower(static_cast<unsigned char>(repo[i]))) return false;
+    const char *tag = release + strlen("/releases/download/");
+    const char *base = strchr(tag, '/');
+    if (!base || base == tag || !base[1] || strchr(base + 1, '/') ||
+        strchr(tag, '?') || strchr(tag, '#') || strchr(tag, '%') ||
+        strchr(tag, '@') || strchr(tag, '\\') || strstr(tag, "..")) return false;
+    ++base;
+    const size_t length = strlen(base);
+    if (length + 1 > filename_size || length < 5 ||
+        strcasecmp(base + length - 5, ".fwsc") != 0) return false;
+    for (const unsigned char *p = reinterpret_cast<const unsigned char *>(base); *p; ++p)
+        if (*p < 0x21 || *p == 0x7F || *p == ':' || *p == '/') return false;
+    snprintf(filename, filename_size, "%s", base);
+    return true;
+}
+
 bool valid_sha256(const char *value) {
     if (!value || strlen(value) != 64) return false;
     for (const char *p = value; *p; ++p)
@@ -321,6 +350,19 @@ bool Parser::finish_entry(ParsedEntry *entry, char *error, size_t error_size) {
     array_field_ = ARRAY_NONE;
     current_.eligible = supports_fm1_ && package_candidate_;
     if (!current_.eligible) return true;
+    if (strstr(current_.package_reference, "://")) {
+        char filename[sizeof current_.record.entry.pkg];
+        const HubMetadata &metadata = current_.record.metadata;
+        if (!github_release_asset_filename(current_.repo, current_.package_reference,
+                                           filename, sizeof filename) ||
+            !(metadata.flags & META_REPO_PRESENT) ||
+            !(metadata.flags & META_ASSET_PRESENT) ||
+            !(metadata.flags & META_ASSET_VALID) || !metadata.asset_id) {
+            current_.eligible = false;
+            return true;
+        }
+        snprintf(current_.record.entry.pkg, sizeof current_.record.entry.pkg, "%s", filename);
+    }
     if (field_error_ || !size_present_ || current_.record.entry.size == 0 ||
         !valid_sha256(current_.record.entry.sha256) || !current_.record.entry.name[0]) {
         set_error(error, error_size, "Incomplete or malformed FM-1 catalogue entry");
@@ -379,9 +421,8 @@ ConsumeResult Parser::consume_line(const char *line, ParsedEntry *entry,
     }
 
     if (object_depth_ == 1 && (*p == '}')) {
-        const bool eligible = supports_fm1_ && package_candidate_;
         if (!finish_entry(entry, error, error_size)) return CONSUME_ERROR;
-        return eligible ? CONSUME_ENTRY : CONSUME_OK;
+        return current_.eligible ? CONSUME_ENTRY : CONSUME_OK;
     }
 
     if (object_depth_ == 1) {
@@ -400,11 +441,17 @@ ConsumeResult Parser::consume_line(const char *line, ParsedEntry *entry,
             string_field("name", core.name, sizeof core.name, true, true);
             string_field("author", core.author, sizeof core.author, true, true);
             string_field("version", core.version, sizeof core.version, true, true);
-            const StringResult package_result = json_string(p, "pkg", core.pkg, sizeof core.pkg);
-            if (package_result == STRING_OK || package_result == STRING_TOO_LONG) {
-                const bool external_package = strstr(core.pkg, "://") != nullptr;
-                package_candidate_ = !external_package;
-                if (package_result == STRING_TOO_LONG && !external_package) field_error_ = true;
+            const StringResult package_result = json_string(
+                p, "pkg", current_.package_reference, sizeof current_.package_reference);
+            if (package_result == STRING_OK) {
+                package_candidate_ = current_.package_reference[0] != 0;
+                if (!strstr(current_.package_reference, "://")) {
+                    if (strlen(current_.package_reference) >= sizeof core.pkg) field_error_ = true;
+                    else snprintf(core.pkg, sizeof core.pkg, "%s", current_.package_reference);
+                }
+            } else if (package_result == STRING_TOO_LONG) {
+                package_candidate_ = true;
+                field_error_ = true;
             } else if (package_result == STRING_BAD) {
                 package_candidate_ = true;
                 field_error_ = true;

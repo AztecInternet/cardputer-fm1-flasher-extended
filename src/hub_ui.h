@@ -55,7 +55,7 @@ enum Input : uint8_t {
     INPUT_BACK,
     INPUT_HELP,
     INPUT_SEARCH,
-    INPUT_CHIP,
+    INPUT_FILTER,
     INPUT_UPDATE,
     INPUT_WIFI,
     INPUT_OPTIONS,
@@ -131,7 +131,9 @@ OptionEffect options_transition(OptionsState *state, Input input,
 bool options_selection_visible(const OptionsState &state);
 bool options_has_above(const OptionsState &state);
 bool options_has_below(const OptionsState &state, bool search_active);
-const char *option_label(uint8_t item, bool new_filter_active, bool search_active);
+const char *option_label(uint8_t item, bool search_active);
+bool is_filter_option(uint8_t item, bool search_active);
+const contextual_ui::Actions &detail_actions(bool can_open);
 void format_hub_title(const char *search, char *output, size_t output_size);
 bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);
 bool clear_search(char *query, size_t query_size);
@@ -150,6 +152,7 @@ uint16_t maximum_scroll(uint16_t line_count, uint8_t visible_lines = DETAIL_VISI
 
 TransferPresentation transfer_presentation(TransferKind kind, TransferStage stage,
                                            uint32_t downloaded, uint32_t total);
+bool transfer_requires_acknowledgement(TransferStage stage);
 uint8_t download_percent(uint32_t downloaded, uint32_t total);
 int measured_progress_width(uint8_t percent);
 int indeterminate_progress_x(uint8_t phase);
