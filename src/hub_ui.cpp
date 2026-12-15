@@ -34,7 +34,8 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Browser",
         "Browse matching firmware with Up and Down. The bottom boxes map 4 to Back, 5 to Search and 6 to View. C changes "
-        "Installable Only and U updates the catalogue. Search and help do not download or flash firmware.",
+        "Installable Only and U updates the catalogue. On SD means a matching local filename and size; "
+        "Ninja checks the file before use. Search and help do not download or flash firmware.",
     },
     {
         "Firmware Details",
@@ -398,6 +399,11 @@ const char *human_kind(const char *kind) {
     return kind;
 }
 
+const char *browser_row_secondary(const char *kind, bool available, bool on_sd) {
+    if (!available) return "Manual install";
+    return on_sd ? "On SD" : human_kind(kind);
+}
+
 void format_size(uint32_t bytes, char *output, size_t output_size) {
     if (!output || output_size == 0) return;
     if (bytes == 0) {
@@ -569,6 +575,18 @@ int indeterminate_progress_x(uint8_t phase) {
     if (travel <= 0) return PROGRESS_X;
     const uint8_t bounded = phase % PROGRESS_SCANNER_PHASES;
     return PROGRESS_X + (travel * bounded) / (PROGRESS_SCANNER_PHASES - 1);
+}
+
+uint8_t loading_scanner_phase(uint32_t elapsed_ms) {
+    // Bounce continuously, using elapsed time so slow SD reads do not make the
+    // animation run artificially slowly. The existing transfer bar is reused.
+    constexpr uint8_t edge = PROGRESS_SCANNER_PHASES - 1;
+    const uint8_t step = static_cast<uint8_t>((elapsed_ms / LOADING_FRAME_MS) % (2 * edge));
+    return step <= edge ? step : 2 * edge - step;
+}
+
+bool loading_frame_due(uint32_t now_ms, uint32_t last_ms) {
+    return now_ms - last_ms >= LOADING_FRAME_MS;
 }
 
 const help_ui::HelpTopic &help_topic(Context context) {

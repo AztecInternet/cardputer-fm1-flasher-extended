@@ -37,10 +37,39 @@ inline bool direct_download(const hub_catalog::HubEntry &entry,
                hub_security::ACQUIRE_GITHUB;
 }
 
+// A temporary size prefilter for the SD library. A missing bit skips a filename
+// probe; a matching bit is only a hint and always needs an exact path/size check.
+// Using sizes avoids FAT case/filename alias issues. Collisions are harmless.
+class LocalSizeFilter {
+  public:
+    void add(uint64_t size) {
+        if (!size || size > UINT32_MAX) return;
+        const uint16_t bit = bucket(static_cast<uint32_t>(size));
+        bits_[bit / 8] |= static_cast<uint8_t>(1u << (bit % 8));
+    }
+    bool may_contain(uint32_t size) const {
+        const uint16_t bit = bucket(size);
+        return size && (bits_[bit / 8] & (1u << (bit % 8)));
+    }
+
+  private:
+    static uint16_t bucket(uint32_t size) {
+        return static_cast<uint16_t>(((size ^ (size >> 16)) * 0x9E3779B1u) >> 22);
+    }
+    uint8_t bits_[128]{};
+};
+
+inline bool local_size_matches(const hub_catalog::HubEntry &entry, uint64_t size,
+                               bool is_directory) {
+    return !is_directory && entry.size && size == entry.size;
+}
+
 // A bounded window on the validated string pool. Most consecutive repository
 // offsets are in the same or next window. Restore the record cursor on refills.
 // Overlong repository names are informational; an actual short read is an error.
+template <size_t WindowBytes = 256>
 class RepositoryWindow {
+    static_assert(WindowBytes > 0 && WindowBytes <= 1024, "Bounded repository read window");
   public:
     template <typename File>
     bool read(File &file, uint32_t base, uint32_t size, uint16_t offset,
@@ -71,7 +100,7 @@ class RepositoryWindow {
     }
 
   private:
-    uint8_t bytes_[256]{};
+    uint8_t bytes_[WindowBytes]{};
     uint32_t start_ = 0;
     uint32_t length_ = 0;
 };

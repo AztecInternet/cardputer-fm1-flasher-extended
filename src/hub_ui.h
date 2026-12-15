@@ -38,6 +38,9 @@ static constexpr int PROGRESS_WIDTH = 216;
 static constexpr int PROGRESS_HEIGHT = 9;
 static constexpr int PROGRESS_SCANNER_WIDTH = 48;
 static constexpr uint8_t PROGRESS_SCANNER_PHASES = 15;
+static constexpr uint32_t LOADING_FRAME_MS = 80;
+static constexpr int LOADING_MESSAGE_Y = 53;
+static constexpr char LOADING_MESSAGE[] = "Loading firmware list...";
 
 enum Context : uint8_t {
     CONTEXT_CATEGORIES = 0,
@@ -156,6 +159,7 @@ BrowserHeaderLayout browser_header_layout(const char *title, uint16_t count);
 const char *category_name(uint8_t category);
 const char *category_subtitle(uint8_t category);
 const char *human_kind(const char *kind);
+const char *browser_row_secondary(const char *kind, bool available, bool on_sd);
 void format_size(uint32_t bytes, char *output, size_t output_size);
 void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);
 
@@ -171,6 +175,8 @@ bool transfer_requires_acknowledgement(TransferStage stage);
 uint8_t download_percent(uint32_t downloaded, uint32_t total);
 int measured_progress_width(uint8_t percent);
 int indeterminate_progress_x(uint8_t phase);
+uint8_t loading_scanner_phase(uint32_t elapsed_ms);
+bool loading_frame_due(uint32_t now_ms, uint32_t last_ms);
 
 const help_ui::HelpTopic &help_topic(Context context);
 const contextual_ui::Actions &actions(Context context);

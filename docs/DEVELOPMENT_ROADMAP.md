@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r5`.
+- Current implemented development source: `9.0.0-r7`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API. It does not implement release-tag
@@ -34,9 +34,54 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r5 — Direct search and contextual sorted lists
+### Task 9.0.0-r7 — Hub list loading feedback and bounded metadata reads
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports a roughly five-second delay entering Hub with r6. Preserve fresh
+  validation and local SD availability discovery at entry, rather than retaining
+  potentially stale indexes across storage/library changes.
+- Show the existing orange/teal instrument header, Barlow loading message,
+  moving indeterminate progress bar and PLEASE WAIT footer immediately before
+  establishing a new catalogue view. Service the bar during bounded string,
+  directory, record and sort-key reads. Ordinary category navigation does not
+  draw the waiting screen. No added delay or network requests.
+- Use a 1 KiB repository read window during full catalogue discovery to reduce
+  string-pool seek/refill overhead; retain the 256-byte window for individual
+  selections. No change to offset validation, file checks, catalogue format or
+  persistent allocations. Log the two load-stage durations to the existing log.
+- Host regression measures repository window reads against the 474-entry fixture
+  and checks scanner geometry, timing and string-pool servicing. Physical load
+  time and responsiveness remain owner checks; blocking SD calls cannot be
+  animated until they return. Firmware deletion is a separate task, not included.
+
+### Task 9.0.0-r6 — Show locally available firmware in Hub
+
+**Status: IMPLEMENTED / VALIDATION PENDING**
+
+- Show On SD in the existing right-hand list column when the current catalogue
+  package's expected filename and size match a regular file in `/fm1/firmware`.
+  This is a candidate indicator, not proof of matching SHA-256. Uncached entries
+  retain their category or Manual install label. Reuse a spare bit in the
+  existing one-byte browsing index; no new persistent storage or heap allocation.
+- Enumerate the local library once when establishing a HUB3 browse index. A
+  temporary 128-byte size prefilter avoids probing hundreds of absent packages;
+  every indicated package still requires an exact filename and size check.
+  Preserve exact checks for local-only entries and legacy HUB2. No extra SD
+  operations during redraws, sorting, filtering or category navigation.
+- Refresh the selected row after successful verified acquisition, including
+  when installation is cancelled. Clear the hint after failed acquisition or
+  failed local-only hash verification. Scope updates to the current SD index
+  generation. Hub re-entry and catalogue/storage changes rebuild the index.
+- Existing cache-first size/SHA-256 checks and installation authority are unchanged.
+  Test correct and older files, wrong sizes, cached manual entries, same-size
+  corruption, new downloads, re-entry, and normal speed on the Cardputer.
+- Owner reports successful r5 operation and commit/push. No measured hardware
+  timings or exact compilation figures were supplied.
+
+### Task 9.0.0-r5 — Direct search and contextual sorted lists
+
+**Status: OWNER-REPORTED PHYSICAL ACCEPTANCE**
 
 - Submitting a nonempty search from Options, the category shortcut or a browser
   goes directly to the All-category matching list. Editing a search stays in

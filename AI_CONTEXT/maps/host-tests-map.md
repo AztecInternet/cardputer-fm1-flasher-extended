@@ -340,7 +340,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L258: `void run_test(const char *name, bool (*test)()) {`
 - L265: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1013 lines)
+### `tests/hub_catalog_test.cpp` (1077 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -365,13 +365,13 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L603: `struct ImageFile {`
 - L607: `bool seek(uint32_t position) {`
 - L612: `size_t read(uint8_t *out, size_t count) {`
-- L668: `bool safe_hub3_promotion_and_rollback() {`
-- L700: `bool validated_cache_session_reuse_and_invalidation() {`
-- L701: `struct SessionInfo {`
-- L732: `bool buffered_string_pool_validation() {`
-- L733: `struct BufferFile {`
-- L740: `bool seek(uint32_t offset) {`
-- L746: `size_t read(uint8_t *output, size_t length) {`
+- L678: `bool safe_hub3_promotion_and_rollback() {`
+- L710: `bool validated_cache_session_reuse_and_invalidation() {`
+- L711: `struct SessionInfo {`
+- L742: `bool buffered_string_pool_validation() {`
+- L743: `struct BufferFile {`
+- L750: `bool seek(uint32_t offset) {`
+- L756: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_security_test.cpp` (133 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`
@@ -386,7 +386,7 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (672 lines)
+### `tests/hub_ui_test.cpp` (708 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `wifi_ui.h`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -399,21 +399,23 @@ Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_font
 - L237: `bool options_return_preserves_category_selection() {`
 - L248: `bool firmware_list_navigation_and_preservation() {`
 - L274: `bool metadata_and_file_sizes() {`
-- L298: `bool transfer_progress_calculation_and_geometry() {`
-- L333: `bool transfer_stage_transitions_and_wording() {`
-- L384: `bool transfer_cancellation_and_failure_presentation() {`
-- L409: `bool measured_description_wrapping() {`
-- L423: `bool long_description_has_no_ui_line_cap() {`
-- L441: `bool help_topics_and_action_isolation() {`
-- L459: `bool shared_help_regressions() {`
-- L479: `bool contextual_actions_fit() {`
-- L504: `bool numeric_search_input_is_not_a_soft_key() {`
-- L520: `bool search_lifetime_editing_and_indication() {`
-- L541: `bool browser_titles_and_counter_geometry() {`
-- L575: `bool search_submission_and_matching() {`
-- L598: `bool wifi_navigation_text_and_geometry() {`
-- L636: `void run_test(const char *name, bool (*test)()) {`
-- L648: `int main() {`
+- L298: `bool local_sd_row_label() {`
+- L309: `bool transfer_progress_calculation_and_geometry() {`
+- L344: `bool local_loading_feedback() {`
+- L367: `bool transfer_stage_transitions_and_wording() {`
+- L418: `bool transfer_cancellation_and_failure_presentation() {`
+- L443: `bool measured_description_wrapping() {`
+- L457: `bool long_description_has_no_ui_line_cap() {`
+- L475: `bool help_topics_and_action_isolation() {`
+- L493: `bool shared_help_regressions() {`
+- L513: `bool contextual_actions_fit() {`
+- L538: `bool numeric_search_input_is_not_a_soft_key() {`
+- L554: `bool search_lifetime_editing_and_indication() {`
+- L575: `bool browser_titles_and_counter_geometry() {`
+- L609: `bool search_submission_and_matching() {`
+- L632: `bool wifi_navigation_text_and_geometry() {`
+- L670: `void run_test(const char *name, bool (*test)()) {`
+- L682: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

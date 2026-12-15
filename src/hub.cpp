@@ -136,7 +136,7 @@ static void free_ram_buf() {
     if (!browse_index_sd) invalidate_browse_index();
 }
 
-static void draw_transfer_bar(const HubTransferUi &state,
+static void draw_transfer_bar(uint8_t animation_phase,
                               const hub_ui::TransferPresentation &view) {
     lcd.fillRect(hub_ui::PROGRESS_X, hub_ui::PROGRESS_Y,
                  hub_ui::PROGRESS_WIDTH, hub_ui::PROGRESS_HEIGHT,
@@ -146,11 +146,49 @@ static void draw_transfer_bar(const HubTransferUi &state,
                      hub_ui::measured_progress_width(view.percent),
                      hub_ui::PROGRESS_HEIGHT, ui_present::COLOR_INSTRUMENT_SELECTED);
     } else {
-        lcd.fillRect(hub_ui::indeterminate_progress_x(state.animation_phase),
+        lcd.fillRect(hub_ui::indeterminate_progress_x(animation_phase),
                      hub_ui::PROGRESS_Y, hub_ui::PROGRESS_SCANNER_WIDTH,
                      hub_ui::PROGRESS_HEIGHT, ui_present::COLOR_INSTRUMENT_SELECTED);
     }
 }
+
+// Local catalogue work only: no network activity, no artificial hold, and no
+// input polling. Call from bounded read loops, never from flashing operations.
+struct HubLoadingUi {
+    uint32_t started_ms = 0;
+    uint32_t last_frame_ms = 0;
+
+    void begin() {
+        started_ms = last_frame_ms = millis();
+        ui::hide_console();
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("Firmware Hub");
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, hub_ui::LOADING_MESSAGE_Y,
+                                hub_ui::LOADING_MESSAGE, ui_present::COLOR_PALE_ORANGE,
+                                ui_present::COLOR_DARK_TEAL);
+        draw_transfer_bar(0, hub_ui::TransferPresentation{});
+        ui_present::instrument_action_bar({});
+        ui_present::text_center(inspector_fonts::Barlow15, 120, 111, "PLEASE WAIT",
+                                ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
+        lcd.endWrite();
+    }
+
+    void service() {
+        const uint32_t now = millis();
+        if (!hub_ui::loading_frame_due(now, last_frame_ms)) return;
+        last_frame_ms = now;
+        lcd.startWrite();
+        draw_transfer_bar(hub_ui::loading_scanner_phase(now - started_ms),
+                          hub_ui::TransferPresentation{});
+        lcd.endWrite();
+        ui_present::service_header_battery(now);
+    }
+
+    static void service_callback(void *context) {
+        if (context) static_cast<HubLoadingUi *>(context)->service();
+    }
+};
 
 static void draw_transfer_dynamic(const HubTransferUi &state) {
     const hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
@@ -170,7 +208,7 @@ static void draw_transfer_dynamic(const HubTransferUi &state) {
                                ui_present::COLOR_PALE_ORANGE,
                                ui_present::COLOR_DARK_TEAL);
     }
-    draw_transfer_bar(state, view);
+    draw_transfer_bar(state.animation_phase, view);
 }
 
 static void draw_transfer_screen(HubTransferUi *state) {
@@ -830,13 +868,32 @@ static bool local_package_candidate(const HubEntry &entry) {
     if (!hub_availability::local_path(entry, path, sizeof path)) return false;
     File file = SD.open(path, FILE_READ);
     if (!file) return false;
-    const bool matches = !file.isDirectory() && file.size() == entry.size;
+    const bool matches = hub_availability::local_size_matches(entry, file.size(), file.isDirectory());
     file.close();
     return matches;
 }
 
+// Scan the actual library once, rather than probing hundreds of absent files.
+// If the directory cannot be opened, fall back to the existing exact probes.
+static bool collect_local_sizes(hub_availability::LocalSizeFilter &sizes, HubLoadingUi *loading) {
+    File directory = SD.open("/fm1/firmware", FILE_READ);
+    if (!directory || !directory.isDirectory()) {
+        if (directory) directory.close();
+        return false;
+    }
+    for (;;) {
+        File child = directory.openNextFile(FILE_READ);
+        if (!child) break;
+        if (!child.isDirectory()) sizes.add(child.size());
+        child.close();
+        if (loading) loading->service();
+    }
+    directory.close();
+    return true;
+}
+
 static bool validate_cache_records(File &file, const CacheInfo &info,
-                                   uint8_t *record_flags = nullptr) {
+                                   uint8_t *record_flags = nullptr, HubLoadingUi *loading = nullptr) {
     if (!file) return false;
     if (info.format == CACHE_HUB2) {
         if (!file.seek(sizeof(Hub2Header))) return false;
@@ -846,17 +903,21 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
                 !valid_core_entry(entry)) return false;
             if (record_flags) {
                 record_flags[i] = hub_browse_index::base_flags(
-                    static_cast<uint8_t>(kind_to_cat(entry.kind)), local_package_candidate(entry));
+                    static_cast<uint8_t>(kind_to_cat(entry.kind)), false, local_package_candidate(entry));
             }
+            if (loading) loading->service();
         }
         return true;
     }
     const uint32_t strings_base = hub_catalog::hub3_records_end(info.hub3);
     hub_cache_validation::StringPoolSummary strings;
     if (!hub_cache_validation::scan_string_pool(
-            file, strings_base, info.hub3.strings_size, &strings) ||
+            file, strings_base, info.hub3.strings_size, &strings,
+            HubLoadingUi::service_callback, loading) ||
         !file.seek(sizeof(Hub3Header))) return false;
-    hub_availability::RepositoryWindow repositories;
+    hub_availability::RepositoryWindow<1024> repositories;
+    hub_availability::LocalSizeFilter local_sizes;
+    const bool have_local_sizes = record_flags && collect_local_sizes(local_sizes, loading);
     for (uint32_t i = 0; i < info.count; ++i) {
         HubRecord record{};
         if (file.read(reinterpret_cast<uint8_t *>(&record), sizeof record) != sizeof record ||
@@ -881,36 +942,39 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
                                    record.metadata.repo_offset,
                                    sizeof(Hub3Header) + (i + 1) * sizeof(HubRecord), repo))
                 return false;
-            const bool available = hub_availability::direct_download(
-                record.entry, record.metadata, repo) || local_package_candidate(record.entry);
+            const bool direct = hub_availability::direct_download(record.entry, record.metadata, repo);
+            // Preserve exact local-only availability checks even if enumeration is incomplete.
+            const bool local = (!direct || !have_local_sizes || local_sizes.may_contain(record.entry.size)) &&
+                               local_package_candidate(record.entry);
             record_flags[i] = hub_browse_index::base_flags(
-                static_cast<uint8_t>(kind_to_cat(record.entry.kind)), available);
+                static_cast<uint8_t>(kind_to_cat(record.entry.kind)), direct, local);
         }
+        if (loading) loading->service();
     }
     return true;
 }
 
 static bool valid_cache_path(const char *path, CacheInfo *info = nullptr,
-                             uint8_t *record_flags = nullptr) {
+                             uint8_t *record_flags = nullptr, HubLoadingUi *loading = nullptr) {
     if (!sd_ready() || !SD.exists(path)) return false;
     File file = SD.open(path, FILE_READ);
     CacheInfo inspected;
     const bool valid = inspect_cache(file, &inspected) &&
-                       validate_cache_records(file, inspected, record_flags);
+                       validate_cache_records(file, inspected, record_flags, loading);
     if (valid && info) *info = inspected;
     if (file) file.close();
     return valid;
 }
 
 static const char *usable_cache_path(CacheInfo *info = nullptr,
-                                     uint8_t *record_flags = nullptr) {
-    if (valid_cache_path(INDEX_PATH, info, record_flags)) return INDEX_PATH;
+                                     uint8_t *record_flags = nullptr, HubLoadingUi *loading = nullptr) {
+    if (valid_cache_path(INDEX_PATH, info, record_flags, loading)) return INDEX_PATH;
     invalidate_validated_cache();
     CacheInfo backup;
-    if (!valid_cache_path(INDEX_BACKUP_PATH, &backup, record_flags)) return nullptr;
+    if (!valid_cache_path(INDEX_BACKUP_PATH, &backup, record_flags, loading)) return nullptr;
     if (SD.exists(INDEX_PATH)) SD.remove(INDEX_PATH);
     if (SD.rename(INDEX_BACKUP_PATH, INDEX_PATH)) {
-        if (valid_cache_path(INDEX_PATH, info, record_flags)) return INDEX_PATH;
+        if (valid_cache_path(INDEX_PATH, info, record_flags, loading)) return INDEX_PATH;
         invalidate_validated_cache();
         return nullptr;
     }
@@ -946,7 +1010,7 @@ static bool read_cache_selection(File &file, const CacheInfo &info, uint32_t ind
         file.read(reinterpret_cast<uint8_t *>(&record), sizeof record) != sizeof record ||
         !valid_core_entry(record.entry) ||
         !hub_catalog::valid_hub3_record(record, info.hub3.strings_size)) return false;
-    hub_availability::RepositoryWindow repositories;
+    hub_availability::RepositoryWindow<> repositories;
     if (hub_availability::has_asset_metadata(record.metadata) &&
         !repositories.read(file, hub_catalog::hub3_records_end(info.hub3),
                            info.hub3.strings_size, record.metadata.repo_offset,
@@ -1250,7 +1314,7 @@ static bool entry_matches_search(const HubEntry &entry) {
     return hub_ui::matches_search(entry, search_q);
 }
 
-static bool refresh_search_index() {
+static bool refresh_search_index(HubLoadingUi *loading = nullptr) {
     if (!browse_index_valid) return false;
     if (strcmp(browse_index_search, search_q) == 0) return true;
     if (!search_q[0]) {
@@ -1296,6 +1360,7 @@ static bool refresh_search_index() {
             }
             hub_browse_index::set_search_match(&browse_index[i],
                                                 entry_matches_search(entry));
+            if (loading) loading->service();
         }
         file.close();
     } else {
@@ -1314,7 +1379,7 @@ static bool refresh_search_index() {
 
 // Collect the selected sort's keys in one sequential pass, then release the
 // temporary workspace. Filtering and category changes reuse the raw order.
-static hub_sort::BuildResult build_sort_order(hub_sort::Mode mode) {
+static hub_sort::BuildResult build_sort_order(hub_sort::Mode mode, HubLoadingUi *loading = nullptr) {
     if (!browse_index_valid) return hub_sort::BUILT;  // preference for a future catalogue
     if (!browse_index_sd) {
         if (!ram_entries || browse_index_count != ram_count) {
@@ -1341,6 +1406,7 @@ static hub_sort::BuildResult build_sort_order(hub_sort::Mode mode) {
     }
     const hub_sort::BuildResult result = sorted_order.build(mode, browse_index_count,
         [&](uint16_t, HubRecord *record) {
+            if (loading) loading->service();
             if (legacy) {
                 return file.read(reinterpret_cast<uint8_t *>(&record->entry), sizeof(HubEntry)) ==
                            sizeof(HubEntry) && valid_core_entry(record->entry);
@@ -1387,13 +1453,13 @@ static void apply_browse_index(CatId cat) {
     }
 }
 
-static void refresh_sorted_view(CatId cat) {
-    if (!refresh_search_index()) {
+static void refresh_sorted_view(CatId cat, HubLoadingUi *loading = nullptr) {
+    if (!refresh_search_index(loading)) {
         fail_validated_cache_access();
         return;
     }
     if (!sort_memory_failure) {
-        const hub_sort::BuildResult result = build_sort_order(sort_mode);
+        const hub_sort::BuildResult result = build_sort_order(sort_mode, loading);
         if (result == hub_sort::READ_FAILED) {
             sort_notice("Could not read catalogue", "Update catalogue or check SD card.");
             return;
@@ -1437,8 +1503,13 @@ static void rebuild_view(CatId cat) {
         return;
     }
 
+    // Only show the waiting screen when establishing a new view. Ordinary
+    // category/filter operations use the existing index and never draw it.
+    HubLoadingUi loading;
+    loading.begin();
     invalidate_browse_index();
-    cache_path = usable_cache_path(&cache, browse_index);
+    cache_path = usable_cache_path(&cache, browse_index, &loading);
+    const uint32_t validated_ms = millis();
     if (cache_path) {
         release_ram_storage();
         browse_index_count = static_cast<uint16_t>(cache.count);
@@ -1447,12 +1518,15 @@ static void rebuild_view(CatId cat) {
         browse_index_valid = true;
         browse_index_search[0] = 0;
         validated_cache.establish(cache_path, cache, browse_index_generation);
-        refresh_sorted_view(cat);
+        refresh_sorted_view(cat, &loading);
+        ulog("Hub list: validate/index %lu ms, sort/view %lu ms",
+             static_cast<unsigned long>(validated_ms - loading.started_ms),
+             static_cast<unsigned long>(millis() - validated_ms));
         return;
     }
     if (!browse_index_valid || browse_index_sd || browse_index_count != ram_count)
         establish_ram_browse_index();
-    refresh_sorted_view(cat);
+    refresh_sorted_view(cat, &loading);
 }
 
 static bool read_selection(int raw_idx, DownloadSelection *out) {
@@ -1817,8 +1891,9 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         const int y = hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool active = state.first_visible + i == state.selection;
         ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT, e.name, active,
-                             ui_present::ICON_NONE, hub_browse_index::available(browse_index[raw])
-                                 ? hub_ui::human_kind(e.kind) : "Manual install");
+                             ui_present::ICON_NONE, hub_ui::browser_row_secondary(
+                                 e.kind, hub_browse_index::available(browse_index[raw]),
+                                 hub_browse_index::on_sd(browse_index[raw])));
         if (!active) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
                                       ui_present::COLOR_TEAL_DIVIDER);
     }
@@ -2166,18 +2241,24 @@ static bool download_firmware(const DownloadSelection &selection,
     return true;
 }
 
+static bool selected_sd_index_current(uint16_t raw_idx) {
+    return browse_index_valid && browse_index_sd && raw_idx < browse_index_count &&
+           browse_index_generation == sd_mount_generation();
+}
+
 static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     const HubEntry &e = selection.entry;
     // A local-only candidate is not installable until its actual bytes match.
     // Do not hash the entire SD library while building a menu.
-    bool can_open = hub_availability::direct_download(e, selection.metadata, selection.repository);
-    if (!can_open && browse_index_sd && browse_index_valid &&
-        raw_idx < browse_index_count && hub_browse_index::available(browse_index[raw_idx])) {
+    const bool direct = hub_availability::direct_download(e, selection.metadata, selection.repository);
+    bool local = selected_sd_index_current(raw_idx) && hub_browse_index::on_sd(browse_index[raw_idx]);
+    if (!direct && local) {
         char path[128];
-        can_open = hub_availability::local_path(e, path, sizeof path) && hash_file_matches(path, e);
+        local = hub_availability::local_path(e, path, sizeof path) && hash_file_matches(path, e);
     }
-    if (browse_index_valid && raw_idx < browse_index_count)
-        hub_browse_index::set_available(&browse_index[raw_idx], can_open);
+    const bool can_open = direct || local;
+    if (selected_sd_index_current(raw_idx))
+        hub_browse_index::set_acquisition(&browse_index[raw_idx], direct, local);
     uint16_t desc_scroll = 0;
     const char *desc = e.what[0] ? e.what : "Open-source FM-1 firmware from thefirmwarehub.com.";
     static constexpr int DESC_WIDTH = 216;
@@ -2285,7 +2366,13 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     }
 
     char path[128];
-    if (!download_firmware(selection, path, sizeof(path))) {
+    const bool acquired = download_firmware(selection, path, sizeof(path));
+    // A successful acquisition is already size/hash verified, whether it was
+    // cached or newly downloaded. A failed one must not retain a known bad hint.
+    // Never write a raw index into a replacement/remounted catalogue.
+    if (selected_sd_index_current(raw_idx))
+        hub_browse_index::set_acquisition(&browse_index[raw_idx], direct, acquired);
+    if (!acquired) {
         ui::status("Any key: back");
         ui::wait_released();
         while (!ui::read_key()) delay(20);

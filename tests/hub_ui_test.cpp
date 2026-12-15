@@ -295,6 +295,17 @@ bool metadata_and_file_sizes() {
     return true;
 }
 
+bool local_sd_row_label() {
+    CHECK(strcmp(hub_ui::browser_row_secondary("synth", true, false), "Synth") == 0);
+    CHECK(strcmp(hub_ui::browser_row_secondary("groove", true, true), "On SD") == 0);
+    CHECK(strcmp(hub_ui::browser_row_secondary("synth", false, false), "Manual install") == 0);
+    CHECK(strcmp(hub_ui::browser_row_secondary("synth", false, true), "Manual install") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "On SD") <=
+          ui_type::text_width(inspector_fonts::Barlow15, "Manual install"));
+    CHECK(strstr(hub_ui::help_topic(hub_ui::CONTEXT_BROWSER).body, "On SD") != nullptr);
+    return true;
+}
+
 bool transfer_progress_calculation_and_geometry() {
     CHECK(hub_ui::download_percent(0, 1000) == 0);
     CHECK(hub_ui::download_percent(1, 3) == 33);
@@ -326,6 +337,29 @@ bool transfer_progress_calculation_and_geometry() {
         CHECK(x >= hub_ui::PROGRESS_X);
         CHECK(x + hub_ui::PROGRESS_SCANNER_WIDTH <=
               hub_ui::PROGRESS_X + hub_ui::PROGRESS_WIDTH);
+    }
+    return true;
+}
+
+bool local_loading_feedback() {
+    using namespace hub_ui;
+    CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, LOADING_MESSAGE) <= 224);
+    CHECK(LOADING_MESSAGE_Y >= contextual_ui::HEADER_HEIGHT);
+    CHECK(LOADING_MESSAGE_Y + inspector_fonts::BarlowMedium18.line_height <= PROGRESS_Y);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "PLEASE WAIT") <= 224);
+    CHECK(!loading_frame_due(79, 0));
+    CHECK(loading_frame_due(80, 0));
+    CHECK(loading_frame_due(79, UINT32_MAX));  // millis rollover
+    CHECK(loading_scanner_phase(0) == 0);
+    CHECK(loading_scanner_phase(LOADING_FRAME_MS) == 1);
+    const uint32_t edge = PROGRESS_SCANNER_PHASES - 1;
+    CHECK(loading_scanner_phase(edge * LOADING_FRAME_MS) == edge);
+    CHECK(loading_scanner_phase((edge + 1) * LOADING_FRAME_MS) == edge - 1);
+    CHECK(loading_scanner_phase(2 * edge * LOADING_FRAME_MS) == 0);
+    for (uint32_t frame = 0; frame < 4 * edge; ++frame) {
+        const int x = indeterminate_progress_x(loading_scanner_phase(frame * LOADING_FRAME_MS));
+        CHECK(x >= PROGRESS_X);
+        CHECK(x + PROGRESS_SCANNER_WIDTH <= PROGRESS_X + PROGRESS_WIDTH);
     }
     return true;
 }
@@ -654,7 +688,9 @@ int main() {
     run_test("options return preserves category selection", options_return_preserves_category_selection);
     run_test("firmware list navigation and preservation", firmware_list_navigation_and_preservation);
     run_test("metadata and file sizes", metadata_and_file_sizes);
+    run_test("local SD row label and fit", local_sd_row_label);
     run_test("transfer progress calculation and geometry", transfer_progress_calculation_and_geometry);
+    run_test("local loading message fit and bouncing scanner timing", local_loading_feedback);
     run_test("transfer stage transitions and wording", transfer_stage_transitions_and_wording);
     run_test("transfer cancellation and failure presentation", transfer_cancellation_and_failure_presentation);
     run_test("measured description wrapping", measured_description_wrapping);

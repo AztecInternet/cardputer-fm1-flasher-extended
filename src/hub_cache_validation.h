@@ -14,7 +14,8 @@ struct StringPoolSummary {
 
 template <typename File>
 bool scan_string_pool(File &file, uint32_t base, uint32_t size,
-                      StringPoolSummary *summary) {
+                      StringPoolSummary *summary,
+                      void (*service)(void *) = nullptr, void *context = nullptr) {
     if (!summary) return false;
     *summary = StringPoolSummary{};
     if (!size) return true;
@@ -32,6 +33,7 @@ bool scan_string_pool(File &file, uint32_t base, uint32_t size,
             summary->final_nul = static_cast<uint16_t>(consumed + index);
         }
         consumed += static_cast<uint32_t>(wanted);
+        if (service) service(context);
     }
     return true;
 }

@@ -616,8 +616,9 @@ bool complete_hub3_creation_offsets_and_validation() {
             cursor += count;
             return count;
         }
-    } file{image};
-    hub_availability::RepositoryWindow repositories;
+    } file{image}, previous_file{image};
+    hub_availability::RepositoryWindow<1024> repositories;
+    hub_availability::RepositoryWindow<> previous_window;
     unsigned direct_count = 0;
     for (size_t index = 0; index < records.size(); ++index) {
         const hub_catalog::HubEntry &entry = records[index].entry;
@@ -634,6 +635,12 @@ bool complete_hub3_creation_offsets_and_validation() {
             CHECK(repositories.read(file, hub_catalog::hub3_records_end(header),
                                     header.strings_size, metadata.repo_offset, resume, repo));
             CHECK(file.cursor == resume);
+            char previous_repo[97]{};
+            CHECK(previous_file.seek(resume));
+            CHECK(previous_window.read(previous_file, hub_catalog::hub3_records_end(header),
+                                       header.strings_size, metadata.repo_offset, resume, previous_repo));
+            CHECK(previous_file.cursor == resume);
+            CHECK(strcmp(repo, previous_repo) == 0);
             CHECK(strcmp(repo, reinterpret_cast<const char *>(strings.data() + metadata.repo_offset)) == 0);
         }
         const bool direct = hub_availability::direct_download(entry, metadata, repo);
@@ -642,7 +649,10 @@ bool complete_hub3_creation_offsets_and_validation() {
     }
     CHECK(browse_index.size() == 474);
     CHECK(direct_count == 446);
-    CHECK(file.reads < 150);
+    CHECK(file.reads < previous_file.reads);
+    CHECK(file.reads * 2 < previous_file.reads);
+    printf("Repository window reads: %zu -> %zu (same fixture and repository values)\n",
+           previous_file.reads, file.reads);
     for (uint8_t flags : browse_index)
         CHECK((flags & hub_browse_index::CATEGORY_MASK) >= 1 &&
               (flags & hub_browse_index::CATEGORY_MASK) <= 5);
@@ -761,7 +771,10 @@ bool buffered_string_pool_validation() {
     pool[699] = 0;
     BufferFile file{&pool};
     hub_cache_validation::StringPoolSummary summary;
-    CHECK(hub_cache_validation::scan_string_pool(file, 0, pool.size(), &summary));
+    unsigned service_calls = 0;
+    CHECK(hub_cache_validation::scan_string_pool(file, 0, pool.size(), &summary,
+        [](void *context) { ++*static_cast<unsigned *>(context); }, &service_calls));
+    CHECK(service_calls == 3);
     CHECK(file.seeks == 1);
     CHECK(file.reads == 3);
     CHECK(summary.has_nul);
@@ -785,8 +798,11 @@ bool buffered_string_pool_validation() {
 
     BufferFile short_file{&pool};
     short_file.maximum_read = 100;
+    service_calls = 0;
     CHECK(!hub_cache_validation::scan_string_pool(
-        short_file, 0, pool.size(), &summary));
+        short_file, 0, pool.size(), &summary,
+        [](void *context) { ++*static_cast<unsigned *>(context); }, &service_calls));
+    CHECK(service_calls == 0);
     return true;
 }
 
@@ -854,6 +870,53 @@ bool installable_only_policy() {
     CHECK(hub_browse_index::included(flags, 0, true, false));
     hub_browse_index::set_search_match(&flags, false);
     CHECK(!hub_browse_index::included(flags, 0, true, true));
+    return true;
+}
+
+bool local_sd_indicator_policy() {
+    using namespace hub_browse_index;
+    using namespace hub_availability;
+    static_assert(sizeof(LocalSizeFilter) == 128, "Local size filter must remain bounded");
+    LocalSizeFilter sizes;
+    CHECK(!sizes.may_contain(610132));
+    sizes.add(0);
+    sizes.add(UINT64_C(0x100000000));
+    CHECK(!sizes.may_contain(0));
+    CHECK(!sizes.may_contain(610132));
+    sizes.add(610132);
+    sizes.add(612223);
+    CHECK(sizes.may_contain(610132));
+    CHECK(sizes.may_contain(612223));
+    hub_catalog::HubEntry entry{};
+    entry.size = 610132;
+    snprintf(entry.pkg, sizeof entry.pkg, "fw/fomajam-0.1.12.fwsc");
+    CHECK(local_size_matches(entry, 610132, false));
+    CHECK(!local_size_matches(entry, 610131, false));
+    CHECK(!local_size_matches(entry, 610132, true));
+    CHECK(!local_size_matches(entry, UINT64_C(0x100000000) + 610132, false));
+    char path[128];
+    CHECK(local_path(entry, path, sizeof path));
+    CHECK(strcmp(path, "/fm1/firmware/fomajam-0.1.12.fwsc") == 0);
+    // The prefilter never grants availability; exact filename/size still decides.
+    uint8_t flags = base_flags(2, true, false);
+    CHECK(available(flags) && !on_sd(flags));
+    CHECK(included(flags, 2, true, true));
+    set_search_match(&flags, false);
+    set_acquisition(&flags, true, true);  // Successful cache hit or new download.
+    CHECK(available(flags) && on_sd(flags));
+    CHECK((flags & CATEGORY_MASK) == 2);
+    CHECK(!included(flags, 2, true, true));
+    CHECK(included(flags, 2, true, false));
+    set_acquisition(&flags, true, false); // Failed acquisition; can still download.
+    CHECK(available(flags) && !on_sd(flags));
+    flags = base_flags(1, false, true);   // Local-only/HUB2 candidate.
+    CHECK(available(flags) && on_sd(flags));
+    set_acquisition(&flags, false, false); // Local hash failed.
+    CHECK(!available(flags) && !on_sd(flags));
+    CHECK(!included(flags, 1, true, false));
+    CHECK(included(flags, 1, false, false));
+    flags = base_flags(1, false, false); // No-SD informational entry.
+    CHECK(!available(flags) && !on_sd(flags));
     return true;
 }
 
@@ -996,6 +1059,7 @@ int main() {
     run("sort keys, missing values and stable ties", sort_keys_and_missing_values);
     run("all five orders on full fixture and capacity", sort_complete_fixture_and_capacity);
     run("installable-only availability policy", installable_only_policy);
+    run("local SD indicator, bounded prefilter and acquisition updates", local_sd_indicator_policy);
     run("fixed layout and memory bounds", fixed_layout_and_memory_bounds);
     run("checked asset and date parsing", checked_asset_and_date_parsing);
     run("actual structure ignores nested duplicates", actual_structure_ignores_nested_duplicates);
