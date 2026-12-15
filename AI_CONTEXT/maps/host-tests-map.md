@@ -345,7 +345,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L338: `void run_test(const char *name, bool (*test)()) {`
 - L345: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1077 lines)
+### `tests/hub_catalog_test.cpp` (1094 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -370,13 +370,13 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L603: `struct ImageFile {`
 - L607: `bool seek(uint32_t position) {`
 - L612: `size_t read(uint8_t *out, size_t count) {`
-- L678: `bool safe_hub3_promotion_and_rollback() {`
-- L710: `bool validated_cache_session_reuse_and_invalidation() {`
-- L711: `struct SessionInfo {`
-- L742: `bool buffered_string_pool_validation() {`
-- L743: `struct BufferFile {`
-- L750: `bool seek(uint32_t offset) {`
-- L756: `size_t read(uint8_t *output, size_t length) {`
+- L695: `bool safe_hub3_promotion_and_rollback() {`
+- L727: `bool validated_cache_session_reuse_and_invalidation() {`
+- L728: `struct SessionInfo {`
+- L759: `bool buffered_string_pool_validation() {`
+- L760: `struct BufferFile {`
+- L767: `bool seek(uint32_t offset) {`
+- L773: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_catalog_update_test.cpp` (214 lines)
 Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`
@@ -390,6 +390,15 @@ Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initi
 - L172: `bool bounded_geo_response_and_refresh_policy() {`
 - L199: `void run(const char *name, bool (*test)()) {`
 - L205: `int main() {`
+
+### `tests/hub_release_test.cpp` (81 lines)
+Includes: `hub_release.h`, `stdio.h`, `string.h`, `string`
+- L8: `struct Input {`
+- L12: `static int read(void *context) {`
+- L37: `bool urls() {`
+- L48: `bool candidate_selection() {`
+- L62: `bool malformed() {`
+- L78: `int main() {`
 
 ### `tests/hub_security_test.cpp` (133 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`

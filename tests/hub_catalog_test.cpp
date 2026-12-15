@@ -619,7 +619,9 @@ bool complete_hub3_creation_offsets_and_validation() {
     } file{image}, previous_file{image};
     hub_availability::RepositoryWindow<1024> repositories;
     hub_availability::RepositoryWindow<> previous_window;
-    unsigned direct_count = 0;
+    unsigned direct_count = 0, tag_count = 0;
+    const char *tag_names[] = {"sloopDX", "OberVave", "Shine On", "PIGEON", "KAWA", "K-WASUB"};
+    bool tag_found[6]{};
     for (size_t index = 0; index < records.size(); ++index) {
         const hub_catalog::HubEntry &entry = records[index].entry;
         uint8_t category = 5;
@@ -628,10 +630,10 @@ bool complete_hub3_creation_offsets_and_validation() {
         else if (strcmp(entry.kind, "drums") == 0) category = 3;
         else if (strcmp(entry.kind, "tracker") == 0) category = 4;
         const auto &metadata = records[index].metadata;
-        char repo[97]{};
+        char repo[97]{}, tag[97]{};
         const uint32_t resume = sizeof header + (index + 1) * sizeof(records[0]);
         CHECK(file.seek(resume));
-        if (hub_availability::has_asset_metadata(metadata)) {
+        if (hub_availability::has_asset_metadata(metadata) || hub_availability::has_tag_metadata(metadata)) {
             CHECK(repositories.read(file, hub_catalog::hub3_records_end(header),
                                     header.strings_size, metadata.repo_offset, resume, repo));
             CHECK(file.cursor == resume);
@@ -643,12 +645,27 @@ bool complete_hub3_creation_offsets_and_validation() {
             CHECK(strcmp(repo, previous_repo) == 0);
             CHECK(strcmp(repo, reinterpret_cast<const char *>(strings.data() + metadata.repo_offset)) == 0);
         }
-        const bool direct = hub_availability::direct_download(entry, metadata, repo);
+        if (hub_availability::has_tag_metadata(metadata)) {
+            CHECK(repositories.read(file, hub_catalog::hub3_records_end(header),
+                                    header.strings_size, metadata.tag_offset, resume, tag));
+            CHECK(previous_window.read(previous_file, hub_catalog::hub3_records_end(header),
+                                        header.strings_size, metadata.tag_offset, resume, tag));
+            CHECK(file.cursor == resume && previous_file.cursor == resume);
+            CHECK(strcmp(tag, reinterpret_cast<const char *>(strings.data() + metadata.tag_offset)) == 0);
+            if (hub_availability::direct_download(entry, metadata, repo, tag)) {
+                ++tag_count;
+                for (size_t n = 0; n < 6; ++n)
+                    if (strcmp(entry.name, tag_names[n]) == 0) tag_found[n] = true;
+            }
+        }
+        const bool direct = hub_availability::direct_download(entry, metadata, repo, tag);
         if (direct) ++direct_count;
         browse_index[index] = hub_browse_index::base_flags(category, direct);
     }
     CHECK(browse_index.size() == 474);
-    CHECK(direct_count == 446);
+    CHECK(direct_count == 452);
+    CHECK(tag_count == 6);
+    for (bool found : tag_found) CHECK(found);
     CHECK(file.reads < previous_file.reads);
     CHECK(file.reads * 2 < previous_file.reads);
     printf("Repository window reads: %zu -> %zu (same fixture and repository values)\n",

@@ -7,6 +7,7 @@
 
 #include "hub_catalog.h"
 #include "hub_security.h"
+#include "hub_release.h"
 
 namespace hub_availability {
 
@@ -27,14 +28,25 @@ inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {
            metadata.repo_offset != hub_catalog::NO_STRING && metadata.asset_id != 0;
 }
 
+inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {
+    return !(metadata.flags & hub_catalog::META_ASSET_PRESENT) &&
+           (metadata.flags & hub_catalog::META_REPO_PRESENT) &&
+           (metadata.flags & hub_catalog::META_TAG_PRESENT) &&
+           metadata.repo_offset != hub_catalog::NO_STRING &&
+           metadata.tag_offset != hub_catalog::NO_STRING;
+}
+
 inline bool direct_download(const hub_catalog::HubEntry &entry,
                             const hub_catalog::HubMetadata &metadata,
-                            const char *repository) {
+                            const char *repository, const char *tag = "") {
     char filename[88];
-    return has_asset_metadata(metadata) &&
-           hub_security::safe_firmware_filename(entry.pkg, filename, sizeof filename) &&
-           hub_security::acquisition_decision(false, repository, true, true, metadata.asset_id) ==
+    if (!hub_security::safe_firmware_filename(entry.pkg, filename, sizeof filename)) return false;
+    if (has_asset_metadata(metadata))
+        return hub_security::acquisition_decision(false, repository, true, true, metadata.asset_id) ==
                hub_security::ACQUIRE_GITHUB;
+    char url[256];
+    return has_tag_metadata(metadata) && entry.size && hub_catalog::valid_sha256(entry.sha256) &&
+           hub_release::api_url(repository, tag, url, sizeof url);
 }
 
 // A temporary size prefilter for the SD library. A missing bit skips a filename

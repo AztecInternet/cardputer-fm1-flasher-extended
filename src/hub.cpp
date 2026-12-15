@@ -26,6 +26,7 @@
 #include "hub_catalog_update.h"
 #include "hub_local_time.h"
 #include "hub_security.h"
+#include "hub_release.h"
 #include "hub_sort.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
@@ -86,6 +87,7 @@ struct DownloadSelection {
     HubEntry entry{};
     HubMetadata metadata{};
     char repository[97]{};
+    char tag[97]{};
 };
 
 struct HubTransferUi {
@@ -1054,13 +1056,19 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
                 record.metadata.asset_pkg_offset, hub_catalog::NO_STRING,
                 info.hub3.strings_size, strings)) return false;
         if (record_flags) {
-            char repo[97]{};
-            if (hub_availability::has_asset_metadata(record.metadata) &&
+            char repo[97]{}, tag[97]{};
+            if ((hub_availability::has_asset_metadata(record.metadata) ||
+                 hub_availability::has_tag_metadata(record.metadata)) &&
                 !repositories.read(file, strings_base, info.hub3.strings_size,
                                    record.metadata.repo_offset,
                                    sizeof(Hub3Header) + (i + 1) * sizeof(HubRecord), repo))
                 return false;
-            const bool direct = hub_availability::direct_download(record.entry, record.metadata, repo);
+            if (hub_availability::has_tag_metadata(record.metadata) &&
+                !repositories.read(file, strings_base, info.hub3.strings_size,
+                                   record.metadata.tag_offset,
+                                   sizeof(Hub3Header) + (i + 1) * sizeof(HubRecord), tag))
+                return false;
+            const bool direct = hub_availability::direct_download(record.entry, record.metadata, repo, tag);
             // Preserve exact local-only availability checks even if enumeration is incomplete.
             const bool local = (!direct || !have_local_sizes || local_sizes.may_contain(record.entry.size)) &&
                                local_package_candidate(record.entry);
@@ -1129,10 +1137,15 @@ static bool read_cache_selection(File &file, const CacheInfo &info, uint32_t ind
         !valid_core_entry(record.entry) ||
         !hub_catalog::valid_hub3_record(record, info.hub3.strings_size)) return false;
     hub_availability::RepositoryWindow<> repositories;
-    if (hub_availability::has_asset_metadata(record.metadata) &&
+    if ((hub_availability::has_asset_metadata(record.metadata) ||
+         hub_availability::has_tag_metadata(record.metadata)) &&
         !repositories.read(file, hub_catalog::hub3_records_end(info.hub3),
                            info.hub3.strings_size, record.metadata.repo_offset,
                            offset + sizeof(HubRecord), selection->repository)) return false;
+    if (hub_availability::has_tag_metadata(record.metadata) &&
+        !repositories.read(file, hub_catalog::hub3_records_end(info.hub3),
+                           info.hub3.strings_size, record.metadata.tag_offset,
+                           offset + sizeof(HubRecord), selection->tag)) return false;
     selection->entry = record.entry;
     selection->metadata = record.metadata;
     return true;
@@ -1702,9 +1715,14 @@ static void establish_ram_browse_index() {
         if (ram_strings && offset < ram_strings_used &&
             memchr(ram_strings + offset, 0, ram_strings_used - offset))
             repo = ram_strings + offset;
+        const uint16_t tag_offset = record.metadata.tag_offset;
+        const char *tag = "";
+        if (ram_strings && tag_offset < ram_strings_used &&
+            memchr(ram_strings + tag_offset, 0, ram_strings_used - tag_offset))
+            tag = ram_strings + tag_offset;
         browse_index[i] = hub_browse_index::base_flags(
             static_cast<uint8_t>(kind_to_cat(record.entry.kind)),
-            hub_availability::direct_download(record.entry, record.metadata, repo));
+            hub_availability::direct_download(record.entry, record.metadata, repo, tag));
     }
     browse_index_sd = false;
     browse_index_valid = true;
@@ -1775,6 +1793,13 @@ static bool read_selection(int raw_idx, DownloadSelection *out) {
         if (!memchr(ram_strings + offset, 0, available)) return false;
         if (strlen(ram_strings + offset) < sizeof out->repository)
             snprintf(out->repository, sizeof out->repository, "%s", ram_strings + offset);
+    }
+    const uint16_t tag_offset = out->metadata.tag_offset;
+    if (hub_availability::has_tag_metadata(out->metadata)) {
+        if (!ram_strings || tag_offset >= ram_strings_used ||
+            !memchr(ram_strings + tag_offset, 0, ram_strings_used - tag_offset)) return false;
+        if (strlen(ram_strings + tag_offset) < sizeof out->tag)
+            snprintf(out->tag, sizeof out->tag, "%s", ram_strings + tag_offset);
     }
     return true;
 }
@@ -2230,6 +2255,108 @@ static int github_asset_get(WiFiClientSecure &client, HTTPClient &http,
     return result;
 }
 
+// Stream the release metadata with bounded memory, explicit EOF and a total
+// deadline. The JSON reader must see the complete response before selecting an ID.
+struct ReleaseResponseReader {
+    HTTPClient &http;
+    WiFiClient *stream;
+    int expected;
+    uint32_t started = millis();
+    size_t received = 0, cursor = 0, used = 0;
+    uint8_t buffer[512];
+
+    int next() {
+        if (millis() - started >= 25000u) return -2;
+        if (cursor < used) return buffer[cursor++];
+        if (expected >= 0 && received == static_cast<size_t>(expected)) return -1;
+        while (millis() - started < 25000u) {
+            const int available = stream->available();
+            if (available <= 0) {
+                if (!http.connected()) return expected < 0 ? -1 : -2;
+                delay(5);
+                continue;
+            }
+            size_t wanted = sizeof buffer;
+            if (expected >= 0 && wanted > static_cast<size_t>(expected) - received)
+                wanted = static_cast<size_t>(expected) - received;
+            if (wanted > static_cast<size_t>(available)) wanted = static_cast<size_t>(available);
+            if (received >= hub_release::RESPONSE_LIMIT) return -2;
+            if (wanted > hub_release::RESPONSE_LIMIT - received)
+                wanted = hub_release::RESPONSE_LIMIT - received;
+            const int count = stream->read(buffer, wanted);
+            if (count <= 0) return -2;
+            received += static_cast<size_t>(count);
+            used = static_cast<size_t>(count);
+            cursor = 1;
+            return buffer[0];
+        }
+        return -2;
+    }
+    static int read_byte(void *context) { return static_cast<ReleaseResponseReader *>(context)->next(); }
+};
+
+static bool resolve_release_asset(const DownloadSelection &selection, HubTransferUi *progress,
+                                  uint64_t *asset_id) {
+    *asset_id = 0;
+    char url[256];
+    if (!hub_release::api_url(selection.repository, selection.tag, url, sizeof url)) {
+        show_transfer_failure(progress, "Firmware release address was rejected.");
+        return false;
+    }
+    WiFiClientSecure client;
+    client.useBuiltinCACertBundle();
+    client.setTimeout(25000);
+    client.setHandshakeTimeout(20);
+    HTTPClient http;
+    configure_secure_http(http);
+    if (!http.begin(client, url)) {
+        show_transfer_failure(progress, "Could not connect to GitHub.");
+        return false;
+    }
+    const char *headers[] = {"X-RateLimit-Remaining"};
+    http.collectHeaders(headers, 1);
+    http.setUserAgent("FM-1-Ninja/" APP_VERSION);
+    http.addHeader("Accept", "application/vnd.github+json");
+    http.addHeader("Accept-Encoding", "identity");
+    ulog("Finding GitHub release: %s tag %s", selection.repository, selection.tag);
+    const int code = http.GET();
+    const int expected = http.getSize();
+    if (code != HTTP_CODE_OK) {
+        const String remaining = http.header("X-RateLimit-Remaining");
+        const auto response = hub_security::github_response(code, remaining.c_str());
+        log_https_error("GitHub release GET", code, client, http);
+        const char *message = "Could not find the firmware release.";
+        if (response == hub_security::GITHUB_RESPONSE_RATE_LIMITED)
+            message = "GitHub's download limit was reached. Try again later.";
+        else if (code < 0) message = https_failure_message(code, client);
+        // No metadata redirects; never follow a URL from release JSON.
+        http.end();
+        client.stop();
+        show_transfer_failure(progress, message);
+        return false;
+    }
+    hub_release::Result result = hub_release::INVALID_RESPONSE;
+    WiFiClient *stream = http.getStreamPtr();
+    if (stream && expected != 0 && expected <= static_cast<int>(hub_release::RESPONSE_LIMIT)) {
+        ReleaseResponseReader reader{http, stream, expected};
+        result = hub_release::resolve(ReleaseResponseReader::read_byte, &reader,
+                                     selection.tag, selection.entry.size,
+                                     selection.entry.sha256, asset_id);
+    }
+    http.end();
+    client.stop();
+    if (result != hub_release::FOUND) {
+        ulog("GitHub release resolution failed (%d).", static_cast<int>(result));
+        show_transfer_failure(progress, result == hub_release::AMBIGUOUS
+            ? "Could not identify the correct firmware file."
+            : result == hub_release::NO_MATCH ? "No matching firmware file was found."
+                                             : "Could not read the firmware release.");
+        return false;
+    }
+    ulog("Resolved GitHub asset %llu", static_cast<unsigned long long>(*asset_id));
+    return true;
+}
+
 static bool download_firmware(const DownloadSelection &selection,
                               char *dst_path, size_t dst_len) {
     const HubEntry &e = selection.entry;
@@ -2270,7 +2397,7 @@ static bool download_firmware(const DownloadSelection &selection,
         return true;
     }
 
-    if (!hub_availability::direct_download(e, selection.metadata, selection.repository)) {
+    if (!hub_availability::direct_download(e, selection.metadata, selection.repository, selection.tag)) {
         ui::clear_log();
         ulog("Direct GitHub asset metadata is unavailable.");
         ulog("No Firmware Hub package fallback was attempted.");
@@ -2279,13 +2406,6 @@ static bool download_firmware(const DownloadSelection &selection,
         return false;
     }
 
-    char url[224];
-    if (!hub_security::github_asset_api_url(selection.repository, selection.metadata.asset_id,
-                                            url, sizeof url)) {
-        show_transfer_failure(&progress, "GitHub asset address was rejected.");
-        free_ram_buf();
-        return false;
-    }
     free_ram_buf();
     if (!ensure_secure_network()) return false;
 
@@ -2293,6 +2413,14 @@ static bool download_firmware(const DownloadSelection &selection,
     update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
     ulog("%s %s", e.name, e.version);
     ulog("By %s", e.author);
+    uint64_t asset_id = selection.metadata.asset_id;
+    if (!hub_availability::has_asset_metadata(selection.metadata) &&
+        !resolve_release_asset(selection, &progress, &asset_id)) return false;
+    char url[224];
+    if (!hub_security::github_asset_api_url(selection.repository, asset_id, url, sizeof url)) {
+        show_transfer_failure(&progress, "GitHub asset address was rejected.");
+        return false;
+    }
     IPAddress host_ip;
     int dns_rc = Network.hostByName("api.github.com", host_ip);
     ulog("Host IP: %s (dns=%d)", host_ip.toString().c_str(), dns_rc);
@@ -2469,7 +2597,7 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     const HubEntry &e = selection.entry;
     // A local-only candidate is not installable until its actual bytes match.
     // Do not hash the entire SD library while building a menu.
-    const bool direct = hub_availability::direct_download(e, selection.metadata, selection.repository);
+    const bool direct = hub_availability::direct_download(e, selection.metadata, selection.repository, selection.tag);
     bool local = selected_sd_index_current(raw_idx) && hub_browse_index::on_sd(browse_index[raw_idx]);
     if (!direct && local) {
         char path[128];

@@ -854,38 +854,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (2771 lines)
+### `src/hub.cpp` (2899 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `mbedtls/sha256.h`, `nvs.h`, `stdio.h`, `stdlib.h`
-- L39: `namespace hub {`
-- L61: `enum CatId : uint8_t {`
-- L85: `struct DownloadSelection {`
-- L91: `struct HubTransferUi {`
-- L119: `static void invalidate_browse_index() {`
-- L128: `static void release_ram_storage() {`
-- L141: `static void free_ram_buf() {`
-- L164: `struct HubLoadingUi {`
-- L168: `void begin() {`
-- L184: `void service() {`
-- L195: `static void service_callback(void *context) {`
-- L200: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
-- L221: `static void draw_transfer_screen(HubTransferUi *state) {`
-- L249: `static void draw_transfer_footer(const HubTransferUi &state) {`
-- L288: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
-- L302: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
-- L309: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
-- L319: `static bool ensure_ram_buf() {`
-- L333: `static void wifi_off() {`
-- L371: `static bool ensure_network_time() {`
-- L401: `static void configure_secure_http(HTTPClient &http) {`
-- L529: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L555: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L571: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L637: `static bool wifi_setup_ui() {`
-- L776: `static bool ensure_wifi() {`
-- L788: `static void load_local_timezone() {`
-- L800: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
-- L852: `static void refresh_local_timezone() {`
-- L894: `static bool ensure_secure_network() {`
+- L40: `namespace hub {`
+- L62: `enum CatId : uint8_t {`
+- L86: `struct DownloadSelection {`
+- L93: `struct HubTransferUi {`
+- L121: `static void invalidate_browse_index() {`
+- L130: `static void release_ram_storage() {`
+- L143: `static void free_ram_buf() {`
+- L166: `struct HubLoadingUi {`
+- L170: `void begin() {`
+- L186: `void service() {`
+- L197: `static void service_callback(void *context) {`
+- L202: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
+- L223: `static void draw_transfer_screen(HubTransferUi *state) {`
+- L251: `static void draw_transfer_footer(const HubTransferUi &state) {`
+- L290: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
+- L304: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
+- L311: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
+- L321: `static bool ensure_ram_buf() {`
+- L335: `static void wifi_off() {`
+- L373: `static bool ensure_network_time() {`
+- L403: `static void configure_secure_http(HTTPClient &http) {`
+- L531: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L557: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L573: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L639: `static bool wifi_setup_ui() {`
+- L778: `static bool ensure_wifi() {`
+- L790: `static void load_local_timezone() {`
+- L802: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
+- L854: `static void refresh_local_timezone() {`
+- L896: `static bool ensure_secure_network() {`
 
 ### `src/hub.h` (17 lines)
 Includes: `backup_metadata.h`
@@ -893,16 +893,17 @@ Includes: `backup_metadata.h`
 - L12: `void run();`
 - L15: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);`
 
-### `src/hub_availability.h` (108 lines)
-Includes: `stddef.h`, `stdint.h`, `stdio.h`, `string.h`, `hub_catalog.h`, `hub_security.h`
-- L11: `namespace hub_availability {`
-- L15: `inline bool local_path(const hub_catalog::HubEntry &entry, char *path, size_t capacity) {`
-- L23: `inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {`
-- L43: `class LocalSizeFilter {`
-- L45: `void add(uint64_t size) {`
-- L50: `bool may_contain(uint32_t size) const {`
-- L56: `static uint16_t bucket(uint32_t size) {`
-- L71: `class RepositoryWindow {`
+### `src/hub_availability.h` (120 lines)
+Includes: `stddef.h`, `stdint.h`, `stdio.h`, `string.h`, `hub_catalog.h`, `hub_security.h`, `hub_release.h`
+- L12: `namespace hub_availability {`
+- L16: `inline bool local_path(const hub_catalog::HubEntry &entry, char *path, size_t capacity) {`
+- L24: `inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {`
+- L31: `inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {`
+- L55: `class LocalSizeFilter {`
+- L57: `void add(uint64_t size) {`
+- L62: `bool may_contain(uint32_t size) const {`
+- L68: `static uint16_t bucket(uint32_t size) {`
+- L83: `class RepositoryWindow {`
 
 ### `src/hub_browse_index.h` (47 lines)
 Includes: `stdint.h`
@@ -1021,6 +1022,28 @@ Includes: `stddef.h`, `stdint.h`, `time.h`
 - L14: `bool to_local(const char *name, time_t utc, struct tm *local);`
 - L16: `bool parse_response(const char *json, size_t length, char *zone, size_t capacity);`
 - L17: `bool refresh_due(uint64_t last_attempt, time_t now);`
+
+### `src/hub_release.cpp` (228 lines)
+Includes: `hub_release.h`, `hub_security.h`, `stdio.h`, `string.h`, `strings.h`
+- L8: `namespace hub_release {`
+- L10: `bool valid_tag(const char *tag) {`
+- L20: `bool api_url(const char *repository, const char *tag, char *url, size_t capacity) {`
+- L38: `class Json {`
+- L44: `bool literal(const char *s) {`
+- L49: `bool string(char *out, size_t capacity) {`
+- L91: `bool number(uint64_t *integer = nullptr) {`
+- L139: `void advance() {`
+- L152: `struct Matches {`
+- L157: `bool asset(Json &j, uint32_t size, const char *sha, Matches &matches) {`
+- L201: `Json j(read, context);`
+
+### `src/hub_release.h` (20 lines)
+Includes: `stddef.h`, `stdint.h`
+- L6: `namespace hub_release {`
+- L11: `using ReadByte = int (*)(void *context);`
+- L13: `enum Result : uint8_t { FOUND, NO_MATCH, AMBIGUOUS, INVALID_RESPONSE };`
+- L15: `bool valid_tag(const char *tag);`
+- L16: `bool api_url(const char *repository, const char *tag, char *url, size_t capacity);`
 
 ### `src/hub_security.cpp` (193 lines)
 Includes: `hub_security.h`, `ctype.h`, `stdio.h`, `string.h`, `strings.h`
@@ -2625,7 +2648,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L338: `void run_test(const char *name, bool (*test)()) {`
 - L345: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1077 lines)
+### `tests/hub_catalog_test.cpp` (1094 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -2650,13 +2673,13 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L603: `struct ImageFile {`
 - L607: `bool seek(uint32_t position) {`
 - L612: `size_t read(uint8_t *out, size_t count) {`
-- L678: `bool safe_hub3_promotion_and_rollback() {`
-- L710: `bool validated_cache_session_reuse_and_invalidation() {`
-- L711: `struct SessionInfo {`
-- L742: `bool buffered_string_pool_validation() {`
-- L743: `struct BufferFile {`
-- L750: `bool seek(uint32_t offset) {`
-- L756: `size_t read(uint8_t *output, size_t length) {`
+- L695: `bool safe_hub3_promotion_and_rollback() {`
+- L727: `bool validated_cache_session_reuse_and_invalidation() {`
+- L728: `struct SessionInfo {`
+- L759: `bool buffered_string_pool_validation() {`
+- L760: `struct BufferFile {`
+- L767: `bool seek(uint32_t offset) {`
+- L773: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_catalog_update_test.cpp` (214 lines)
 Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`
@@ -2670,6 +2693,15 @@ Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initi
 - L172: `bool bounded_geo_response_and_refresh_policy() {`
 - L199: `void run(const char *name, bool (*test)()) {`
 - L205: `int main() {`
+
+### `tests/hub_release_test.cpp` (81 lines)
+Includes: `hub_release.h`, `stdio.h`, `string.h`, `string`
+- L8: `struct Input {`
+- L12: `static int read(void *context) {`
+- L37: `bool urls() {`
+- L48: `bool candidate_selection() {`
+- L62: `bool malformed() {`
+- L78: `int main() {`
 
 ### `tests/hub_security_test.cpp` (133 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`

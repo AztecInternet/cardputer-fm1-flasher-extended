@@ -10,11 +10,12 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r10`.
+- Current implemented development source: `9.0.0-r11`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
-  through the GitHub release asset binary API. It does not implement release-tag
-  resolution, alternative package fallback or installation-authority changes.
+  through the GitHub release asset binary API, with on-demand release-tag
+  resolution for entries missing an asset ID. No alternative package fallback
+  or installation-authority changes.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
@@ -32,6 +33,30 @@ validation, target checks and every firmware-writing safety gate remain in force
   validation. The descriptor and index are invalidated on catalogue replacement, SD
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
+
+### Task 9.0.0-r11 — Resolve missing GitHub asset IDs by release tag
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports r10 commit/push. Retain cache-first acquisition; existing asset IDs
+  use the unchanged binary API. For entries with no asset ID, use the retained
+  repository and exact safe release tag; no hardcoded firmware mappings.
+- Six additional candidates (452/474 in the saved 13 December catalogue) become
+  eligible in the SD and RAM browse indexes without network requests during browsing.
+  Existing HUB3 cache needs no refresh. Unsupported tag path forms remain manual.
+- Only on a cache miss, request GitHub's authenticated release-by-tag JSON endpoint.
+  No redirects on this metadata request. Parse complete JSON in a bounded stream
+  (64 KiB maximum, 512-byte input window, 25-second body deadline, bounded nesting).
+  Match exact tag, uploaded FWSC asset, expected size and supplied SHA-256 digest
+  where available; prefer a unique digest match, otherwise require a unique
+  candidate without a digest. Reject ambiguous, malformed or truncated responses.
+  No guessed filenames or URLs from JSON. Close TLS before the existing binary
+  acquisition, which verifies exact bytes and SHA-256 before installer handoff.
+- No catalogue update policy, cache layout, stack allocation, flash authority,
+  or alternative download source changes. Local cached packages still work offline.
+- Host fixture and synthetic resolver tests are not proof of live GitHub responses
+  or Cardputer operation. Verify uncached tag-only downloads and ordinary assets
+  on hardware before committing. PIGEON and K-WASUB live downloads are unverified.
 
 ### Task 9.0.0-r10 — Catalogue request etiquette and attribution
 

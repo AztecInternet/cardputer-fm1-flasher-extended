@@ -286,38 +286,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (2771 lines)
+### `src/hub.cpp` (2899 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `mbedtls/sha256.h`, `nvs.h`, `stdio.h`, `stdlib.h`
-- L39: `namespace hub {`
-- L61: `enum CatId : uint8_t {`
-- L85: `struct DownloadSelection {`
-- L91: `struct HubTransferUi {`
-- L119: `static void invalidate_browse_index() {`
-- L128: `static void release_ram_storage() {`
-- L141: `static void free_ram_buf() {`
-- L164: `struct HubLoadingUi {`
-- L168: `void begin() {`
-- L184: `void service() {`
-- L195: `static void service_callback(void *context) {`
-- L200: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
-- L221: `static void draw_transfer_screen(HubTransferUi *state) {`
-- L249: `static void draw_transfer_footer(const HubTransferUi &state) {`
-- L288: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
-- L302: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
-- L309: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
-- L319: `static bool ensure_ram_buf() {`
-- L333: `static void wifi_off() {`
-- L371: `static bool ensure_network_time() {`
-- L401: `static void configure_secure_http(HTTPClient &http) {`
-- L529: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L555: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L571: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L637: `static bool wifi_setup_ui() {`
-- L776: `static bool ensure_wifi() {`
-- L788: `static void load_local_timezone() {`
-- L800: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
-- L852: `static void refresh_local_timezone() {`
-- L894: `static bool ensure_secure_network() {`
+- L40: `namespace hub {`
+- L62: `enum CatId : uint8_t {`
+- L86: `struct DownloadSelection {`
+- L93: `struct HubTransferUi {`
+- L121: `static void invalidate_browse_index() {`
+- L130: `static void release_ram_storage() {`
+- L143: `static void free_ram_buf() {`
+- L166: `struct HubLoadingUi {`
+- L170: `void begin() {`
+- L186: `void service() {`
+- L197: `static void service_callback(void *context) {`
+- L202: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
+- L223: `static void draw_transfer_screen(HubTransferUi *state) {`
+- L251: `static void draw_transfer_footer(const HubTransferUi &state) {`
+- L290: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
+- L304: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
+- L311: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
+- L321: `static bool ensure_ram_buf() {`
+- L335: `static void wifi_off() {`
+- L373: `static bool ensure_network_time() {`
+- L403: `static void configure_secure_http(HTTPClient &http) {`
+- L531: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L557: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L573: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L639: `static bool wifi_setup_ui() {`
+- L778: `static bool ensure_wifi() {`
+- L790: `static void load_local_timezone() {`
+- L802: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
+- L854: `static void refresh_local_timezone() {`
+- L896: `static bool ensure_secure_network() {`
 
 ### `src/hub.h` (17 lines)
 Includes: `backup_metadata.h`
