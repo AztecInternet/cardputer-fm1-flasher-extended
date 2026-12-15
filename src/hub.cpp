@@ -312,7 +312,7 @@ static const char *https_failure_message(int http_code, WiFiClientSecure &client
     char ssl_error[128] = {};
     const int ssl_code = client.lastError(ssl_error, sizeof ssl_error);
     if (hub_security::certificate_error(ssl_code, ssl_error))
-        return "Firmware Hub security check failed.";
+        return "Secure connection check failed.";
     if (hub_security::memory_error(http_code, ssl_error))
         return "Not enough memory for a secure connection.";
     return "Check Wi-Fi and try again.";
@@ -1057,8 +1057,7 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
                 info.hub3.strings_size, strings)) return false;
         if (record_flags) {
             char repo[97]{}, tag[97]{};
-            if ((hub_availability::has_asset_metadata(record.metadata) ||
-                 hub_availability::has_tag_metadata(record.metadata)) &&
+            if (hub_availability::needs_repository(record.entry, record.metadata) &&
                 !repositories.read(file, strings_base, info.hub3.strings_size,
                                    record.metadata.repo_offset,
                                    sizeof(Hub3Header) + (i + 1) * sizeof(HubRecord), repo))
@@ -1137,12 +1136,11 @@ static bool read_cache_selection(File &file, const CacheInfo &info, uint32_t ind
         !valid_core_entry(record.entry) ||
         !hub_catalog::valid_hub3_record(record, info.hub3.strings_size)) return false;
     hub_availability::RepositoryWindow<> repositories;
-    if ((hub_availability::has_asset_metadata(record.metadata) ||
-         hub_availability::has_tag_metadata(record.metadata)) &&
+    if (record.metadata.repo_offset != hub_catalog::NO_STRING &&
         !repositories.read(file, hub_catalog::hub3_records_end(info.hub3),
                            info.hub3.strings_size, record.metadata.repo_offset,
                            offset + sizeof(HubRecord), selection->repository)) return false;
-    if (hub_availability::has_tag_metadata(record.metadata) &&
+    if (hub_availability::has_release_tag(record.metadata) &&
         !repositories.read(file, hub_catalog::hub3_records_end(info.hub3),
                            info.hub3.strings_size, record.metadata.tag_offset,
                            offset + sizeof(HubRecord), selection->tag)) return false;
@@ -1795,7 +1793,7 @@ static bool read_selection(int raw_idx, DownloadSelection *out) {
             snprintf(out->repository, sizeof out->repository, "%s", ram_strings + offset);
     }
     const uint16_t tag_offset = out->metadata.tag_offset;
-    if (hub_availability::has_tag_metadata(out->metadata)) {
+    if (hub_availability::has_release_tag(out->metadata)) {
         if (!ram_strings || tag_offset >= ram_strings_used ||
             !memchr(ram_strings + tag_offset, 0, ram_strings_used - tag_offset)) return false;
         if (strlen(ram_strings + tag_offset) < sizeof out->tag)
@@ -2211,9 +2209,13 @@ static bool promote_firmware_file(const char *temporary, const char *destination
     return true;
 }
 
-static int github_asset_get(WiFiClientSecure &client, HTTPClient &http,
-                            const char *initial_url) {
-    if (!hub_security::allowed_github_url(initial_url)) return HTTPC_ERROR_NO_HTTP_SERVER;
+static int firmware_get(WiFiClientSecure &client, HTTPClient &http,
+                        const char *initial_url, const hub_origin::Route *origin, const HubEntry &entry) {
+    char expected[hub_origin::URL_CAPACITY];
+    if (!initial_url || (origin ? (!hub_origin::url_for(*origin, entry, expected, sizeof expected) ||
+                                   strcmp(initial_url, expected) != 0)
+                                : !hub_security::allowed_github_url(initial_url)))
+        return HTTPC_ERROR_NO_HTTP_SERVER;
     String url(initial_url);
     char *next_url = static_cast<char *>(malloc(hub_security::MAX_GITHUB_URL + 1));
     if (!next_url) return HTTPC_ERROR_CONNECTION_LOST;
@@ -2227,7 +2229,7 @@ static int github_asset_get(WiFiClientSecure &client, HTTPClient &http,
         }
         http.collectHeaders(response_headers, 3);
         http.addHeader("Accept", "application/octet-stream");
-        http.addHeader("User-Agent", "FM-1-Ninja/0.2.0");
+        http.setUserAgent("FM-1-Ninja/" APP_VERSION);
         http.addHeader("Accept-Encoding", "identity");
         const int code = http.GET();
         if (!hub_security::redirect_status(code)) {
@@ -2240,9 +2242,13 @@ static int github_asset_get(WiFiClientSecure &client, HTTPClient &http,
             break;
         }
         const String location = http.getLocation();
-        if (!hub_security::github_redirect_url(url.c_str(), location.c_str(),
-                                               next_url, hub_security::MAX_GITHUB_URL + 1)) {
-            ulog("Blocked unsafe GitHub redirect.");
+        const bool allowed = origin
+            ? hub_origin::redirect(*origin, initial_url, url.c_str(), location.c_str(),
+                                   next_url, hub_security::MAX_GITHUB_URL + 1)
+            : hub_security::github_redirect_url(url.c_str(), location.c_str(),
+                                                next_url, hub_security::MAX_GITHUB_URL + 1);
+        if (!allowed) {
+            ulog("Blocked unsafe firmware redirect.");
             result = GITHUB_GET_UNSAFE_REDIRECT;
             break;
         }
@@ -2295,11 +2301,13 @@ struct ReleaseResponseReader {
     static int read_byte(void *context) { return static_cast<ReleaseResponseReader *>(context)->next(); }
 };
 
-static bool resolve_release_asset(const DownloadSelection &selection, HubTransferUi *progress,
-                                  uint64_t *asset_id) {
+static bool resolve_release_asset(const DownloadSelection &selection, const char *tag,
+                                  HubTransferUi *progress, uint64_t *asset_id,
+                                  const char **fallback_reason) {
     *asset_id = 0;
+    *fallback_reason = nullptr;
     char url[256];
-    if (!hub_release::api_url(selection.repository, selection.tag, url, sizeof url)) {
+    if (!hub_release::api_url(selection.repository, tag, url, sizeof url)) {
         show_transfer_failure(progress, "Firmware release address was rejected.");
         return false;
     }
@@ -2318,7 +2326,7 @@ static bool resolve_release_asset(const DownloadSelection &selection, HubTransfe
     http.setUserAgent("FM-1-Ninja/" APP_VERSION);
     http.addHeader("Accept", "application/vnd.github+json");
     http.addHeader("Accept-Encoding", "identity");
-    ulog("Finding GitHub release: %s tag %s", selection.repository, selection.tag);
+    ulog("Finding GitHub release: %s tag %s", selection.repository, tag);
     const int code = http.GET();
     const int expected = http.getSize();
     if (code != HTTP_CODE_OK) {
@@ -2332,7 +2340,8 @@ static bool resolve_release_asset(const DownloadSelection &selection, HubTransfe
         // No metadata redirects; never follow a URL from release JSON.
         http.end();
         client.stop();
-        show_transfer_failure(progress, message);
+        if (hub_origin::unavailable(code)) *fallback_reason = message;
+        else show_transfer_failure(progress, message);
         return false;
     }
     hub_release::Result result = hub_release::INVALID_RESPONSE;
@@ -2340,97 +2349,32 @@ static bool resolve_release_asset(const DownloadSelection &selection, HubTransfe
     if (stream && expected != 0 && expected <= static_cast<int>(hub_release::RESPONSE_LIMIT)) {
         ReleaseResponseReader reader{http, stream, expected};
         result = hub_release::resolve(ReleaseResponseReader::read_byte, &reader,
-                                     selection.tag, selection.entry.size,
+                                     tag, selection.entry.size,
                                      selection.entry.sha256, asset_id);
     }
     http.end();
     client.stop();
     if (result != hub_release::FOUND) {
         ulog("GitHub release resolution failed (%d).", static_cast<int>(result));
-        show_transfer_failure(progress, result == hub_release::AMBIGUOUS
-            ? "Could not identify the correct firmware file."
-            : result == hub_release::NO_MATCH ? "No matching firmware file was found."
-                                             : "Could not read the firmware release.");
+        if (result == hub_release::NO_MATCH) *fallback_reason = "No matching firmware file was found.";
+        else show_transfer_failure(progress, result == hub_release::AMBIGUOUS
+            ? "Could not identify the correct firmware file." : "Could not read the firmware release.");
         return false;
     }
     ulog("Resolved GitHub asset %llu", static_cast<unsigned long long>(*asset_id));
     return true;
 }
 
-static bool download_firmware(const DownloadSelection &selection,
-                              char *dst_path, size_t dst_len) {
-    const HubEntry &e = selection.entry;
-    while (!sd_ready()) {
-        ui::clear_log();
-        ui::console("SD Card Needed", ui::ORANGE);
-        ulog("Insert a FAT32 microSD card to save");
-        ulog("%s (%lu KB).", e.name, (unsigned long)(e.size / 1024));
-        ui::status("ENTER: retry SD   ESC: cancel");
-        ui::wait_released();
-        for (;;) {
-            int k = ui::read_key();
-            if (k == 27) return false;
-            if (k == '\n') break;
-            delay(20);
-        }
-    }
-    selected_download_entry = e;
-    selected_download_entry_valid = e.name[0] && strlen(e.sha256) == 64;
-    HubTransferUi progress;
-    progress.kind = hub_ui::TRANSFER_FIRMWARE;
-    progress.name = e.name[0] ? e.name : "Firmware";
-    char version[48] = "";
-    if (e.version[0]) snprintf(version, sizeof version, "Version %s", e.version);
-    progress.version = version;
-    if (!hub_availability::local_path(e, dst_path, dst_len)) {
-        show_transfer_failure(&progress, "Firmware filename was rejected.");
-        return false;
-    }
-
-    if (hash_file_matches(dst_path, e)) {
-        ui::clear_log();
-        update_transfer_screen(&progress, hub_ui::TRANSFER_FINALISING, e.size, e.size);
-        ulog("Using verified cached firmware; no network request made.");
-        update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE, e.size, e.size);
-        delay(500);
-        free_ram_buf();
-        return true;
-    }
-
-    if (!hub_availability::direct_download(e, selection.metadata, selection.repository, selection.tag)) {
-        ui::clear_log();
-        ulog("Direct GitHub asset metadata is unavailable.");
-        ulog("No Firmware Hub package fallback was attempted.");
-        show_transfer_failure(&progress, "Direct GitHub download information is unavailable.");
-        free_ram_buf();
-        return false;
-    }
-
-    free_ram_buf();
-    if (!ensure_secure_network()) return false;
-
-    ui::clear_log();
-    update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
-    ulog("%s %s", e.name, e.version);
-    ulog("By %s", e.author);
-    uint64_t asset_id = selection.metadata.asset_id;
-    if (!hub_availability::has_asset_metadata(selection.metadata) &&
-        !resolve_release_asset(selection, &progress, &asset_id)) return false;
-    char url[224];
-    if (!hub_security::github_asset_api_url(selection.repository, asset_id, url, sizeof url)) {
-        show_transfer_failure(&progress, "GitHub asset address was rejected.");
-        return false;
-    }
-    IPAddress host_ip;
-    int dns_rc = Network.hostByName("api.github.com", host_ip);
-    ulog("Host IP: %s (dns=%d)", host_ip.toString().c_str(), dns_rc);
-
+static bool download_from_url(const HubEntry &e, const char *dst_path,
+                              HubTransferUi &progress, const char *url,
+                              const hub_origin::Route *origin, const char **fallback_reason) {
+    *fallback_reason = nullptr;
     WiFiClientSecure client;
     client.useBuiltinCACertBundle();
     client.setTimeout(25000);
     client.setHandshakeTimeout(20);
     HTTPClient http;
-    int code = github_asset_get(client, http, url);
+    int code = firmware_get(client, http, url, origin, e);
     if (code < 0 && code != GITHUB_GET_UNSAFE_REDIRECT &&
         code != GITHUB_GET_REDIRECT_LIMIT) {
         char ssl_error[128] = {};
@@ -2442,33 +2386,33 @@ static bool download_firmware(const DownloadSelection &selection,
             http.end();
             delay(500);
             client.stop();
-            code = github_asset_get(client, http, url);
+            code = firmware_get(client, http, url, origin, e);
         }
     }
     if (code != HTTP_CODE_OK) {
         if (code == GITHUB_GET_UNSAFE_REDIRECT) {
-            show_transfer_failure(&progress, "GitHub returned an untrusted download address.");
+            show_transfer_failure(&progress, "The server returned an untrusted download address.");
             http.end();
             return false;
         }
         if (code == GITHUB_GET_REDIRECT_LIMIT) {
-            show_transfer_failure(&progress, "GitHub redirected the download too many times.");
+            show_transfer_failure(&progress, "The download redirected too many times.");
             http.end();
             return false;
         }
         const String remaining = http.header("X-RateLimit-Remaining");
         const hub_security::GithubResponse response =
             hub_security::github_response(code, remaining.c_str());
-        log_https_error("GitHub asset GET", code, client, http);
+        log_https_error("Firmware GET", code, client, http);
         if (response == hub_security::GITHUB_RESPONSE_UNAVAILABLE) {
-            ulog("The GitHub firmware asset is unavailable.");
-            show_transfer_failure(&progress, "This GitHub firmware asset is no longer available.");
+            ulog("The creator firmware download is unavailable.");
+            *fallback_reason = "This firmware download is no longer available.";
         } else if (response == hub_security::GITHUB_RESPONSE_RATE_LIMITED) {
             ulog("GitHub rate limit reached; no automatic retry.");
             show_transfer_failure(&progress, "GitHub's download limit was reached. Try again later.");
         } else if (response == hub_security::GITHUB_RESPONSE_REFUSED) {
             ulog("GitHub refused access to the firmware asset.");
-            show_transfer_failure(&progress, "GitHub refused this firmware download.");
+            show_transfer_failure(&progress, "The server refused this firmware download.");
         } else {
             show_transfer_failure(&progress, https_failure_message(code, client));
         }
@@ -2478,16 +2422,24 @@ static bool download_firmware(const DownloadSelection &selection,
 
     int len = http.getSize();
     if (len > 0 && static_cast<uint32_t>(len) != e.size) {
-        ulog("GitHub content length mismatch (%d/%lu B).", len,
+        ulog("Firmware content length mismatch (%d/%lu B).", len,
              static_cast<unsigned long>(e.size));
-        show_transfer_failure(&progress, "Firmware size did not match the catalogue.");
+        *fallback_reason = "Firmware size did not match the catalogue.";
         http.end();
         return false;
     }
 
-    char temp_path[136];
-    if (snprintf(temp_path, sizeof temp_path, "%s.part", dst_path) <= 0) {
+    WiFiClient *stream = http.getStreamPtr();
+    if (!stream) {
         http.end();
+        show_transfer_failure(&progress, "Check Wi-Fi and try again.");
+        return false;
+    }
+    char temp_path[136];
+    const int temp_length = snprintf(temp_path, sizeof temp_path, "%s.part", dst_path);
+    if (temp_length <= 0 || static_cast<size_t>(temp_length) >= sizeof temp_path) {
+        http.end();
+        show_transfer_failure(&progress, "Firmware filename was rejected.");
         return false;
     }
     if (SD.exists(temp_path) && !SD.remove(temp_path)) {
@@ -2508,7 +2460,6 @@ static bool download_firmware(const DownloadSelection &selection,
     mbedtls_sha256_init(&sha);
     mbedtls_sha256_starts(&sha, 0);
 
-    WiFiClient *stream = http.getStreamPtr();
     uint8_t dl_buf[2048];
     int done = 0;
     uint32_t last_data = millis(), last_ui = 0;
@@ -2567,9 +2518,16 @@ static bool download_firmware(const DownloadSelection &selection,
     for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
     if (static_cast<uint32_t>(done) != e.size ||
         (e.sha256[0] && strcasecmp(hex, e.sha256) != 0)) {
-        SD.remove(temp_path);
+        const bool removed = SD.remove(temp_path);
         ulog("SHA-256 mismatch (%d/%d B)!", done, len);
-        show_transfer_failure(&progress, "File integrity check failed. Please try again.");
+        if (!removed) {
+            show_transfer_failure(&progress, "A partial download could not be removed.");
+            return false;
+        }
+        // Only a complete but different file can fall back; interruption is terminal.
+        if (static_cast<uint32_t>(done) == e.size)
+            *fallback_reason = "File integrity check failed. Please try again.";
+        else show_transfer_failure(&progress, "File integrity check failed. Please try again.");
         return false;
     }
 
@@ -2586,6 +2544,114 @@ static bool download_firmware(const DownloadSelection &selection,
                            e.size);
     delay(500);
     return true;
+}
+
+static bool download_firmware(const DownloadSelection &selection,
+                              char *dst_path, size_t dst_len) {
+    const HubEntry &e = selection.entry;
+    while (!sd_ready()) {
+        ui::clear_log();
+        ui::console("SD Card Needed", ui::ORANGE);
+        ulog("Insert a FAT32 microSD card to save");
+        ulog("%s (%lu KB).", e.name, (unsigned long)(e.size / 1024));
+        ui::status("ENTER: retry SD   ESC: cancel");
+        ui::wait_released();
+        for (;;) {
+            int k = ui::read_key();
+            if (k == 27) return false;
+            if (k == '\n') break;
+            delay(20);
+        }
+    }
+    selected_download_entry = e;
+    selected_download_entry_valid = e.name[0] && strlen(e.sha256) == 64;
+    HubTransferUi progress;
+    progress.kind = hub_ui::TRANSFER_FIRMWARE;
+    progress.name = e.name[0] ? e.name : "Firmware";
+    char version[48] = "";
+    if (e.version[0]) snprintf(version, sizeof version, "Version %s", e.version);
+    progress.version = version;
+    if (!hub_availability::local_path(e, dst_path, dst_len)) {
+        show_transfer_failure(&progress, "Firmware filename was rejected.");
+        return false;
+    }
+
+    if (hash_file_matches(dst_path, e)) {
+        ui::clear_log();
+        update_transfer_screen(&progress, hub_ui::TRANSFER_FINALISING, e.size, e.size);
+        ulog("Using verified cached firmware; no network request made.");
+        update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE, e.size, e.size);
+        delay(500);
+        free_ram_buf();
+        return true;
+    }
+
+    if (!hub_availability::direct_download(e, selection.metadata, selection.repository, selection.tag)) {
+        ui::clear_log();
+        ulog("Direct creator download information is unavailable.");
+        ulog("No Firmware Hub package fallback was attempted.");
+        show_transfer_failure(&progress, "Direct download information is unavailable.");
+        free_ram_buf();
+        return false;
+    }
+
+    free_ram_buf();
+    if (!ensure_secure_network()) return false;
+
+    ui::clear_log();
+    update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
+    ulog("%s %s", e.name, e.version);
+    ulog("By %s", e.author);
+    const hub_origin::Route *origin = hub_availability::creator_route(
+        e, selection.metadata, selection.repository);
+    const char *fallback_reason = nullptr;
+    char creator_url[hub_origin::URL_CAPACITY];
+    const bool have_creator = origin && hub_origin::url_for(*origin, e, creator_url, sizeof creator_url);
+    char inferred[32]{};
+    if (have_creator && !hub_origin::inferred_tag(*origin, e, inferred, sizeof inferred)) inferred[0] = 0;
+    char tag_url[256];
+    const bool have_tag = hub_availability::has_release_tag(selection.metadata) &&
+        hub_release::api_url(selection.repository, selection.tag, tag_url, sizeof tag_url);
+    const uint64_t asset = hub_availability::has_asset_metadata(selection.metadata) ?
+        selection.metadata.asset_id : 0;
+
+    auto outcome = [&](bool success, const char *reason) -> hub_origin::Attempt {
+        if (success) return hub_origin::ATTEMPT_SUCCESS;
+        if (!reason) return hub_origin::ATTEMPT_STOP;
+        fallback_reason = reason;
+        ulog("Download route did not match; checking alternatives if available.");
+        return hub_origin::ATTEMPT_NEXT;
+    };
+    const auto result = hub_origin::acquire(asset, have_tag ? selection.tag : "", have_creator, inferred,
+        [&](uint64_t id) -> hub_origin::Attempt {
+            char api_url[224];
+            if (!hub_security::github_asset_api_url(selection.repository, id, api_url, sizeof api_url)) {
+                show_transfer_failure(&progress, "GitHub asset address was rejected.");
+                return hub_origin::ATTEMPT_STOP;
+            }
+            update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
+            const char *reason = nullptr;
+            const bool ok = download_from_url(e, dst_path, progress, api_url, nullptr, &reason);
+            return outcome(ok, reason);
+        },
+        [&](const char *tag, uint64_t *id) -> hub_origin::Attempt {
+            update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
+            const char *reason = nullptr;
+            const bool ok = resolve_release_asset(selection, tag, &progress, id, &reason);
+            return outcome(ok, reason);
+        },
+        [&]() -> hub_origin::Attempt {
+            update_transfer_screen(&progress, hub_ui::TRANSFER_CONNECTING_HUB);
+            ulog("Trying creator download: %s", selection.repository);
+            const char *reason = nullptr;
+            const bool ok = download_from_url(e, dst_path, progress, creator_url, origin, &reason);
+            return outcome(ok, reason);
+        });
+    if (result == hub_origin::ATTEMPT_SUCCESS) return true;
+    if (result == hub_origin::ATTEMPT_NEXT)
+        show_transfer_failure(&progress, fallback_reason ? fallback_reason :
+                              "Direct download information is unavailable.");
+    return false;
 }
 
 static bool selected_sd_index_current(uint16_t raw_idx) {

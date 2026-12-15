@@ -378,7 +378,7 @@ bool transfer_stage_transitions_and_wording() {
 
     view = hub_ui::transfer_presentation(
         hub_ui::TRANSFER_FIRMWARE, hub_ui::TRANSFER_CONNECTING_HUB, 0, 0);
-    CHECK(strcmp(view.activity, "Connecting securely to GitHub...") == 0);
+    CHECK(strcmp(view.activity, "Connecting to firmware source...") == 0);
     view = hub_ui::transfer_presentation(
         hub_ui::TRANSFER_CATALOGUE, hub_ui::TRANSFER_CONNECTING_HUB, 0, 0);
     CHECK(strcmp(view.activity, "Connecting to Firmware Hub...") == 0);

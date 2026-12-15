@@ -286,7 +286,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (2899 lines)
+### `src/hub.cpp` (2965 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `mbedtls/sha256.h`, `nvs.h`, `stdio.h`, `stdlib.h`
 - L40: `namespace hub {`
 - L62: `enum CatId : uint8_t {`

@@ -854,7 +854,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (2899 lines)
+### `src/hub.cpp` (2965 lines)
 Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `mbedtls/sha256.h`, `nvs.h`, `stdio.h`, `stdlib.h`
 - L40: `namespace hub {`
 - L62: `enum CatId : uint8_t {`
@@ -893,17 +893,18 @@ Includes: `backup_metadata.h`
 - L12: `void run();`
 - L15: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);`
 
-### `src/hub_availability.h` (120 lines)
-Includes: `stddef.h`, `stdint.h`, `stdio.h`, `string.h`, `hub_catalog.h`, `hub_security.h`, `hub_release.h`
-- L12: `namespace hub_availability {`
-- L16: `inline bool local_path(const hub_catalog::HubEntry &entry, char *path, size_t capacity) {`
-- L24: `inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {`
-- L31: `inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {`
-- L55: `class LocalSizeFilter {`
-- L57: `void add(uint64_t size) {`
-- L62: `bool may_contain(uint32_t size) const {`
-- L68: `static uint16_t bucket(uint32_t size) {`
-- L83: `class RepositoryWindow {`
+### `src/hub_availability.h` (145 lines)
+Includes: `stddef.h`, `stdint.h`, `stdio.h`, `string.h`, `hub_catalog.h`, `hub_security.h`, `hub_release.h`, `hub_origin.h`
+- L13: `namespace hub_availability {`
+- L17: `inline bool local_path(const hub_catalog::HubEntry &entry, char *path, size_t capacity) {`
+- L25: `inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {`
+- L32: `inline bool has_release_tag(const hub_catalog::HubMetadata &metadata) {`
+- L40: `inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {`
+- L80: `class LocalSizeFilter {`
+- L82: `void add(uint64_t size) {`
+- L87: `bool may_contain(uint32_t size) const {`
+- L93: `static uint16_t bucket(uint32_t size) {`
+- L108: `class RepositoryWindow {`
 
 ### `src/hub_browse_index.h` (47 lines)
 Includes: `stdint.h`
@@ -1022,6 +1023,17 @@ Includes: `stddef.h`, `stdint.h`, `time.h`
 - L14: `bool to_local(const char *name, time_t utc, struct tm *local);`
 - L16: `bool parse_response(const char *json, size_t length, char *zone, size_t capacity);`
 - L17: `bool refresh_due(uint64_t last_attempt, time_t now);`
+
+### `src/hub_origin.h` (279 lines)
+Includes: `stdio.h`, `string.h`, `strings.h`, `hub_catalog.h`, `hub_security.h`, `hub_release.h`
+- L10: `namespace hub_origin {`
+- L17: `struct Route {`
+- L24: `enum Pattern : uint8_t { FIXED, VERSION, VERSION_TWICE, RAINBOW, RELEASE_FILENAME } mode;`
+- L27: `inline const Route *routes(size_t *count) {`
+- L131: `inline bool safe_component(const char *value) {`
+- L135: `inline bool safe_asset_filename(const char *filename) {`
+- L204: `inline const Route *find(const hub_catalog::HubEntry &entry, const char *repository) {`
+- L247: `enum Attempt : uint8_t { ATTEMPT_SUCCESS, ATTEMPT_NEXT, ATTEMPT_STOP };`
 
 ### `src/hub_release.cpp` (228 lines)
 Includes: `hub_release.h`, `hub_security.h`, `stdio.h`, `string.h`, `strings.h`
@@ -2648,7 +2660,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L338: `void run_test(const char *name, bool (*test)()) {`
 - L345: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1094 lines)
+### `tests/hub_catalog_test.cpp` (1272 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -2673,13 +2685,13 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L603: `struct ImageFile {`
 - L607: `bool seek(uint32_t position) {`
 - L612: `size_t read(uint8_t *out, size_t count) {`
-- L695: `bool safe_hub3_promotion_and_rollback() {`
-- L727: `bool validated_cache_session_reuse_and_invalidation() {`
-- L728: `struct SessionInfo {`
-- L759: `bool buffered_string_pool_validation() {`
-- L760: `struct BufferFile {`
-- L767: `bool seek(uint32_t offset) {`
-- L773: `size_t read(uint8_t *output, size_t length) {`
+- L702: `bool safe_hub3_promotion_and_rollback() {`
+- L734: `bool validated_cache_session_reuse_and_invalidation() {`
+- L735: `struct SessionInfo {`
+- L766: `bool buffered_string_pool_validation() {`
+- L767: `struct BufferFile {`
+- L774: `bool seek(uint32_t offset) {`
+- L780: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_catalog_update_test.cpp` (214 lines)
 Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`

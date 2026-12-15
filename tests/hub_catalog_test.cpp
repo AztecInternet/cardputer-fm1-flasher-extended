@@ -619,7 +619,7 @@ bool complete_hub3_creation_offsets_and_validation() {
     } file{image}, previous_file{image};
     hub_availability::RepositoryWindow<1024> repositories;
     hub_availability::RepositoryWindow<> previous_window;
-    unsigned direct_count = 0, tag_count = 0;
+    unsigned direct_count = 0, tag_count = 0, creator_count = 0;
     const char *tag_names[] = {"sloopDX", "OberVave", "Shine On", "PIGEON", "KAWA", "K-WASUB"};
     bool tag_found[6]{};
     for (size_t index = 0; index < records.size(); ++index) {
@@ -633,7 +633,7 @@ bool complete_hub3_creation_offsets_and_validation() {
         char repo[97]{}, tag[97]{};
         const uint32_t resume = sizeof header + (index + 1) * sizeof(records[0]);
         CHECK(file.seek(resume));
-        if (hub_availability::has_asset_metadata(metadata) || hub_availability::has_tag_metadata(metadata)) {
+        if (hub_availability::needs_repository(entry, metadata)) {
             CHECK(repositories.read(file, hub_catalog::hub3_records_end(header),
                                     header.strings_size, metadata.repo_offset, resume, repo));
             CHECK(file.cursor == resume);
@@ -659,11 +659,18 @@ bool complete_hub3_creation_offsets_and_validation() {
             }
         }
         const bool direct = hub_availability::direct_download(entry, metadata, repo, tag);
+        if (hub_availability::creator_route(entry, metadata, repo)) {
+            CHECK(direct);
+            ++creator_count;
+        }
         if (direct) ++direct_count;
+        else CHECK(strcmp(entry.name, "JIANT FM") == 0 || strcmp(entry.name, "FMDj") == 0 ||
+                   strcmp(entry.name, "InfeKt-FM1") == 0);
         browse_index[index] = hub_browse_index::base_flags(category, direct);
     }
     CHECK(browse_index.size() == 474);
-    CHECK(direct_count == 452);
+    CHECK(direct_count == 471);
+    CHECK(creator_count == 19);
     CHECK(tag_count == 6);
     for (bool found : tag_found) CHECK(found);
     CHECK(file.reads < previous_file.reads);
@@ -890,6 +897,174 @@ bool installable_only_policy() {
     return true;
 }
 
+bool audited_creator_routes() {
+    size_t count = 0;
+    const auto *routes = hub_origin::routes(&count);
+    CHECK(count == 19);
+    unsigned releases = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const auto &route = routes[i];
+        hub_catalog::HubEntry entry{};
+        snprintf(entry.pkg, sizeof entry.pkg, "fw/expected.fwsc");
+        snprintf(entry.sha256, sizeof entry.sha256, "%s", route.sha256);
+        entry.size = route.size;
+        hub_catalog::HubMetadata metadata{};
+        metadata.flags = hub_catalog::META_REPO_PRESENT;
+        metadata.repo_offset = 0;
+        CHECK(hub_availability::needs_repository(entry, metadata));
+        CHECK(hub_availability::creator_route(entry, metadata, route.repository) == &route);
+        CHECK(hub_availability::direct_download(entry, metadata, route.repository));
+        CHECK(!hub_availability::direct_download(entry, metadata, "unrelated/repository"));
+        CHECK(!hub_availability::direct_download(entry, metadata, ""));
+        metadata.repo_offset = hub_catalog::NO_STRING;
+        CHECK(!hub_availability::direct_download(entry, metadata, route.repository));
+        metadata.repo_offset = 0;
+        metadata.flags |= hub_catalog::META_ASSET_PRESENT;
+        CHECK(!hub_availability::direct_download(entry, metadata, route.repository));
+        metadata.flags |= hub_catalog::META_ASSET_VALID;
+        metadata.asset_id = 123;
+        CHECK(hub_availability::direct_download(entry, metadata, route.repository));
+        CHECK(hub_availability::creator_route(entry, metadata, route.repository) == &route);
+        metadata.flags = hub_catalog::META_REPO_PRESENT;
+        char current_url[hub_origin::URL_CAPACITY];
+        CHECK(hub_origin::url_for(route, entry, current_url, sizeof current_url));
+        CHECK(strcmp(current_url, route.url) == 0);
+        CHECK(!hub_origin::url_for(route, entry, current_url, 8));
+        entry.size = 0;
+        CHECK(!hub_availability::direct_download(entry, metadata, route.repository));
+        entry.size = route.size;
+        entry.sha256[0] = 'z';
+        CHECK(!hub_availability::direct_download(entry, metadata, route.repository));
+        snprintf(entry.sha256, sizeof entry.sha256, "%s", route.sha256);
+        snprintf(entry.pkg, sizeof entry.pkg, "../unsafe.fwsc");
+        CHECK(!hub_availability::direct_download(entry, metadata, route.repository));
+        char redirected[hub_security::MAX_GITHUB_URL + 1];
+        const char *asset = "https://release-assets.githubusercontent.com/file.fwsc?sig=a%2Bb";
+        CHECK(hub_origin::redirect(route, route.url, route.url, asset, redirected, sizeof redirected) == route.release);
+        if (route.release) {
+            ++releases;
+            CHECK(strcmp(redirected, asset) == 0);
+            CHECK(hub_origin::redirect(route, route.url, asset, "/next.fwsc?sig=x", redirected, sizeof redirected));
+            CHECK(strcmp(redirected, "https://release-assets.githubusercontent.com/next.fwsc?sig=x") == 0);
+        }
+        CHECK(!hub_origin::redirect(route, route.url, route.url, "https://api.github.com/repos/a/b", redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, route.url, "https://release-assets.githubusercontent.com.evil.test/file", redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, route.url, "http://release-assets.githubusercontent.com/file", redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, route.url, "//release-assets.githubusercontent.com/file", redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, route.url, "https://release-assets.githubusercontent.com:443/file", redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, "https://unrelated.test/file", asset, redirected, sizeof redirected));
+        CHECK(!hub_origin::redirect(route, route.url, route.url, asset, redirected, 8));
+    }
+    CHECK(releases == 7);
+    return true;
+}
+
+bool future_creator_versions() {
+    // Synthetic later releases, not assertions that these URLs currently exist.
+    // All 19 audited layouts must use the new catalogue's size and digest.
+    struct Example { const char *repo, *version, *pkg, *url, *tag; };
+    static constexpr Example examples[] = {
+        {"zvenson/zp12", "3.1", "zp12-3.1.fwsc", "https://raw.githubusercontent.com/zvenson/zp12/HEAD/docs/install/firmware/zp12-3.1.fwsc", ""},
+        {"joshbartlettband-web/felucca-rainbow", "1.1.6-rb10", "rainbow-1.1.6-rb10.fwsc", "https://github.com/joshbartlettband-web/felucca-rainbow/releases/download/rainbow-10/rainbow-mode-10.fwsc", "rainbow-10"},
+        {"hericdk/winampFM", "0.13", "winampfm-0.13.fwsc", "https://raw.githubusercontent.com/hericdk/winampFM/v0.13/release/winampfm-0.13.fwsc", ""},
+        {"apiel/fm1-tribe", "0.4-beta", "tribe-0.4-beta.fwsc", "https://github.com/apiel/fm1-tribe/releases/download/v0.4-beta/tribe-0.4-beta.fwsc", "v0.4-beta"},
+        {"twochannels/CS-1", "2027.01.01", "cs1-new.fwsc", "https://raw.githubusercontent.com/twochannels/CS-1/main/web/site/firmware/cs1.fwsc", ""},
+        {"RustyPawz/fm1-HYP1", "1.5.84", "hyp1-1.5.84.fwsc", "https://rustypawz.github.io/fm1-HYP1/firmware/hyp1-1.5.84.fwsc", ""},
+        {"nzimas/tonitor", "2027.01.01", "tonitor-new.fwsc", "https://raw.githubusercontent.com/nzimas/tonitor/main/docs/firmware/tonitor.fwsc", ""},
+        {"nzimas/bigorna", "2027.01.01", "bigorna-new.fwsc", "https://raw.githubusercontent.com/nzimas/bigorna/main/docs/firmware/bigorna.fwsc", ""},
+        {"genkigenki/Vector37", "0.3.3", "vector37-0.3.3.fwsc", "https://github.com/genkigenki/Vector37/releases/download/v0.3.3/vector37-fm1-0.3.3.fwsc", "v0.3.3"},
+        {"delirioux/tuna", "1.3-abcdef0", "tuna-1.3.fwsc", "https://delirioux.github.io/tuna/firmware/tuna-1.3-abcdef0.fwsc", ""},
+        {"hericdk/nomanskyFM", "1.0", "nmsfm-1.0.fwsc", "https://raw.githubusercontent.com/hericdk/nomanskyFM/main/firmware/nomanskyfm-1.0.fwsc", ""},
+        {"benbadio/morpheus-fm1", "1.0.1", "morpheus-1.0.1.fwsc", "https://benbadio.github.io/morpheus-fm1/firmware/morpheus.fwsc", ""},
+        {"delirioux/flyfish", "1.2.0-abcdef0", "flyfish-1.2.0+1234567.fwsc", "https://github.com/delirioux/flyfish/releases/download/v1.2.0/flyfish-1.2.0+1234567.fwsc", "v1.2.0"},
+        {"OwenKirby/carnac-os", "0.9.7", "carnac-0.9.7.fwsc", "https://github.com/OwenKirby/carnac-os/releases/download/v0.9.7/carnac-0.9.7.fwsc", "v0.9.7"},
+        {"hitosu/ptfm", "0.27", "ptfm-0.27.fwsc", "https://raw.githubusercontent.com/hitosu/ptfm/v0.27/dist/firmware/ptfm.fwsc", ""},
+        {"delirioux/daurade", "1.0.2-abcdef0", "daurade-1.0.2-abcd123.fwsc", "https://github.com/delirioux/daurade/releases/download/v1.0.2/daurade-1.0.2-abcd123.fwsc", "v1.0.2"},
+        {"delirioux/sill", "1.0.5-abcdef0", "sill-1.0.5-abcd123.fwsc", "https://github.com/delirioux/sill/releases/download/v1.0.5/sill-1.0.5-abcd123.fwsc", "v1.0.5"},
+        {"646timur-cell/pulhra_main", "1.5.2", "pulhra-1.5.2.fwsc", "https://raw.githubusercontent.com/646timur-cell/pulhra_main/HEAD/build/pulhra-1.5.2.fwsc", ""},
+        {"orbitator/LUXR", "2027.01.01", "luxr-2027.01.01.fwsc", "https://orbitator.github.io/LUXR/luxr.fwsc", ""},
+    };
+    hub_catalog::HubMetadata metadata{};
+    metadata.flags = hub_catalog::META_REPO_PRESENT;
+    metadata.repo_offset = 0;
+    for (const auto &ex : examples) {
+        hub_catalog::HubEntry entry{};
+        snprintf(entry.version, sizeof entry.version, "%s", ex.version);
+        snprintf(entry.pkg, sizeof entry.pkg, "fw/%s", ex.pkg);
+        memset(entry.sha256, 'a', 64);
+        entry.size = 620001;
+        CHECK(hub_availability::needs_repository(entry, metadata));
+        CHECK(hub_availability::direct_download(entry, metadata, ex.repo));
+        const auto *route = hub_availability::creator_route(entry, metadata, ex.repo);
+        CHECK(route);
+        char url[hub_origin::URL_CAPACITY], tag[32];
+        CHECK(hub_origin::url_for(*route, entry, url, sizeof url));
+        CHECK(strcmp(url, ex.url) == 0);
+        CHECK(hub_origin::inferred_tag(*route, entry, tag, sizeof tag) == (*ex.tag != 0));
+        if (*ex.tag) CHECK(strcmp(tag, ex.tag) == 0);
+        char redirected[hub_security::MAX_GITHUB_URL + 1];
+        CHECK(hub_origin::redirect(*route, url, url,
+              "https://release-assets.githubusercontent.com/file?sig=x", redirected, sizeof redirected) == route->release);
+        CHECK(!hub_origin::redirect(*route, "https://evil.test/file", "https://evil.test/file",
+              "https://release-assets.githubusercontent.com/file", redirected, sizeof redirected));
+        CHECK(!hub_availability::direct_download(entry, metadata, "unknown/creator"));
+        for (const char *repo : {"juanjiant-bit/JIANT", "DeadActive/FMDj", "j0kerpack/InfeKt-FM1"})
+            CHECK(!hub_availability::direct_download(entry, metadata, repo));
+        snprintf(entry.version, sizeof entry.version, "../bad?version");
+        if (route->mode != hub_origin::Route::FIXED)
+            CHECK(!hub_availability::direct_download(entry, metadata, ex.repo));
+        snprintf(entry.pkg, sizeof entry.pkg, "fw/../bad.fwsc");
+        CHECK(!hub_availability::direct_download(entry, metadata, ex.repo));
+    }
+    return true;
+}
+
+bool creator_fallback_order() {
+    using namespace hub_origin;
+    std::vector<std::string> calls;
+    Attempt a = ATTEMPT_NEXT, t = ATTEMPT_SUCCESS, c = ATTEMPT_NEXT;
+    uint64_t tag_asset = 22;
+    auto fetch = [&](uint64_t id) {
+        calls.push_back("asset:" + std::to_string(id));
+        return a;
+    };
+    auto resolve = [&](const char *tag, uint64_t *id) {
+        calls.push_back(std::string("tag:") + tag);
+        *id = tag_asset;
+        return t;
+    };
+    auto creator = [&]() { calls.push_back("creator"); return c; };
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_NEXT);
+    CHECK((calls == std::vector<std::string>{"asset:11", "tag:v2", "asset:22", "creator", "tag:v3"}));
+    calls.clear(); a = ATTEMPT_SUCCESS;
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_SUCCESS);
+    CHECK((calls == std::vector<std::string>{"asset:11"}));
+    calls.clear(); a = ATTEMPT_STOP;
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_STOP);
+    CHECK((calls == std::vector<std::string>{"asset:11"}));
+    calls.clear(); a = ATTEMPT_NEXT; t = ATTEMPT_STOP;
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_STOP);
+    CHECK((calls == std::vector<std::string>{"asset:11", "tag:v2"}));
+    calls.clear(); t = ATTEMPT_NEXT; c = ATTEMPT_SUCCESS;
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_SUCCESS);
+    CHECK((calls == std::vector<std::string>{"asset:11", "tag:v2", "creator"}));
+    calls.clear(); t = ATTEMPT_SUCCESS; c = ATTEMPT_STOP; tag_asset = 11;
+    CHECK(acquire(11, "v2", true, "v3", fetch, resolve, creator) == ATTEMPT_STOP);
+    CHECK((calls == std::vector<std::string>{"asset:11", "tag:v2", "creator"}));
+    calls.clear(); c = ATTEMPT_NEXT;
+    CHECK(acquire(11, "v2", true, "v2", fetch, resolve, creator) == ATTEMPT_NEXT);
+    CHECK((calls == std::vector<std::string>{"asset:11", "tag:v2", "creator"}));
+    calls.clear(); a = ATTEMPT_SUCCESS;
+    CHECK(acquire(0, "", true, "v3", fetch, resolve, creator) == ATTEMPT_SUCCESS);
+    CHECK((calls == std::vector<std::string>{"creator", "tag:v3", "asset:11"}));
+    calls.clear();
+    CHECK(acquire(0, "", false, "v3", fetch, resolve, creator) == ATTEMPT_NEXT);
+    CHECK(calls.empty());
+    CHECK(unavailable(404) && unavailable(410));
+    for (int code : {200, 301, 403, 429, 500, -1, -8}) CHECK(!unavailable(code));
+    return true;
+}
+
 bool local_sd_indicator_policy() {
     using namespace hub_browse_index;
     using namespace hub_availability;
@@ -1076,6 +1251,9 @@ int main() {
     run("sort keys, missing values and stable ties", sort_keys_and_missing_values);
     run("all five orders on full fixture and capacity", sort_complete_fixture_and_capacity);
     run("installable-only availability policy", installable_only_policy);
+    run("audited creator routes and restricted redirects", audited_creator_routes);
+    run("future creator versions and bounded URL patterns", future_creator_versions);
+    run("bounded fallback sequence and terminal failures", creator_fallback_order);
     run("local SD indicator, bounded prefilter and acquisition updates", local_sd_indicator_policy);
     run("fixed layout and memory bounds", fixed_layout_and_memory_bounds);
     run("checked asset and date parsing", checked_asset_and_date_parsing);

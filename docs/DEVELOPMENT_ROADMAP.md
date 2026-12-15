@@ -10,12 +10,13 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r11`.
+- Current implemented development source: `9.0.0-r13`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API, with on-demand release-tag
-  resolution for entries missing an asset ID. No alternative package fallback
-  or installation-authority changes.
+  resolution for entries missing an asset ID and 19 audited creator-origin path
+  rules for releases without usable asset/tag metadata. No Hub package fallback or
+  installation-authority changes.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
@@ -34,9 +35,48 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r11 — Resolve missing GitHub asset IDs by release tag
+### Task 9.0.0-r13 — Audited creator-origin paths and bounded fallback
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports successful r11 compilation (RAM 146,248 / 327,680 bytes, flash
+  1,752,787 / 3,342,336 bytes) and six successful uncached release-tag downloads.
+- Owner's Mac audits on 15 December matched 21 of the remaining 22 catalogue
+  packages to creator-hosted files by exact size and SHA-256. Exclude FMDj and
+  InfeKt-FM1 (additional developer-installer steps) and JIANT FM (hash mismatch).
+- A bounded read-only table of 19 audited creator paths is matched by repository.
+  The original URLs remain available for exact audited packages. Later versions
+  use the same fixed path or bounded version/filename patterns, verified against
+  the current catalogue size and SHA-256, never the old digest. Established
+  GitHub release-tag patterns can resolve renamed release assets. PULHRA's later
+  version path assumes its build file remains available on the default branch;
+  the audited version retains its proven commit-specific URL. These are download
+  candidates, not proof that future releases will retain the same layout.
+- Cache-first. Then a numeric asset ID, a supplied release tag, a known creator
+  URL, and (for known GitHub release layouts) an inferred tag if distinct. Only
+  missing files, complete size/digest mismatches, or an exact tag with no matching
+  asset advance to another route. TLS/redirect errors, rate limits, malformed or
+  ambiguous metadata, interrupted transfers and SD failures stop. Numeric assets
+  and release tags are not repeated within the fallback sequence. No runtime
+  website scraping or arbitrary URL trust. Unknown creator layouts remain manual
+  without standard asset/tag metadata. Original binary URL metadata from the Hub
+  could expand automatic coverage without additional rules.
+- The same cache-first downloader uses authenticated HTTPS, no redirects for
+  repository/Pages files, and only the existing release-asset host for redirects
+  from audited GitHub release links. Existing size/hash, SD promotion and OTA
+  validation are unchanged. No cache schema or catalogue-request policy changes.
+- Saved catalogue: 471/474 potential direct download candidates, three manual or
+  specialist routes. This is acquisition coverage, not universal physical OTA
+  compatibility. Host tests and prior Mac downloads do not prove Cardputer TLS,
+  redirect or installation behaviour; verify representative fresh downloads from
+  each route and existing asset/tag paths before committing. Future-version URL
+  generation and fallback ordering have synthetic host regression coverage, not
+  live future-release or controlled hardware fallback acceptance. This correction
+  uses the next numeric revision (r13) to preserve the build identifier policy.
+
+### Task 9.0.0-r11 — Resolve missing GitHub asset IDs by release tag
+
+**Status: OWNER REPORTED SUCCESSFUL HARDWARE DOWNLOADS**
 
 - Owner reports r10 commit/push. Retain cache-first acquisition; existing asset IDs
   use the unchanged binary API. For entries with no asset ID, use the retained
@@ -55,8 +95,8 @@ validation, target checks and every firmware-writing safety gate remain in force
 - No catalogue update policy, cache layout, stack allocation, flash authority,
   or alternative download source changes. Local cached packages still work offline.
 - Host fixture and synthetic resolver tests are not proof of live GitHub responses
-  or Cardputer operation. Verify uncached tag-only downloads and ordinary assets
-  on hardware before committing. PIGEON and K-WASUB live downloads are unverified.
+  or Cardputer operation. Subsequent owner report confirms all six uncached
+  tag-only downloads passed, including PIGEON and K-WASUB.
 
 ### Task 9.0.0-r10 — Catalogue request etiquette and attribution
 

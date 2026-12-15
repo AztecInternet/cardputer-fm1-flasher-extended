@@ -539,7 +539,7 @@ TransferPresentation transfer_presentation(TransferKind kind, TransferStage stag
         case TRANSFER_CONNECTING_HUB:
             view.activity = kind == TRANSFER_CATALOGUE
                                 ? "Connecting to Firmware Hub..."
-                                : "Connecting securely to GitHub...";
+                                : "Connecting to firmware source...";
             break;
         case TRANSFER_DOWNLOADING:
             view.activity = kind == TRANSFER_CATALOGUE

@@ -345,7 +345,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L338: `void run_test(const char *name, bool (*test)()) {`
 - L345: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1094 lines)
+### `tests/hub_catalog_test.cpp` (1272 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -370,13 +370,13 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L603: `struct ImageFile {`
 - L607: `bool seek(uint32_t position) {`
 - L612: `size_t read(uint8_t *out, size_t count) {`
-- L695: `bool safe_hub3_promotion_and_rollback() {`
-- L727: `bool validated_cache_session_reuse_and_invalidation() {`
-- L728: `struct SessionInfo {`
-- L759: `bool buffered_string_pool_validation() {`
-- L760: `struct BufferFile {`
-- L767: `bool seek(uint32_t offset) {`
-- L773: `size_t read(uint8_t *output, size_t length) {`
+- L702: `bool safe_hub3_promotion_and_rollback() {`
+- L734: `bool validated_cache_session_reuse_and_invalidation() {`
+- L735: `struct SessionInfo {`
+- L766: `bool buffered_string_pool_validation() {`
+- L767: `struct BufferFile {`
+- L774: `bool seek(uint32_t offset) {`
+- L780: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_catalog_update_test.cpp` (214 lines)
 Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`

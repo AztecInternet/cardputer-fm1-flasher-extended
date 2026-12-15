@@ -8,6 +8,7 @@
 #include "hub_catalog.h"
 #include "hub_security.h"
 #include "hub_release.h"
+#include "hub_origin.h"
 
 namespace hub_availability {
 
@@ -28,12 +29,35 @@ inline bool has_asset_metadata(const hub_catalog::HubMetadata &metadata) {
            metadata.repo_offset != hub_catalog::NO_STRING && metadata.asset_id != 0;
 }
 
-inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {
-    return !(metadata.flags & hub_catalog::META_ASSET_PRESENT) &&
+inline bool has_release_tag(const hub_catalog::HubMetadata &metadata) {
+    return (!(metadata.flags & hub_catalog::META_ASSET_PRESENT) || has_asset_metadata(metadata)) &&
            (metadata.flags & hub_catalog::META_REPO_PRESENT) &&
            (metadata.flags & hub_catalog::META_TAG_PRESENT) &&
            metadata.repo_offset != hub_catalog::NO_STRING &&
            metadata.tag_offset != hub_catalog::NO_STRING;
+}
+
+inline bool has_tag_metadata(const hub_catalog::HubMetadata &metadata) {
+    return !(metadata.flags & hub_catalog::META_ASSET_PRESENT) && has_release_tag(metadata);
+}
+
+inline bool needs_repository(const hub_catalog::HubEntry &entry,
+                             const hub_catalog::HubMetadata &metadata) {
+    return has_asset_metadata(metadata) || has_tag_metadata(metadata) ||
+           ((metadata.flags & hub_catalog::META_REPO_PRESENT) &&
+            metadata.repo_offset != hub_catalog::NO_STRING && entry.size &&
+            hub_catalog::valid_sha256(entry.sha256));
+}
+
+inline const hub_origin::Route *creator_route(const hub_catalog::HubEntry &entry,
+                                             const hub_catalog::HubMetadata &metadata,
+                                             const char *repository) {
+    // A known creator path is also a fallback for a valid asset or tag.
+    // Never reinterpret malformed asset metadata.
+    if (((metadata.flags & hub_catalog::META_ASSET_PRESENT) && !has_asset_metadata(metadata)) ||
+        !(metadata.flags & hub_catalog::META_REPO_PRESENT) ||
+        metadata.repo_offset == hub_catalog::NO_STRING) return nullptr;
+    return hub_origin::find(entry, repository);
 }
 
 inline bool direct_download(const hub_catalog::HubEntry &entry,
@@ -44,6 +68,7 @@ inline bool direct_download(const hub_catalog::HubEntry &entry,
     if (has_asset_metadata(metadata))
         return hub_security::acquisition_decision(false, repository, true, true, metadata.asset_id) ==
                hub_security::ACQUIRE_GITHUB;
+    if (creator_route(entry, metadata, repository)) return true;
     char url[256];
     return has_tag_metadata(metadata) && entry.size && hub_catalog::valid_sha256(entry.sha256) &&
            hub_release::api_url(repository, tag, url, sizeof url);
