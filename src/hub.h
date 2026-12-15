@@ -9,7 +9,8 @@
 
 namespace hub {
 
-void run();
+// Resume at categories after the USB-reset restart, without fetching a catalogue.
+void run(bool resume_after_install = false);
 // Exact cached-catalogue SHA-256 lookup for descriptive firmware naming only.
 // It grants no installation authority and performs no network request.
 bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);

@@ -180,6 +180,16 @@ Input map_key(Context context, int key) {
     return INPUT_NONE;
 }
 
+contextual_ui::Actions download_complete_actions() {
+    return {"BACK", nullptr, "INSTALL"};
+}
+
+Input download_complete_input(int key) {
+    if (key == '4' || key == 27) return INPUT_BACK;
+    if (key == '6' || key == '\n') return INPUT_SELECT;
+    return INPUT_NONE;
+}
+
 bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {
     if (!state || count <= 0 || delta == 0 || visible_rows == 0) return false;
     normalize(state, count, visible_rows);

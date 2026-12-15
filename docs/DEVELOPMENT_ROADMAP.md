@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r13`.
+- Current implemented development source: `9.0.0-r14`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API, with on-demand release-tag
@@ -35,9 +35,25 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r13 — Audited creator-origin paths and bounded fallback
+### Task 9.0.0-r14 — Return to Firmware Hub after acquisition or installation
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports 21/21 fresh r13 downloads passed (19 creator routes, JamesOS
+  and KAWA), followed by commit/push.
+- A newly verified download stays on its completion screen with BACK and
+  INSTALL. BACK preserves the active list/search/selection and avoids USB
+  preparation or restarting. Cached packages retain the existing direct
+  preparation flow. INSTALL checks the saved file again before existing
+  validation, target checks and confirmation. No write-authority changes.
+- The necessary USB-reset restart after Hub-origin installation preparation
+  or terminal results now returns to Hub categories. No catalogue request on
+  resume, no automatic installation. Ordinary power-on, SD and Advanced
+  destinations remain unchanged. Physical acceptance is required.
+
+### Task 9.0.0-r13 — Audited creator-origin paths and bounded fallback
+
+**Status: OWNER REPORTED SUCCESSFUL HARDWARE DOWNLOADS**
 
 - Owner reports successful r11 compilation (RAM 146,248 / 327,680 bytes, flash
   1,752,787 / 3,342,336 bytes) and six successful uncached release-tag downloads.

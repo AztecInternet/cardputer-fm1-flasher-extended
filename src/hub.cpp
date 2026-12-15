@@ -2542,12 +2542,12 @@ static bool download_from_url(const HubEntry &e, const char *dst_path,
     update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE,
                            static_cast<uint32_t>(done),
                            e.size);
-    delay(500);
     return true;
 }
 
 static bool download_firmware(const DownloadSelection &selection,
-                              char *dst_path, size_t dst_len) {
+                              char *dst_path, size_t dst_len, bool &fresh_download) {
+    fresh_download = false;
     const HubEntry &e = selection.entry;
     while (!sd_ready()) {
         ui::clear_log();
@@ -2647,11 +2647,38 @@ static bool download_firmware(const DownloadSelection &selection,
             const bool ok = download_from_url(e, dst_path, progress, creator_url, origin, &reason);
             return outcome(ok, reason);
         });
-    if (result == hub_origin::ATTEMPT_SUCCESS) return true;
+    if (result == hub_origin::ATTEMPT_SUCCESS) {
+        fresh_download = true;
+        return true;
+    }
     if (result == hub_origin::ATTEMPT_NEXT)
         show_transfer_failure(&progress, fallback_reason ? fallback_reason :
                               "Direct download information is unavailable.");
     return false;
+}
+
+// The file is already verified and saved. Do not enter USB host mode merely
+// because a musician wanted to add firmware to the SD library.
+static bool choose_install_after_download(const HubEntry &e) {
+    HubTransferUi progress;
+    progress.name = e.name[0] ? e.name : "Firmware";
+    char version[48] = "";
+    if (e.version[0]) snprintf(version, sizeof version, "Version %s", e.version);
+    progress.version = version;
+    update_transfer_screen(&progress, hub_ui::TRANSFER_COMPLETE, e.size, e.size);
+    lcd.startWrite();
+    ui_present::instrument_action_bar(hub_ui::download_complete_actions());
+    lcd.endWrite();
+    ui::wait_released();
+    for (;;) {
+        const hub_ui::Input input = hub_ui::download_complete_input(ui::read_key());
+        if (input == hub_ui::INPUT_BACK || input == hub_ui::INPUT_SELECT) {
+            ui::wait_released();
+            return input == hub_ui::INPUT_SELECT;
+        }
+        ui_present::service_header_battery(millis());
+        delay(15);
+    }
 }
 
 static bool selected_sd_index_current(uint16_t raw_idx) {
@@ -2797,7 +2824,8 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     }
 
     char path[128];
-    const bool acquired = download_firmware(selection, path, sizeof(path));
+    bool fresh_download = false;
+    const bool acquired = download_firmware(selection, path, sizeof(path), fresh_download);
     // A successful acquisition is already size/hash verified, whether it was
     // cached or newly downloaded. A failed one must not retain a known bad hint.
     // Never write a raw index into a replacement/remounted catalogue.
@@ -2808,6 +2836,23 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
         ui::wait_released();
         while (!ui::read_key()) delay(20);
         return;
+    }
+
+    if (fresh_download) {
+        if (!choose_install_after_download(e)) return;
+        // The user may have changed SD cards while deciding. Recheck the exact
+        // catalogue bytes before handing the path to the existing installer.
+        if (!sd_ready() || !hash_file_matches(path, e)) {
+            if (selected_sd_index_current(raw_idx))
+                hub_browse_index::set_acquisition(&browse_index[raw_idx], direct, false);
+            ui::clear_log();
+            ui::console("Firmware file changed", ui::ORANGE);
+            ulog("Select the firmware again before installing.");
+            ui::status("Any key: back");
+            ui::wait_released();
+            while (!ui::read_key()) delay(20);
+            return;
+        }
     }
 
     // Turn Wi-Fi off before USB Host / flashing to save battery & RAM
@@ -2880,7 +2925,7 @@ static void browse_category(CatId cat) {
     }
 }
 
-void run() {
+void run(bool resume_after_install) {
     Preferences prefs;
     installable_only = hub_availability::DEFAULT_INSTALLABLE_ONLY;
     sort_mode = hub_sort::RECENTLY_UPDATED;
@@ -2893,8 +2938,9 @@ void run() {
     hub_ui::clear_search(search_q, sizeof search_q);
     rebuild_view(CAT_ALL);
 
-    // Always connect Wi-Fi / fetch catalog on first entry if no cache yet
-    if (total_entries == 0) {
+    // Normal first entry may fetch an empty catalogue. Returning from USB
+    // preparation/installation must not initiate an unrelated network request.
+    if (total_entries == 0 && !resume_after_install) {
         if (fetch_catalog()) {
             rebuild_view(CAT_ALL);
         }

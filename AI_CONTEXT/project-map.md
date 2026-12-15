@@ -48,7 +48,7 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 1097 lines
+- `src/fm1_installation_ui.cpp` — 1098 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -71,8 +71,8 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 2965 lines
-- `src/hub.h` — 17 lines
+- `src/hub.cpp` — 3011 lines
+- `src/hub.h` — 18 lines
 - `src/hub_availability.h` — 145 lines
 - `src/hub_browse_index.h` — 47 lines
 - `src/hub_cache_promotion.h` — 36 lines
@@ -89,8 +89,8 @@ Navigation index only; verify in source.
 - `src/hub_security.cpp` — 193 lines
 - `src/hub_security.h` — 46 lines
 - `src/hub_sort.h` — 125 lines
-- `src/hub_ui.cpp` — 617 lines
-- `src/hub_ui.h` — 189 lines
+- `src/hub_ui.cpp` — 627 lines
+- `src/hub_ui.h` — 192 lines
 - `src/inspection_presenter.cpp` — 546 lines
 - `src/inspection_presenter.h` — 80 lines
 - `src/inspection_service.cpp` — 489 lines
@@ -111,10 +111,10 @@ Navigation index only; verify in source.
 - `src/installation_ui.h` — 132 lines
 - `src/jl.cpp` — 425 lines
 - `src/jl.h` — 47 lines
-- `src/main.cpp` — 59 lines
+- `src/main.cpp` — 61 lines
 - `src/mflr_loader.h` — 768 lines
-- `src/modes.cpp` — 29 lines
-- `src/modes.h` — 15 lines
+- `src/modes.cpp` — 26 lines
+- `src/modes.h` — 22 lines
 - `src/official_legacy_ota.cpp` — 605 lines
 - `src/official_legacy_ota.h` — 194 lines
 - `src/official_legacy_ota_hardware.cpp` — 62 lines
@@ -188,7 +188,7 @@ Navigation index only; verify in source.
 - `tests/hub_catalog_update_test.cpp` — 214 lines
 - `tests/hub_release_test.cpp` — 81 lines
 - `tests/hub_security_test.cpp` — 133 lines
-- `tests/hub_ui_test.cpp` — 747 lines
+- `tests/hub_ui_test.cpp` — 778 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
 - `tests/inspector_ui_test.cpp` — 1555 lines

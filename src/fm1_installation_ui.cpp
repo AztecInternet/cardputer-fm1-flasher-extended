@@ -1091,7 +1091,8 @@ void run_path(const char *path, Source source) {
     selected.size = probe.size;
     selected.extension = sdreadonly::EXTENSION_FWSC;
     probe.close();
-    run_selected(selected, modes::GUIDED, source);
+    run_selected(selected, source == SOURCE_FIRMWARE_HUB ? modes::FIRMWARE_HUB
+                                                         : modes::GUIDED, source);
 }
 
 }  // namespace fm1_installation_ui

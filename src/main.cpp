@@ -15,6 +15,7 @@
 #include "advanced.h"
 #include "development_build.h"
 #include "guided.h"
+#include "hub.h"
 #include "modes.h"
 #include "sdcard.h"
 #include "ui.h"
@@ -55,5 +56,6 @@ void setup() {
 void loop() {
     modes::Mode m = modes::at_boot();
     if (m == modes::ADVANCED) advanced::run();
+    if (m == modes::FIRMWARE_HUB) hub::run(true);
     guided::run(m == modes::GUIDED_SWITCH_ON);
 }

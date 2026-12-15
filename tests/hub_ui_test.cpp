@@ -3,6 +3,7 @@
 #include "home_ui.h"
 #include "hub_ui.h"
 #include "inspector_fonts.h"
+#include "modes.h"
 #include "search_ui.h"
 #include "ui_keys.h"
 #include "ui_presentation.h"
@@ -13,6 +14,7 @@
 #include <string.h>
 
 #include <type_traits>
+#include <initializer_list>
 
 namespace {
 
@@ -56,6 +58,33 @@ bool category_order_and_labels() {
               hub_ui::CATEGORY_TILE_Y_GAP <= contextual_ui::ACTION_Y);
     CHECK(hub_ui::BROWSER_LIST_Y + hub_ui::BROWSER_VISIBLE_ROWS * hub_ui::BROWSER_ROW_HEIGHT +
               (hub_ui::BROWSER_VISIBLE_ROWS - 1) * hub_ui::BROWSER_ROW_GAP <= contextual_ui::ACTION_Y);
+    return true;
+}
+
+bool completed_download_navigation() {
+    const contextual_ui::Actions actions = hub_ui::download_complete_actions();
+    CHECK(strcmp(actions.left, "BACK") == 0);
+    CHECK(actions.center == nullptr);
+    CHECK(strcmp(actions.right, "INSTALL") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, actions.right) <=
+          contextual_ui::ACTION_LABEL_MAX_WIDTH);
+    CHECK(hub_ui::download_complete_input('4') == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::download_complete_input(27) == hub_ui::INPUT_BACK);
+    CHECK(hub_ui::download_complete_input('6') == hub_ui::INPUT_SELECT);
+    CHECK(hub_ui::download_complete_input('\n') == hub_ui::INPUT_SELECT);
+    for (int key : {0, int('5'), int('i'), int(';'), int('.'), int(','), int('/'), int(' ')})
+        CHECK(hub_ui::download_complete_input(key) == hub_ui::INPUT_NONE);
+    return true;
+}
+
+bool restart_destination_is_one_explicit_mode() {
+    CHECK(modes::requested_mode(true, true, modes::FIRMWARE_HUB) == modes::FIRMWARE_HUB);
+    CHECK(modes::requested_mode(true, true, modes::ADVANCED) == modes::ADVANCED);
+    CHECK(modes::requested_mode(true, true, modes::GUIDED_SWITCH_ON) == modes::GUIDED_SWITCH_ON);
+    CHECK(modes::requested_mode(true, true, modes::GUIDED) == modes::GUIDED);
+    CHECK(modes::requested_mode(false, true, modes::FIRMWARE_HUB) == modes::GUIDED);
+    CHECK(modes::requested_mode(true, false, modes::FIRMWARE_HUB) == modes::GUIDED);
+    CHECK(modes::requested_mode(true, true, 99) == modes::GUIDED);
     return true;
 }
 
@@ -720,6 +749,8 @@ void run_test(const char *name, bool (*test)()) {
 int main() {
     run_test("category order and labels", category_order_and_labels);
     run_test("context-local key mapping", context_local_key_mapping);
+    run_test("completed download navigation", completed_download_navigation);
+    run_test("explicit software restart destination", restart_destination_is_one_explicit_mode);
     run_test("options geometry labels and filter wording", options_geometry_labels_and_filter_wording);
     run_test("sort menu labels and navigation", sort_menu_labels_and_navigation);
     run_test("options navigation and action dispatch", options_navigation_and_action_dispatch);

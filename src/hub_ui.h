@@ -124,6 +124,9 @@ struct TransferPresentation {
 };
 
 Input map_key(Context context, int key);
+// Only a deliberate choice on the completed, verified download may enter installation.
+contextual_ui::Actions download_complete_actions();
+Input download_complete_input(int key);
 bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
 bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);
 bool has_above(const ListState &state);
