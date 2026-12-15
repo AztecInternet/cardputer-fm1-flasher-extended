@@ -236,6 +236,7 @@ bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *tit
     char size[24];
     format_file_size(selected.size, size, sizeof size);
 
+    ui::wait_released();
     for (;;) {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -266,9 +267,8 @@ bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *tit
             lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
         ui_present::instrument_action_bar({"BACK", nullptr, can_delete ? "DELETE" : nullptr});
         lcd.endWrite();
-        ui::wait_released();
         for (;;) {
-            const int key = ui::read_key();
+            const int key = ui::read_navigation_key();
             if (!key) {
                 delay(15);
                 continue;

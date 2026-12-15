@@ -2,7 +2,7 @@
 
 Navigation index only; verify in source.
 
-- `src/advanced.cpp` — 1098 lines
+- `src/advanced.cpp` — 1099 lines
 - `src/advanced.h` — 7 lines
 - `src/advanced_ui.cpp` — 217 lines
 - `src/advanced_ui.h` — 78 lines
@@ -48,7 +48,7 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 1096 lines
+- `src/fm1_installation_ui.cpp` — 1097 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -97,7 +97,7 @@ Navigation index only; verify in source.
 - `src/installation_log.h` — 89 lines
 - `src/installation_log_sd.cpp` — 137 lines
 - `src/installation_log_sd.h` — 28 lines
-- `src/installation_log_ui.cpp` — 268 lines
+- `src/installation_log_ui.cpp` — 269 lines
 - `src/installation_log_ui.h` — 7 lines
 - `src/installation_log_viewer.cpp` — 111 lines
 - `src/installation_log_viewer.h` — 42 lines
@@ -143,8 +143,9 @@ Navigation index only; verify in source.
 - `src/uboot_host.cpp` — 1217 lines
 - `src/uboot_host.h` — 76 lines
 - `src/uboot_host_legacy_ota.h` — 17 lines
-- `src/ui.cpp` — 467 lines
-- `src/ui.h` — 63 lines
+- `src/ui.cpp` — 482 lines
+- `src/ui.h` — 65 lines
+- `src/ui_key_repeat.h` — 45 lines
 - `src/ui_keys.h` — 23 lines
 - `src/ui_presentation.cpp` — 306 lines
 - `src/ui_presentation.h` — 80 lines
@@ -195,3 +196,4 @@ Navigation index only; verify in source.
 - `tests/rescue_ui_test.cpp` — 123 lines
 - `tests/sd_readonly_test.cpp` — 402 lines
 - `tests/system_time_test.cpp` — 54 lines
+- `tests/ui_key_repeat_test.cpp` — 109 lines

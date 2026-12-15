@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (1098 lines)
+### `src/advanced.cpp` (1099 lines)
 Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
 - L30: `namespace advanced {`
 - L37: `static void draw_adv_menu(const advanced_ui::State &state) {`
@@ -26,8 +26,8 @@ Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monito
 - L948: `static bool save_pulse_diagnostic(bool measured, uint32_t edges, double period) {`
 - L972: `static void run_pulse_test() {`
 - L995: `static void run_console_logs() {`
-- L1026: `static void end_session() {`
-- L1034: `void run() {`
+- L1027: `static void end_session() {`
+- L1035: `void run() {`
 
 ### `src/advanced.h` (7 lines)
 - L4: `namespace advanced {`
@@ -195,7 +195,7 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (1096 lines)
+### `src/fm1_installation_ui.cpp` (1097 lines)
 Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_attr.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`, `string.h`, `strings.h`
 - L38: `namespace fm1_installation_ui {`
 - L50: `bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
@@ -208,25 +208,25 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_attr.h`, `esp_system.h`, `f
 - L174: `void preparation_yield(void *) {`
 - L199: `void wait_back() {`
 - L204: `bool select_fwsc(sdreadonly::CatalogEntry *selected) {`
-- L364: `struct DetailLines {`
-- L369: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L378: `void show_details(const char *title, const DetailLines &details) {`
-- L419: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L449: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L461: `fm1_ota_preflight::TargetReport identify_target() {`
-- L540: `void draw_warning_text(const char *text, int y, uint16_t color) {`
-- L553: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
-- L563: `struct ProgressUi {`
-- L572: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L595: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L606: `void draw_progress_screen(ProgressUi *state) {`
-- L639: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L698: `void installation_log_service(void *context) {`
-- L703: `bool installation_cancel(void *context) {`
-- L732: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L845: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
-- L1049: `void run() {`
-- L1055: `void run_from_home() {`
+- L365: `struct DetailLines {`
+- L370: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L379: `void show_details(const char *title, const DetailLines &details) {`
+- L420: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L450: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L462: `fm1_ota_preflight::TargetReport identify_target() {`
+- L541: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L554: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L564: `struct ProgressUi {`
+- L573: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L596: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L607: `void draw_progress_screen(ProgressUi *state) {`
+- L640: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L699: `void installation_log_service(void *context) {`
+- L704: `bool installation_cancel(void *context) {`
+- L733: `void draw_result_icon(installation_ui::ResultKind kind) {`
+- L846: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+- L1050: `void run() {`
+- L1056: `void run_from_home() {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -465,7 +465,7 @@ Includes: `stddef.h`, `stdint.h`, `inspection_presenter.h`, `sd_firmware_browser
 - L166: `void live_inspection_finished(LiveState *state, const inspection::Result &result);`
 - L169: `uint8_t live_selected_row(const LiveState &state);`
 
-### `src/installation_log_ui.cpp` (268 lines)
+### `src/installation_log_ui.cpp` (269 lines)
 Includes: `installation_log_ui.h`, `M5Cardputer.h`, `SD.h`, `stdio.h`, `contextual_ui.h`, `installation_log.h`, `installation_log_sd.h`, `installation_log_viewer.h`, `inspector_fonts.h`, `ui.h`
 - L15: `namespace installation_log_ui {`
 - L29: `void draw_list(const installation_log_sd::Catalog &catalog, uint8_t selected, uint8_t first) {`
@@ -588,47 +588,55 @@ Includes: `stddef.h`, `stdint.h`
 - L15: `struct State {`
 - L21: `State initial_state(char *text, size_t capacity);`
 
-### `src/ui.cpp` (467 lines)
+### `src/ui.cpp` (482 lines)
 Includes: `ui.h`, `installation_log.h`, `algorithm`, `memory`, `stdarg.h`, `utility/Adafruit_TCA8418/Adafruit_TCA8418.h`, `utility/Keyboard/KeyboardReader/KeyboardReader.h`, `help_ui.h`, `home_ui.h`, `firmware_source_ui.h`
-- L26: `class AdvPolledKeyboardReader : public KeyboardReader {`
-- L28: `void begin() override {`
-- L34: `void update() override {`
-- L82: `void _try_init() {`
-- L105: `static void draw_console() {`
-- L128: `void ulog(const char *fmt, ...) {`
-- L153: `namespace ui {`
-- L155: `void console(const char *title, uint16_t color) {`
-- L162: `void status(const char *fmt, ...) {`
-- L174: `void show_console() {`
-- L182: `bool copy_log_text(char *output, size_t output_size) {`
-- L216: `void init_keyboard() {`
-- L226: `int read_key() {`
-- L251: `void wait_released() {`
-- L263: `bool any_key_cancel() {`
-- L323: `void note(uint16_t color, const char *text) {`
-- L333: `void progress(uint32_t done, uint32_t total) {`
-- L350: `void spinner() {`
-- L365: `int home_menu(int initial_sel) {`
-- L409: `int firmware_source_menu(int initial_sel) {`
-- L448: `void settings_screen() {`
+- L27: `class AdvPolledKeyboardReader : public KeyboardReader {`
+- L29: `void begin() override {`
+- L35: `void update() override {`
+- L83: `void _try_init() {`
+- L106: `static void draw_console() {`
+- L129: `void ulog(const char *fmt, ...) {`
+- L154: `namespace ui {`
+- L156: `void console(const char *title, uint16_t color) {`
+- L163: `void status(const char *fmt, ...) {`
+- L175: `void show_console() {`
+- L183: `bool copy_log_text(char *output, size_t output_size) {`
+- L217: `void init_keyboard() {`
+- L229: `static int poll_key(bool navigation) {`
+- L264: `void wait_released() {`
+- L277: `bool any_key_cancel() {`
+- L338: `void note(uint16_t color, const char *text) {`
+- L348: `void progress(uint32_t done, uint32_t total) {`
+- L365: `void spinner() {`
+- L380: `int home_menu(int initial_sel) {`
+- L424: `int firmware_source_menu(int initial_sel) {`
+- L463: `void settings_screen() {`
 
-### `src/ui.h` (63 lines)
+### `src/ui.h` (65 lines)
 Includes: `HWCDC.h`, `M5Cardputer.h`, `ui_keys.h`, `contextual_ui.h`
 - L18: `void ulog(const char *fmt, ...);`
 - L20: `namespace ui {`
 - L26: `void init_keyboard();`
 - L27: `bool g0_pressed();`
 - L31: `int read_key();`
-- L32: `void wait_released();`
-- L33: `bool any_key_cancel();`
-- L40: `void settings_screen();`
-- L43: `void console(const char *title, uint16_t color);`
-- L44: `void status(const char *fmt, ...);`
-- L45: `void clear_log();`
-- L48: `bool copy_log_text(char *output, size_t output_size);`
-- L57: `void note(uint16_t color, const char *text);`
-- L59: `void progress(uint32_t done, uint32_t total);`
-- L61: `void spinner();`
+- L33: `int read_navigation_key();`
+- L34: `void wait_released();`
+- L35: `bool any_key_cancel();`
+- L42: `void settings_screen();`
+- L45: `void console(const char *title, uint16_t color);`
+- L46: `void status(const char *fmt, ...);`
+- L47: `void clear_log();`
+- L50: `bool copy_log_text(char *output, size_t output_size);`
+- L59: `void note(uint16_t color, const char *text);`
+- L61: `void progress(uint32_t done, uint32_t total);`
+- L63: `void spinner();`
+
+### `src/ui_key_repeat.h` (45 lines)
+Includes: `stdint.h`, `ui_keys.h`
+- L6: `namespace ui_key {`
+- L10: `constexpr bool repeatable(int key) {`
+- L14: `class Repeat {`
+- L24: `int poll(int held, bool edge, uint32_t now) {`
 
 ### `src/ui_keys.h` (23 lines)
 - L3: `namespace ui_key {`
@@ -908,3 +916,13 @@ Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `u
 - L60: `bool rescue_body_geometry_preserves_safety_text() {`
 - L104: `void run_test(const char *name, bool (*test)()) {`
 - L116: `int main() {`
+
+### `tests/ui_key_repeat_test.cpp` (109 lines)
+Includes: `ui_key_repeat.h`, `contextual_ui.h`, `hub_ui.h`, `wifi_ui.h`, `stdio.h`, `initializer_list`
+- L12: `bool tap_and_hold() {`
+- L29: `bool reset_and_change_direction() {`
+- L44: `bool single_press_actions() {`
+- L56: `bool slow_frames_and_rollover() {`
+- L70: `bool navigation_only_mapping() {`
+- L93: `int main() {`
+- L94: `struct Test { const char *name; bool (*run)(); };`

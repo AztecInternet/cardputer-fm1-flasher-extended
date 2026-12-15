@@ -272,7 +272,7 @@ static bool wait_connected_message(const char *title, const char *status,
     ui::wait_released();
     uint32_t last_ping = millis();
     for (;;) {
-        const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+        const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
         if (input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) {
             if (connected_device_ui::scroll(&viewport,
                     input == contextual_ui::INPUT_UP ? -1 : 1, line_count,
@@ -328,7 +328,7 @@ static bool wait_backup_recovery_result(
             backup_recovery_ui::draw_details(result.header, details, viewport);
             ui::wait_released();
             for (;;) {
-                const int key = ui::read_key();
+                const int key = ui::read_navigation_key();
                 const contextual_ui::Input input = contextual_ui::map_key(key);
                 if (backup_recovery_ui::details_back_requested(key)) break;
                 if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) &&
@@ -354,6 +354,7 @@ static bool show_wrapped_details(const char *title, const char *status,
     const uint16_t line_count = connected_device_ui::wrapped_line_count(
         inspector_fonts::Barlow15, body);
     connected_device_ui::TextViewport viewport;
+    ui::wait_released();
     uint32_t last_ping = millis();
     for (;;) {
         draw_connected_message(title, status, body, viewport,
@@ -361,9 +362,8 @@ static bool show_wrapped_details(const char *title, const char *status,
                                inspector_fonts::Barlow15,
                                connected_device_ui::BODY_VISIBLE_LINES,
                                connected_device_ui::BODY_LINE_HEIGHT);
-        ui::wait_released();
         for (;;) {
-            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
             if (input == contextual_ui::INPUT_ACTION_LEFT || input == contextual_ui::INPUT_BACK) return true;
             if (input == contextual_ui::INPUT_UP &&
                 connected_device_ui::scroll(&viewport, -1, line_count)) break;
@@ -631,7 +631,7 @@ static connected_session::EndReason connected_menu(
     for (;;) {
         connected_device_ui::Operation operation = connected_device_ui::OPERATION_NONE;
         const connected_device_ui::Effect effect = connected_device_ui::transition(
-            &state, contextual_ui::map_key(ui::read_key()), &operation);
+            &state, contextual_ui::map_key(ui::read_navigation_key()), &operation);
         if (effect == connected_device_ui::EFFECT_REDRAW) {
             marquee_started = millis();
             last_marquee_offset = -1;
@@ -994,6 +994,7 @@ static void run_pulse_test() {
 
 static void run_console_logs() {
     uint8_t selected = 0;
+    ui::wait_released();
     for (;;) {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -1002,9 +1003,8 @@ static void run_console_logs() {
         ui_present::list_row(5, 67, 230, 28, "Operation Logs", selected == 1);
         ui_present::instrument_action_bar({"BACK", nullptr, "OPEN"});
         lcd.endWrite();
-        ui::wait_released();
         for (;;) {
-            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
             if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) return;
             if (input == contextual_ui::INPUT_UP && selected != 0) { selected = 0; break; }
             if (input == contextual_ui::INPUT_DOWN && selected != 1) { selected = 1; break; }
@@ -1016,6 +1016,7 @@ static void run_console_logs() {
                 } else {
                     installation_log_ui::run();
                 }
+                ui::wait_released();
                 break;
             }
             delay(15);
@@ -1036,7 +1037,7 @@ void run() {
     draw_adv_menu(state);
     ui::wait_released();
     for (;;) {
-        int k = ui::read_key();
+        int k = ui::read_navigation_key();
         if (!k) {
             delay(15);
             continue;

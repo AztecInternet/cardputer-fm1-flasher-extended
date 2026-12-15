@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r8`.
+- Current implemented development source: `9.0.0-r9`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API. It does not implement release-tag
@@ -34,9 +34,24 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r8 — Delete individual SD firmware packages
+### Task 9.0.0-r9 — Hold Up/Down to scroll
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Existing navigation keys move one item immediately, then repeat after 500 ms
+  and at 100 ms intervals while held. No catch-up burst after a slow redraw.
+- Use an opt-in navigation reader in menus, firmware browsers, Wi-Fi lists,
+  Inspector, Help, logs and scrollable details. Keep punctuation and Fn arrows.
+  No repeat for action keys, letter shortcuts, text entry, operation polling,
+  destructive confirmations or acknowledgement screens. Reset on release and
+  screen-entry release waits. Move redraw-only release waits to screen entry.
+- No new UI labels, settings, heap allocation or changes to installation policy.
+- Host timing and key-policy regressions; compile and verify hold/release and
+  ordinary single-press actions on the Cardputer.
+
+### Task 9.0.0-r8 — Delete individual SD firmware packages
+
+**Status: OWNER-REPORTED PHYSICAL ACCEPTANCE**
 
 - Explicit housekeeping in SD Install Details (6 DELETE), and Hub Details
   (5 DELETE for a matching local file; 6 remains OPEN). Help remains on i.

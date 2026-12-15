@@ -761,3 +761,13 @@ Includes: `system_time.h`, `stdio.h`
 - L34: `bool sync_timeout_is_bounded() {`
 - L41: `void run(const char *name, bool (*test)()) {`
 - L47: `int main() {`
+
+### `tests/ui_key_repeat_test.cpp` (109 lines)
+Includes: `ui_key_repeat.h`, `contextual_ui.h`, `hub_ui.h`, `wifi_ui.h`, `stdio.h`, `initializer_list`
+- L12: `bool tap_and_hold() {`
+- L29: `bool reset_and_change_direction() {`
+- L44: `bool single_press_actions() {`
+- L56: `bool slow_frames_and_rollover() {`
+- L70: `bool navigation_only_mapping() {`
+- L93: `int main() {`
+- L94: `struct Test { const char *name; bool (*run)(); };`

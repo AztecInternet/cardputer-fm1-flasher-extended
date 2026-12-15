@@ -221,7 +221,7 @@ void run(const HelpTopic &topic) {
     draw(topic, wrapped, state);
     ui::wait_released();
     for (;;) {
-        const int key = ui::read_key();
+        const int key = ui::read_navigation_key();
         if (!key) {
             delay(15);
             continue;

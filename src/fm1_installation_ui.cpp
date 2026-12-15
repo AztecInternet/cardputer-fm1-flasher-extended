@@ -240,13 +240,13 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected) {
 
     const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC};
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
+    ui::wait_released();
     for (;;) {
         sd_firmware_browser_ui::draw_browser("SD Firmware", view, state,
                                              {"BACK", "DETAILS", "OPEN"},
                                              "No FWSC packages");
-        ui::wait_released();
         for (;;) {
-            const int key = ui::read_key();
+            const int key = ui::read_navigation_key();
             if (!key) { delay(15); continue; }
             uint16_t selection = 0;
             const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
@@ -258,6 +258,7 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected) {
                     sdreadonly::scan_firmware_catalog(&catalog, options);
                     state = sd_firmware_browser_ui::initial_state(view, state.selection);
                 }
+                ui::wait_released();
                 break;
             }
             if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {
@@ -377,6 +378,7 @@ void add_detail(DetailLines *details, const char *format, ...) {
 
 void show_details(const char *title, const DetailLines &details) {
     uint8_t scroll = 0;
+    ui::wait_released();
     for (;;) {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
@@ -399,9 +401,8 @@ void show_details(const char *title, const DetailLines &details) {
             lcd.fillTriangle(234, 104, 230, 99, 238, 99, ui_present::COLOR_PALE_ORANGE);
         ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
         lcd.endWrite();
-        ui::wait_released();
         for (;;) {
-            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
             if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) {
                 ui::wait_released();
                 return;

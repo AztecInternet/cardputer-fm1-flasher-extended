@@ -132,7 +132,7 @@ static bool wait_result(const backup_recovery_ui::ResultPresentation &result,
             backup_recovery_ui::draw_details(result.header, details, viewport);
             ui::wait_released();
             for (;;) {
-                const int key = ui::read_key();
+                const int key = ui::read_navigation_key();
                 const contextual_ui::Input input = contextual_ui::map_key(key);
                 if (backup_recovery_ui::details_back_requested(key)) break;
                 if ((input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_DOWN) &&

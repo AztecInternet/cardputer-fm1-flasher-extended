@@ -14,6 +14,7 @@
 #include "rescue_ui.h"
 #include "sdcard.h"
 #include "ui_presentation.h"
+#include "ui_key_repeat.h"
 
 HWCDC dbg_serial;
 
@@ -223,32 +224,45 @@ bool g0_pressed() { return gpio_get_level(PIN_G0) == 0; }
 
 static bool g0_was = false;
 
-int read_key() {
+static ui_key::Repeat navigation_repeat;
+
+static int poll_key(bool navigation) {
     ui_present::service_header_battery(millis());
+    if (!navigation) navigation_repeat.reset();
     bool g0 = g0_pressed();
     bool g0_edge = g0 && !g0_was;
     g0_was = g0;
-    if (g0_edge) return '\n';
+    if (g0_edge) {
+        navigation_repeat.reset();
+        return '\n';
+    }
     M5Cardputer.update();
     auto &kb = M5Cardputer.Keyboard;
-    if (!kb.isChange() || !kb.isPressed()) return 0;
-    auto st = kb.keysState();
-    if (st.enter) return '\n';
-    if (st.del) return 27;
-    if (!st.word.empty()) {
-        char c = st.word[0];
-        // M5Cardputer <= 1.1.x exposes Fn and the base character separately.
-        // These combinations are the arrow legends printed on Cardputer keys
-        // and match M5Stack's current upstream Fn-layer key map.
-        const int arrow = ui_key::normalize_cardputer_arrow(st.fn, c);
-        if (arrow) return arrow;
-        if (c == '`') return 27;
-        return tolower(c);
+    const bool changed = kb.isChange();
+    if (!kb.isPressed()) {
+        navigation_repeat.reset();
+        return 0;
     }
-    return 0;
+    if (!changed && !navigation) return 0;
+    const auto &st = kb.keysState();
+    int key = 0;
+    if (st.enter) key = '\n';
+    else if (st.del) key = 27;
+    else if (!st.word.empty()) {
+        const char c = st.word[0];
+        const int arrow = ui_key::normalize_cardputer_arrow(st.fn, c);
+        key = arrow ? arrow : c == '`' ? 27 : tolower(static_cast<unsigned char>(c));
+    }
+    const int held = navigation && !g0 && !st.enter && !st.del && st.word.size() == 1 ? key : 0;
+    const int repeated = navigation_repeat.poll(held, changed, millis());
+    return changed ? key : repeated;
 }
 
+int read_key() { return poll_key(false); }
+int read_navigation_key() { return poll_key(true); }
+
 void wait_released() {
+    navigation_repeat.reset();
     do {
         delay(20);
         M5Cardputer.update();
@@ -261,6 +275,7 @@ void wait_released() {
 }
 
 bool any_key_cancel() {
+    navigation_repeat.reset();
     if (g0_pressed()) return true;
     M5Cardputer.update();
     return M5Cardputer.Keyboard.isPressed() > 0;
@@ -387,7 +402,7 @@ int home_menu(int initial_sel) {
     draw();
     wait_released();
     for (;;) {
-        int k = read_key();
+        int k = read_navigation_key();
         if (!k) {
             delay(15);
             continue;
@@ -426,7 +441,7 @@ int firmware_source_menu(int initial_sel) {
     draw();
     wait_released();
     for (;;) {
-        const int key = read_key();
+        const int key = read_navigation_key();
         if (!key) {
             delay(15);
             continue;

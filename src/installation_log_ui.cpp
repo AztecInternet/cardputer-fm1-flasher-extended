@@ -182,7 +182,7 @@ void view(const installation_log_sd::Entry &entry) {
     ui::wait_released();
     for (;;) {
         const uint32_t now = millis();
-        const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+        const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
         if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) {
             file.close();
             return;
@@ -239,11 +239,11 @@ void run() {
     }
     uint8_t selected = 0;
     uint8_t first = 0;
+    ui::wait_released();
     for (;;) {
         draw_list(catalog, selected, first);
-        ui::wait_released();
         for (;;) {
-            const contextual_ui::Input input = contextual_ui::map_key(ui::read_key());
+            const contextual_ui::Input input = contextual_ui::map_key(ui::read_navigation_key());
             if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT) return;
             if (input == contextual_ui::INPUT_UP && selected > 0) {
                 --selected;
@@ -258,6 +258,7 @@ void run() {
             if ((input == contextual_ui::INPUT_SELECT || input == contextual_ui::INPUT_ACTION_RIGHT) &&
                 selected < catalog.count) {
                 view(catalog.entries[selected]);
+                ui::wait_released();
                 break;
             }
             delay(15);

@@ -1378,7 +1378,7 @@ static void run_metadata(const sdreadonly::CatalogEntry &entry) {
     draw_live(state);
     ui::wait_released();
     for (;;) {
-        Input input = map_key(ui::read_key());
+        Input input = map_key(ui::read_navigation_key());
         if (input == INPUT_NONE) {
             delay(15);
             continue;
@@ -1428,7 +1428,7 @@ static void run_browser() {
     else draw_browser_status(load_status);
     ui::wait_released();
     for (;;) {
-        const Input input = map_key(ui::read_key());
+        const Input input = map_key(ui::read_navigation_key());
         if (input == INPUT_NONE) {
             delay(15);
             continue;

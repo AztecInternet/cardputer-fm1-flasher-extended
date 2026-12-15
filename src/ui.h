@@ -29,6 +29,8 @@ bool g0_pressed();
 // lower-case printable character, or 0. On the installed M5Cardputer library,
 // the physical arrows are Fn+; (up), Fn+, (left), Fn+. (down), Fn+/ (right).
 int read_key();
+// Opt in only on navigation screens. Up/Down can repeat; actions cannot.
+int read_navigation_key();
 void wait_released();
 bool any_key_cancel();
 

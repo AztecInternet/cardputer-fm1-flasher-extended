@@ -724,7 +724,7 @@ static bool wifi_setup_ui() {
 
         bool rescan = false;
         while (!rescan) {
-            const int key = ui::read_key();
+            const int key = ui::read_navigation_key();
             if (!key) {
                 delay(15);
                 continue;
@@ -1741,7 +1741,7 @@ static bool choose_sort_order(CatId cat) {
     draw_sort_menu(state);
     ui::wait_released();
     for (;;) {
-        const int key = ui::read_key();
+        const int key = ui::read_navigation_key();
         if (!key) { delay(15); continue; }
         const hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, key);
         if (input == hub_ui::INPUT_BACK) {
@@ -1792,7 +1792,7 @@ static bool show_options(CatId cat) {
     draw_options_menu(state);
     ui::wait_released();
     for (;;) {
-        const int key = ui::read_key();
+        const int key = ui::read_navigation_key();
         if (!key) {
             delay(15);
             continue;
@@ -2344,7 +2344,7 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     draw_detail();
     ui::wait_released();
     for (;;) {
-        int k = ui::read_key();
+        int k = ui::read_navigation_key();
         if (!k) {
             delay(15);
             continue;
@@ -2409,7 +2409,7 @@ static void browse_category(CatId cat) {
     ui::wait_released();
 
     for (;;) {
-        int k = ui::read_key();
+        int k = ui::read_navigation_key();
         if (!k) {
             delay(15);
             continue;
@@ -2490,7 +2490,7 @@ void run() {
     ui::wait_released();
 
     for (;;) {
-        int k = ui::read_key();
+        int k = ui::read_navigation_key();
         if (!k) {
             delay(15);
             continue;
