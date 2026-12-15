@@ -127,6 +127,10 @@ bool options_geometry_labels_and_filter_wording() {
     CHECK(contextual_ui::action_label(hub_ui::detail_actions(false), 2) == nullptr);
     CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(false), 0), "BACK") == 0);
     CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(false), 1), "HELP") == 0);
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(true, true), 1), "DELETE") == 0);
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(true, true), 2), "OPEN") == 0);
+    CHECK(strcmp(contextual_ui::action_label(hub_ui::detail_actions(false, true), 1), "DELETE") == 0);
+    CHECK(contextual_ui::action_label(hub_ui::detail_actions(false, true), 2) == nullptr);
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, "Get from developer; SD install") <= 224);
     return true;
 }

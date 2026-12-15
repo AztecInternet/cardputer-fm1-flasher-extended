@@ -37,6 +37,7 @@ enum DetailEffect : uint8_t {
     DETAIL_EFFECT_NONE = 0,
     DETAIL_EFFECT_REDRAW,
     DETAIL_EFFECT_BACK,
+    DETAIL_EFFECT_DELETE,
 };
 
 struct DetailState {
@@ -61,7 +62,8 @@ bool selection_visible(const State &state, const CatalogView &view,
                        uint8_t visible_rows = VISIBLE_ROWS);
 bool restore_path(State *state, const CatalogView &view, const char *path,
                   uint8_t visible_rows = VISIBLE_ROWS);
-DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);
+DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input,
+                               bool allow_delete = false);
 uint16_t maximum_detail_scroll(uint16_t line_count);
 const char *file_type_hint(sdreadonly::ExtensionHint extension);
 const char *source_directory_name(uint8_t root_index);
@@ -70,7 +72,9 @@ void format_file_size(uint32_t bytes, char *output, size_t output_size);
 #ifdef ARDUINO
 void draw_browser(const char *title, const CatalogView &view, const State &state,
                   const contextual_ui::Actions &actions, const char *empty_message);
-void show_file_details(const sdreadonly::CatalogEntry &entry, const char *title = "File Details");
+// True requests a fresh SD scan after a deletion attempt. Default is read-only.
+bool show_file_details(const sdreadonly::CatalogEntry &entry, const char *title = "File Details",
+                       bool allow_delete = false);
 #endif
 
 }  // namespace sd_firmware_browser_ui

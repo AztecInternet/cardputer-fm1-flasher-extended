@@ -325,20 +325,25 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (278 lines)
-Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`, `ui_presentation.h`
-- L24: `bool visual_constants_fit_screen() {`
-- L51: `bool action_labels_fit_without_shrinking() {`
-- L75: `bool branded_header_geometry_and_title_fit() {`
-- L105: `bool centralized_key_mapping() {`
-- L121: `bool home_navigation_and_actions() {`
-- L144: `bool firmware_source_navigation_and_dispatch() {`
-- L162: `bool sd_browser_scrolls_and_dispatches() {`
-- L189: `bool medium_typography_and_wrapping() {`
-- L222: `bool file_details_navigation_is_read_only() {`
-- L246: `bool navigation_never_dispatches() {`
-- L258: `void run_test(const char *name, bool (*test)()) {`
-- L265: `int main() {`
+### `tests/home_ui_test.cpp` (360 lines)
+Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `firmware_delete.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`
+- L25: `bool visual_constants_fit_screen() {`
+- L52: `bool action_labels_fit_without_shrinking() {`
+- L76: `bool branded_header_geometry_and_title_fit() {`
+- L106: `bool centralized_key_mapping() {`
+- L122: `bool home_navigation_and_actions() {`
+- L145: `bool firmware_source_navigation_and_dispatch() {`
+- L163: `bool sd_browser_scrolls_and_dispatches() {`
+- L190: `bool medium_typography_and_wrapping() {`
+- L223: `bool file_details_navigation_is_read_only() {`
+- L247: `bool firmware_delete_confirmation_and_scope() {`
+- L282: `bool firmware_delete_selected_version_only() {`
+- L283: `struct Storage {`
+- L292: `bool matches(const char *path, uint32_t size) {`
+- L297: `bool remove(const char *path) {`
+- L326: `bool navigation_never_dispatches() {`
+- L338: `void run_test(const char *name, bool (*test)()) {`
+- L345: `int main() {`
 
 ### `tests/hub_catalog_test.cpp` (1077 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
@@ -386,36 +391,36 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (708 lines)
+### `tests/hub_ui_test.cpp` (712 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `wifi_ui.h`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L45: `bool category_order_and_labels() {`
 - L62: `bool context_local_key_mapping() {`
 - L99: `bool options_geometry_labels_and_filter_wording() {`
-- L134: `bool sort_menu_labels_and_navigation() {`
-- L162: `bool options_navigation_and_action_dispatch() {`
-- L211: `struct Shortcut {`
-- L237: `bool options_return_preserves_category_selection() {`
-- L248: `bool firmware_list_navigation_and_preservation() {`
-- L274: `bool metadata_and_file_sizes() {`
-- L298: `bool local_sd_row_label() {`
-- L309: `bool transfer_progress_calculation_and_geometry() {`
-- L344: `bool local_loading_feedback() {`
-- L367: `bool transfer_stage_transitions_and_wording() {`
-- L418: `bool transfer_cancellation_and_failure_presentation() {`
-- L443: `bool measured_description_wrapping() {`
-- L457: `bool long_description_has_no_ui_line_cap() {`
-- L475: `bool help_topics_and_action_isolation() {`
-- L493: `bool shared_help_regressions() {`
-- L513: `bool contextual_actions_fit() {`
-- L538: `bool numeric_search_input_is_not_a_soft_key() {`
-- L554: `bool search_lifetime_editing_and_indication() {`
-- L575: `bool browser_titles_and_counter_geometry() {`
-- L609: `bool search_submission_and_matching() {`
-- L632: `bool wifi_navigation_text_and_geometry() {`
-- L670: `void run_test(const char *name, bool (*test)()) {`
-- L682: `int main() {`
+- L138: `bool sort_menu_labels_and_navigation() {`
+- L166: `bool options_navigation_and_action_dispatch() {`
+- L215: `struct Shortcut {`
+- L241: `bool options_return_preserves_category_selection() {`
+- L252: `bool firmware_list_navigation_and_preservation() {`
+- L278: `bool metadata_and_file_sizes() {`
+- L302: `bool local_sd_row_label() {`
+- L313: `bool transfer_progress_calculation_and_geometry() {`
+- L348: `bool local_loading_feedback() {`
+- L371: `bool transfer_stage_transitions_and_wording() {`
+- L422: `bool transfer_cancellation_and_failure_presentation() {`
+- L447: `bool measured_description_wrapping() {`
+- L461: `bool long_description_has_no_ui_line_cap() {`
+- L479: `bool help_topics_and_action_isolation() {`
+- L497: `bool shared_help_regressions() {`
+- L517: `bool contextual_actions_fit() {`
+- L542: `bool numeric_search_input_is_not_a_soft_key() {`
+- L558: `bool search_lifetime_editing_and_indication() {`
+- L579: `bool browser_titles_and_counter_geometry() {`
+- L613: `bool search_submission_and_matching() {`
+- L636: `bool wifi_navigation_text_and_geometry() {`
+- L674: `void run_test(const char *name, bool (*test)()) {`
+- L686: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

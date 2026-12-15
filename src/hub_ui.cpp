@@ -39,8 +39,8 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     },
     {
         "Firmware Details",
-        "Read the description with Up and Down. The bottom boxes map 4 to Back, 5 to Help and 6 to the existing Open/download "
-        "action when available. Manual install entries are informational. Obtain those packages from their developer and use SD Install. "
+        "Read with Up and Down. 4 is Back, 5 is Delete for a local file (otherwise Help), and 6 is Open "
+        "when available. Press i for Help. For manual installs, get the package from its developer and use SD Install. "
         "Catalogue details do not establish compatibility or permission to flash.",
     },
     {
@@ -281,7 +281,10 @@ const char *sort_label(hub_sort::Mode mode) {
     }
 }
 
-const contextual_ui::Actions &detail_actions(bool can_open) {
+const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete) {
+    static const contextual_ui::Actions local = {"BACK", "DELETE", "OPEN"};
+    static const contextual_ui::Actions local_manual = {"BACK", "DELETE", nullptr};
+    if (can_delete) return can_open ? local : local_manual;
     static const contextual_ui::Actions manual = {"BACK", "HELP", nullptr};
     return can_open ? ACTIONS[CONTEXT_DETAIL] : manual;
 }

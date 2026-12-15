@@ -140,7 +140,7 @@ const char *option_label(uint8_t item, bool search_active);
 bool is_filter_option(uint8_t item, bool search_active);
 bool is_sort_option(uint8_t item, bool search_active);
 const char *sort_label(hub_sort::Mode mode);
-const contextual_ui::Actions &detail_actions(bool can_open);
+const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete = false);
 void format_hub_title(const char *search, char *output, size_t output_size);
 bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);
 bool clear_search(char *query, size_t query_size);

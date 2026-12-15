@@ -66,8 +66,8 @@ Includes: `stddef.h`, `stdint.h`
 - L138: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size);`
 - L139: `uint32_t hub3_records_end(const Hub3Header &header);`
 
-### `src/sd_firmware_browser_ui.cpp` (281 lines)
-Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
+### `src/sd_firmware_browser_ui.cpp` (293 lines)
+Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
 - L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
 - L27: `State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {`
@@ -79,29 +79,27 @@ Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspe
 - L104: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
 - L108: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
 - L128: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L132: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {`
-- L149: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
-- L156: `const char *source_directory_name(uint8_t root_index) {`
-- L161: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L187: `namespace sd_firmware_browser_ui {`
-- L222: `void show_file_details(const sdreadonly::CatalogEntry &selected, const char *title) {`
+- L151: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L158: `const char *source_directory_name(uint8_t root_index) {`
+- L163: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L191: `namespace sd_firmware_browser_ui {`
+- L226: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
 
-### `src/sd_firmware_browser_ui.h` (76 lines)
+### `src/sd_firmware_browser_ui.h` (80 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
 - L8: `namespace sd_firmware_browser_ui {`
 - L18: `enum Effect : uint8_t {`
 - L26: `struct State {`
 - L31: `struct CatalogView {`
 - L36: `enum DetailEffect : uint8_t {`
-- L42: `struct DetailState {`
-- L52: `uint16_t item_count(const CatalogView &view);`
-- L53: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
-- L54: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
-- L64: `DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input);`
-- L65: `uint16_t maximum_detail_scroll(uint16_t line_count);`
-- L66: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
-- L67: `const char *source_directory_name(uint8_t root_index);`
-- L68: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+- L43: `struct DetailState {`
+- L53: `uint16_t item_count(const CatalogView &view);`
+- L54: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
+- L55: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
+- L67: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L68: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L69: `const char *source_directory_name(uint8_t root_index);`
+- L70: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
 
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`

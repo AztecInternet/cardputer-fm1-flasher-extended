@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r7`.
+- Current implemented development source: `9.0.0-r8`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API. It does not implement release-tag
@@ -34,9 +34,28 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r7 — Hub list loading feedback and bounded metadata reads
+### Task 9.0.0-r8 — Delete individual SD firmware packages
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Explicit housekeeping in SD Install Details (6 DELETE), and Hub Details
+  (5 DELETE for a matching local file; 6 remains OPEN). Help remains on i.
+  The shared confirmation uses existing Ninja presentation, the exact filename,
+  4 CANCEL and 6 DELETE; long filenames can be scrolled before confirming.
+- Only a selected regular FWSC in the three existing library roots may be
+  removed. Recheck filename, size and mount generation before removal. No
+  automatic deletion, directory removal, backup deletion or FM-1 writes.
+  Inspector and raw BIN Details remain read-only. Return to the refreshed
+  library after a delete attempt; Hub rebuilds the local availability index
+  so duplicate references and counts are accurate. A failure remains visible.
+- Host checks cover path scope, confirmation keys, layout, adapter rejection
+  on size/mount change, failed removal and individual version selection.
+  Actual SD behavior and hardware presentation remain to be validated.
+- Owner reports successful r7 operation and commit/push.
+
+### Task 9.0.0-r7 — Hub list loading feedback and bounded metadata reads
+
+**Status: OWNER-REPORTED PHYSICAL ACCEPTANCE**
 
 - Owner reports a roughly five-second delay entering Hub with r6. Preserve fresh
   validation and local SD availability discovery at entry, rather than retaining

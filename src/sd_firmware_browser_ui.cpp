@@ -129,7 +129,8 @@ uint16_t maximum_detail_scroll(uint16_t line_count) {
     return line_count > DETAIL_VISIBLE_LINES ? line_count - DETAIL_VISIBLE_LINES : 0;
 }
 
-DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input) {
+DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextual_ui::Input input,
+                               bool allow_delete) {
     if (!state) return DETAIL_EFFECT_NONE;
     const uint16_t maximum = maximum_detail_scroll(line_count);
     if (state->scroll > maximum) state->scroll = maximum;
@@ -143,6 +144,7 @@ DetailEffect detail_transition(DetailState *state, uint16_t line_count, contextu
     }
     if (input == contextual_ui::INPUT_BACK || input == contextual_ui::INPUT_ACTION_LEFT)
         return DETAIL_EFFECT_BACK;
+    if (allow_delete && input == contextual_ui::INPUT_ACTION_RIGHT) return DETAIL_EFFECT_DELETE;
     return DETAIL_EFFECT_NONE;
 }
 
@@ -180,6 +182,8 @@ void format_file_size(uint32_t bytes, char *output, size_t output_size) {
 #include <Arduino.h>
 
 #include "inspector_fonts.h"
+#include "firmware_delete.h"
+#include "sdcard.h"
 #include "ui.h"
 #include "ui_presentation.h"
 #include "ui_typography.h"
@@ -219,7 +223,10 @@ void draw_browser(const char *title, const CatalogView &view, const State &state
     lcd.endWrite();
 }
 
-void show_file_details(const sdreadonly::CatalogEntry &selected, const char *title) {
+bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {
+    const uint32_t delete_generation = sd_mount_generation();
+    const bool can_delete = allow_delete && selected.extension == sdreadonly::EXTENSION_FWSC &&
+                            firmware_delete::available(selected.path, selected.size);
     static constexpr int TEXT_WIDTH = 224;
     static constexpr int TEXT_Y = 29;
     const uint16_t filename_lines = ui_type::wrapped_line_count(
@@ -257,7 +264,7 @@ void show_file_details(const sdreadonly::CatalogEntry &selected, const char *tit
             lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
         if (state.scroll < maximum_detail_scroll(line_count))
             lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
-        ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+        ui_present::instrument_action_bar({"BACK", nullptr, can_delete ? "DELETE" : nullptr});
         lcd.endWrite();
         ui::wait_released();
         for (;;) {
@@ -266,11 +273,16 @@ void show_file_details(const sdreadonly::CatalogEntry &selected, const char *tit
                 delay(15);
                 continue;
             }
-            const DetailEffect effect = detail_transition(&state, line_count, contextual_ui::map_key(key));
+            const DetailEffect effect = detail_transition(&state, line_count, contextual_ui::map_key(key), can_delete);
             if (effect == DETAIL_EFFECT_REDRAW) break;
+            if (effect == DETAIL_EFFECT_DELETE) {
+                if (firmware_delete::confirm(selected.path, selected.size, delete_generation) != firmware_delete::CANCELLED)
+                    return true;
+                break;
+            }
             if (effect == DETAIL_EFFECT_BACK) {
                 ui::wait_released();
-                return;
+                return false;
             }
         }
     }

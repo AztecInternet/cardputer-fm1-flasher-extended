@@ -254,7 +254,10 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected) {
             if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) break;
             if (effect == sd_firmware_browser_ui::EFFECT_BACK) return false;
             if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) {
-                sd_firmware_browser_ui::show_file_details(catalog.entry(selection));
+                if (sd_firmware_browser_ui::show_file_details(catalog.entry(selection), "File Details", true)) {
+                    sdreadonly::scan_firmware_catalog(&catalog, options);
+                    state = sd_firmware_browser_ui::initial_state(view, state.selection);
+                }
                 break;
             }
             if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {

@@ -3,6 +3,7 @@
 #include "branding_ui.h"
 #include "development_build.h"
 #include "firmware_source_ui.h"
+#include "firmware_delete.h"
 #include "home_ui.h"
 #include "inspector_fonts.h"
 #include "sd_firmware_browser_ui.h"
@@ -87,7 +88,7 @@ bool branded_header_geometry_and_title_fit() {
                             ui_type::text_width(inspector_fonts::Barlow18,
                                                 branding_ui::TITLE, 0);
     const int build_x = title_right + branding_ui::BUILD_GAP;
-    CHECK(strcmp(development_build::IDENTIFIER, "9.0.0-r7") == 0);
+    CHECK(strcmp(development_build::IDENTIFIER, "9.0.0-r8") == 0);
     CHECK(build_x > title_right);
     CHECK(build_x + ui_type::text_width(inspector_fonts::Barlow15,
                                         development_build::IDENTIFIER, 0) <=
@@ -243,6 +244,85 @@ bool file_details_navigation_is_read_only() {
     return true;
 }
 
+bool firmware_delete_confirmation_and_scope() {
+    using namespace firmware_delete;
+    CHECK(strcmp(filename("/fm1/firmware/felucca-1.8.2.fwsc"), "felucca-1.8.2.fwsc") == 0);
+    CHECK(filename("/fm1/JamesOS older.FWSC") != nullptr);
+    CHECK(filename("/SHRUB-V1.27.fwsc") != nullptr);
+    const char *rejected[] = {nullptr, "", "fw.fwsc", "/fm1/../fw.fwsc", "/fm1/firmware/sub/fw.fwsc",
+                              "/fm1/backup-001.bin", "/fm1/hub_index.dat", "/fm1/wifi.txt",
+                              "/fm1/firmware/fw.fwsc.part", "/fm1/firmware/.hidden.fwsc",
+                              "/fm1/firmware/a\\b.fwsc", "//fw.fwsc", "/fm1/firmware/"};
+    for (const char *path : rejected) CHECK(filename(path) == nullptr);
+    CHECK(decision(contextual_ui::map_key('4'), true) == CANCEL);
+    CHECK(decision(contextual_ui::map_key(27), true) == CANCEL);
+    CHECK(decision(contextual_ui::map_key('6'), false) == WAIT);
+    CHECK(decision(contextual_ui::map_key('6'), true) == REMOVE);
+    CHECK(decision(contextual_ui::map_key('\n'), true) == WAIT);
+    CHECK(decision(contextual_ui::map_key('5'), true) == WAIT);
+    CHECK(!confirmation_actions(false).right);
+    CHECK(strcmp(confirmation_actions(true).right, "DELETE") == 0);
+    const char *labels[] = {"CANCEL", "DELETE"};
+    for (const char *label : labels)
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, label) <= contextual_ui::ACTION_LABEL_MAX_WIDTH);
+    CHECK(65 + 2 * inspector_fonts::Barlow15.line_height <= contextual_ui::ACTION_Y);
+    CHECK(47 + 3 * inspector_fonts::Barlow15.line_height <= contextual_ui::ACTION_Y);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "Scroll to see full filename") <= 224);
+    CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, "Could not delete file") <= 224);
+    sd_firmware_browser_ui::DetailState detail;
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_ACTION_RIGHT, true) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_DELETE);
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_SELECT, true) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_NONE);
+    CHECK(sd_firmware_browser_ui::detail_transition(&detail, 7, contextual_ui::INPUT_ACTION_RIGHT) ==
+          sd_firmware_browser_ui::DETAIL_EFFECT_NONE);
+    return true;
+}
+
+bool firmware_delete_selected_version_only() {
+    struct Storage {
+        uint32_t mount = 7;
+        bool old_present = true;
+        bool new_present = true;
+        bool directory = false;
+        bool fail = false;
+        bool remount_on_match = false;
+        unsigned removes = 0;
+        uint32_t generation() const { return mount; }
+        bool matches(const char *path, uint32_t size) {
+            if (remount_on_match) ++mount;
+            return !directory && old_present && size == 610286 &&
+                   strcmp(path, "/fm1/firmware/felucca-1.8.2.fwsc") == 0;
+        }
+        bool remove(const char *path) {
+            ++removes;
+            if (fail || strcmp(path, "/fm1/firmware/felucca-1.8.2.fwsc") != 0) return false;
+            old_present = false;
+            return true;
+        }
+    } storage;
+    const char *path = "/fm1/firmware/felucca-1.8.2.fwsc";
+    CHECK(!firmware_delete::remove_selected(storage, "/fm1/backup-001.bin", 610286, 7));
+    CHECK(!firmware_delete::remove_selected(storage, path, 610285, 7));
+    CHECK(!firmware_delete::remove_selected(storage, path, 610286, 6));
+    storage.directory = true;
+    CHECK(!firmware_delete::remove_selected(storage, path, 610286, 7));
+    storage.directory = false;
+    storage.remount_on_match = true;
+    CHECK(!firmware_delete::remove_selected(storage, path, 610286, 7));
+    storage.remount_on_match = false;
+    CHECK(storage.removes == 0 && storage.old_present && storage.new_present);
+    storage.fail = true;
+    CHECK(!firmware_delete::remove_selected(storage, path, 610286, 8));
+    CHECK(storage.old_present && storage.new_present && storage.removes == 1);
+    storage.fail = false;
+    CHECK(firmware_delete::remove_selected(storage, path, 610286, 8));
+    CHECK(!storage.old_present && storage.new_present && storage.removes == 2);
+    CHECK(!firmware_delete::remove_selected(storage, path, 610286, 8));
+    CHECK(storage.removes == 2);
+    return true;
+}
+
 bool navigation_never_dispatches() {
     home_ui::State home = home_ui::initial_state(1);
     uint8_t action = 77;
@@ -272,6 +352,8 @@ int main() {
     run_test("SD browser scrolls and dispatches", sd_browser_scrolls_and_dispatches);
     run_test("medium typography and wrapping", medium_typography_and_wrapping);
     run_test("file details navigation is read only", file_details_navigation_is_read_only);
+    run_test("firmware delete confirmation and scope", firmware_delete_confirmation_and_scope);
+    run_test("firmware delete selected version only", firmware_delete_selected_version_only);
     run_test("navigation never dispatches", navigation_never_dispatches);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

@@ -13,6 +13,7 @@
 #include <time.h>
 
 #include "flasher.h"
+#include "firmware_delete.h"
 #include "fw_file.h"
 #include "help_ui.h"
 #include "hub_availability.h"
@@ -2257,6 +2258,11 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
         local = hub_availability::local_path(e, path, sizeof path) && hash_file_matches(path, e);
     }
     const bool can_open = direct || local;
+    char delete_path[128];
+    const uint32_t delete_generation = sd_mount_generation();
+    const bool can_delete = selected_sd_index_current(raw_idx) &&
+                            hub_availability::local_path(e, delete_path, sizeof delete_path) &&
+                            firmware_delete::available(delete_path, e.size);
     if (selected_sd_index_current(raw_idx))
         hub_browse_index::set_acquisition(&browse_index[raw_idx], direct, local);
     uint16_t desc_scroll = 0;
@@ -2331,7 +2337,7 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
         if (desc_scroll < max_scroll) {
             lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
         }
-        ui_present::instrument_action_bar(hub_ui::detail_actions(can_open));
+        ui_present::instrument_action_bar(hub_ui::detail_actions(can_open, can_delete));
         lcd.endWrite();
     };
 
@@ -2341,6 +2347,16 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
         int k = ui::read_key();
         if (!k) {
             delay(15);
+            continue;
+        }
+        if (k == '5' && can_delete) {
+            if (firmware_delete::confirm(delete_path, e.size, delete_generation) != firmware_delete::CANCELLED) {
+                // Rebuild once after deletion so all matching rows, counts and
+                // local-only availability reflect the actual library.
+                invalidate_validated_cache();
+                return;
+            }
+            draw_detail();
             continue;
         }
         const hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_DETAIL, k);

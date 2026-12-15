@@ -33,6 +33,8 @@ Navigation index only; verify in source.
 - `src/engine_identity.cpp` — 16 lines
 - `src/engine_identity.h` — 28 lines
 - `src/firmware_catalog_owner.h` — 33 lines
+- `src/firmware_delete.cpp` — 108 lines
+- `src/firmware_delete.h` — 59 lines
 - `src/firmware_dispatch.h` — 34 lines
 - `src/firmware_identity.cpp` — 127 lines
 - `src/firmware_identity.h` — 61 lines
@@ -46,7 +48,7 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 1093 lines
+- `src/fm1_installation_ui.cpp` — 1096 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -69,7 +71,7 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 2534 lines
+- `src/hub.cpp` — 2550 lines
 - `src/hub.h` — 17 lines
 - `src/hub_availability.h` — 108 lines
 - `src/hub_browse_index.h` — 47 lines
@@ -81,7 +83,7 @@ Navigation index only; verify in source.
 - `src/hub_security.cpp` — 193 lines
 - `src/hub_security.h` — 46 lines
 - `src/hub_sort.h` — 125 lines
-- `src/hub_ui.cpp` — 602 lines
+- `src/hub_ui.cpp` — 605 lines
 - `src/hub_ui.h` — 184 lines
 - `src/inspection_presenter.cpp` — 546 lines
 - `src/inspection_presenter.h` — 80 lines
@@ -128,8 +130,8 @@ Navigation index only; verify in source.
 - `src/rescue_ui.cpp` — 22 lines
 - `src/rescue_ui.h` — 20 lines
 - `src/sd.cpp` — 47 lines
-- `src/sd_firmware_browser_ui.cpp` — 281 lines
-- `src/sd_firmware_browser_ui.h` — 76 lines
+- `src/sd_firmware_browser_ui.cpp` — 293 lines
+- `src/sd_firmware_browser_ui.h` — 80 lines
 - `src/sd_readonly.cpp` — 126 lines
 - `src/sd_readonly.h` — 51 lines
 - `src/sd_readonly_core.h` — 378 lines
@@ -174,10 +176,10 @@ Navigation index only; verify in source.
 - `tests/fm1pkg_writer_source_test.cpp` — 211 lines
 - `tests/fw_file_test.cpp` — 535 lines
 - `tests/help_ui_test.cpp` — 215 lines
-- `tests/home_ui_test.cpp` — 278 lines
+- `tests/home_ui_test.cpp` — 360 lines
 - `tests/hub_catalog_test.cpp` — 1077 lines
 - `tests/hub_security_test.cpp` — 133 lines
-- `tests/hub_ui_test.cpp` — 708 lines
+- `tests/hub_ui_test.cpp` — 712 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
 - `tests/inspector_ui_test.cpp` — 1555 lines
