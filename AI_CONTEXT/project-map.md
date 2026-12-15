@@ -71,7 +71,7 @@ Navigation index only; verify in source.
 - `src/help_ui.h` — 59 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
-- `src/hub.cpp` — 2550 lines
+- `src/hub.cpp` — 2771 lines
 - `src/hub.h` — 17 lines
 - `src/hub_availability.h` — 108 lines
 - `src/hub_browse_index.h` — 47 lines
@@ -80,11 +80,14 @@ Navigation index only; verify in source.
 - `src/hub_cache_validation.h` — 48 lines
 - `src/hub_catalog.cpp` — 551 lines
 - `src/hub_catalog.h` — 146 lines
+- `src/hub_catalog_update.h` — 96 lines
+- `src/hub_local_time.cpp` — 132 lines
+- `src/hub_local_time.h` — 19 lines
 - `src/hub_security.cpp` — 193 lines
 - `src/hub_security.h` — 46 lines
 - `src/hub_sort.h` — 125 lines
-- `src/hub_ui.cpp` — 605 lines
-- `src/hub_ui.h` — 184 lines
+- `src/hub_ui.cpp` — 617 lines
+- `src/hub_ui.h` — 189 lines
 - `src/inspection_presenter.cpp` — 546 lines
 - `src/inspection_presenter.h` — 80 lines
 - `src/inspection_service.cpp` — 489 lines
@@ -179,8 +182,9 @@ Navigation index only; verify in source.
 - `tests/help_ui_test.cpp` — 215 lines
 - `tests/home_ui_test.cpp` — 360 lines
 - `tests/hub_catalog_test.cpp` — 1077 lines
+- `tests/hub_catalog_update_test.cpp` — 214 lines
 - `tests/hub_security_test.cpp` — 133 lines
-- `tests/hub_ui_test.cpp` — 712 lines
+- `tests/hub_ui_test.cpp` — 747 lines
 - `tests/inspection_presenter_test.cpp` — 792 lines
 - `tests/inspection_service_test.cpp` — 810 lines
 - `tests/inspector_ui_test.cpp` — 1555 lines

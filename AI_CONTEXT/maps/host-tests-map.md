@@ -378,6 +378,19 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L750: `bool seek(uint32_t offset) {`
 - L756: `size_t read(uint8_t *output, size_t length) {`
 
+### `tests/hub_catalog_update_test.cpp` (214 lines)
+Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`
+- L15: `struct PersistentStore {`
+- L21: `bool write(uint64_t value) {`
+- L29: `bool first_attempt_and_rolling_boundary() {`
+- L48: `bool reboot_and_failed_attempt() {`
+- L64: `bool rejects_invalid_time_and_storage() {`
+- L87: `bool wait_wording_and_geometry() {`
+- L127: `bool local_time_and_daylight_saving() {`
+- L172: `bool bounded_geo_response_and_refresh_policy() {`
+- L199: `void run(const char *name, bool (*test)()) {`
+- L205: `int main() {`
+
 ### `tests/hub_security_test.cpp` (133 lines)
 Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L11: `bool accepts_only_authenticated_hub_urls() {`
@@ -391,7 +404,7 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (712 lines)
+### `tests/hub_ui_test.cpp` (747 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`, `wifi_ui.h`
 - L31: `struct has_execute : std::false_type {};`
 - L33: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -412,15 +425,16 @@ Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_font
 - L447: `bool measured_description_wrapping() {`
 - L461: `bool long_description_has_no_ui_line_cap() {`
 - L479: `bool help_topics_and_action_isolation() {`
-- L497: `bool shared_help_regressions() {`
-- L517: `bool contextual_actions_fit() {`
-- L542: `bool numeric_search_input_is_not_a_soft_key() {`
-- L558: `bool search_lifetime_editing_and_indication() {`
-- L579: `bool browser_titles_and_counter_geometry() {`
-- L613: `bool search_submission_and_matching() {`
-- L636: `bool wifi_navigation_text_and_geometry() {`
-- L674: `void run_test(const char *name, bool (*test)()) {`
-- L686: `int main() {`
+- L497: `bool catalogue_attribution_and_creator_details() {`
+- L531: `bool shared_help_regressions() {`
+- L551: `bool contextual_actions_fit() {`
+- L576: `bool numeric_search_input_is_not_a_soft_key() {`
+- L592: `bool search_lifetime_editing_and_indication() {`
+- L613: `bool browser_titles_and_counter_geometry() {`
+- L647: `bool search_submission_and_matching() {`
+- L670: `bool wifi_navigation_text_and_geometry() {`
+- L708: `void run_test(const char *name, bool (*test)()) {`
+- L720: `int main() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`

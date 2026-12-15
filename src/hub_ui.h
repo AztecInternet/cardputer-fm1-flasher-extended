@@ -163,6 +163,11 @@ const char *browser_row_secondary(const char *kind, bool available, bool on_sd);
 void format_size(uint32_t bytes, char *output, size_t output_size);
 void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *output, size_t output_size);
 
+// Full description plus creator credit and the written repository URL.
+static constexpr size_t DETAIL_DESCRIPTION_SIZE = 448;
+void format_detail_description(const hub_catalog::HubEntry &entry, const char *repository,
+                               char *output, size_t output_size);
+
 bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line);
 uint16_t wrapped_line_count(const ui_type::Font &font, const char *text, int maximum_width);
 bool wrapped_line_at(const ui_type::Font &font, const char *text, int maximum_width, uint16_t index,

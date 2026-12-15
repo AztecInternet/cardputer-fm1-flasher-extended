@@ -6,6 +6,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/sha256.h>
+#include <nvs.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,8 @@
 #include "hub_cache_session.h"
 #include "hub_cache_validation.h"
 #include "hub_catalog.h"
+#include "hub_catalog_update.h"
+#include "hub_local_time.h"
 #include "hub_security.h"
 #include "hub_sort.h"
 #include "hub_ui.h"
@@ -75,6 +78,9 @@ static int ram_count = 0;
 static HubEntry selected_download_entry;
 static bool selected_download_entry_valid = false;
 static bool sntp_configured = false;
+static char local_zone[hub_local_time::ZONE_CAPACITY] = {};
+static uint64_t timezone_attempt = 0;
+static bool timezone_loaded = false;
 
 struct DownloadSelection {
     HubEntry entry{};
@@ -412,6 +418,7 @@ static int authenticated_get(WiFiClientSecure &client, HTTPClient &http,
     for (uint8_t redirects = 0;; ++redirects) {
         configure_secure_http(http);
         if (!http.begin(client, url)) return HTTPC_ERROR_NO_HTTP_SERVER;
+        http.setUserAgent("FM-1-Ninja/" APP_VERSION);
         const int code = http.GET();
         if (!hub_security::redirect_status(code)) return code;
         if (redirects >= hub_security::MAX_REDIRECTS) {
@@ -776,8 +783,118 @@ static bool ensure_wifi() {
     return wifi_setup_ui();
 }
 
+// The local timezone is display-only. Do not change the system UTC clock or
+// use geolocation to authorise a firmware or catalogue request.
+static void load_local_timezone() {
+    if (timezone_loaded) return;
+    timezone_loaded = true;
+    Preferences prefs;
+    if (!prefs.begin("fm1hub", true)) return;
+    prefs.getString("timezone", local_zone, sizeof local_zone);
+    timezone_attempt = prefs.getULong64("tz_attempt", 0);
+    prefs.end();
+    local_zone[sizeof local_zone - 1] = 0;
+    if (!hub_local_time::known_zone(local_zone)) local_zone[0] = 0;
+}
+
+static bool fetch_local_timezone(char *zone, size_t capacity) {
+    // Separate connection with a fixed HTTPS origin, no redirects, no cookies
+    // and no credentials. The public IP is visible to GeoJS as for any request;
+    // do not send an explicit IP or retain the returned location/IP fields.
+    WiFiClientSecure client;
+    client.useBuiltinCACertBundle();
+    client.setTimeout(5000);
+    client.setHandshakeTimeout(5);
+    HTTPClient http;
+    configure_secure_http(http);
+    http.setConnectTimeout(5000);
+    http.setTimeout(5000);
+    if (!http.begin(client, "https://get.geojs.io/v1/ip/geo.json")) return false;
+    http.setUserAgent("FM-1-Ninja/" APP_VERSION);
+    http.addHeader("Accept", "application/json");
+    http.addHeader("Accept-Encoding", "identity");
+    const int code = http.GET();
+    const int expected = http.getSize();
+    bool ok = false;
+    if (code == HTTP_CODE_OK && expected != 0 &&
+        expected <= static_cast<int>(hub_local_time::RESPONSE_LIMIT)) {
+        WiFiClient *stream = http.getStreamPtr();
+        char body[hub_local_time::RESPONSE_LIMIT];
+        size_t used = 0;
+        const uint32_t started = millis();
+        bool complete = false;
+        while (stream && millis() - started < 5000u) {
+            if (expected >= 0 && used == static_cast<size_t>(expected)) {
+                complete = true;
+                break;
+            }
+            const int available = stream->available();
+            if (available <= 0) {
+                if (!http.connected()) { complete = expected < 0; break; }
+                delay(5);
+                continue;
+            }
+            size_t count = sizeof body - used;
+            if (!count) break;
+            if (expected >= 0 && count > static_cast<size_t>(expected) - used)
+                count = static_cast<size_t>(expected) - used;
+            if (count > static_cast<size_t>(available)) count = static_cast<size_t>(available);
+            const int received = stream->read(reinterpret_cast<uint8_t *>(body + used), count);
+            if (received <= 0) break;
+            used += static_cast<size_t>(received);
+        }
+        if (complete) ok = hub_local_time::parse_response(body, used, zone, capacity);
+    }
+    http.end();
+    return ok;
+}
+
+static void refresh_local_timezone() {
+    load_local_timezone();
+    const time_t now = time(nullptr);
+    // Never connect solely for a clock label or overlap the no-SD catalogue
+    // allocation with an additional TLS handshake.
+    if (WiFi.status() != WL_CONNECTED || ram_entries || ram_strings ||
+        !hub_local_time::refresh_due(timezone_attempt, now)) return;
+    Preferences prefs;
+    if (!prefs.begin("fm1hub", false)) return;
+    const uint64_t attempt = static_cast<uint64_t>(now);
+    const bool saved = prefs.putULong64("tz_attempt", attempt) == sizeof(uint64_t);
+    prefs.end();
+    if (!saved) return;
+    timezone_attempt = attempt;
+
+    ui::hide_console();
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Local Time");
+    ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 54,
+                            "Finding local time...", ui_present::COLOR_PALE_TEAL,
+                            ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_action_bar({});
+    ui_present::text_center(inspector_fonts::Barlow15, 120, 111, "PLEASE WAIT",
+                            ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
+    lcd.endWrite();
+
+    char detected[hub_local_time::ZONE_CAPACITY] = {};
+    if (!fetch_local_timezone(detected, sizeof detected)) {
+        ulog("Local timezone lookup unavailable; using saved zone or countdown.");
+        return;
+    }
+    if (strcmp(detected, local_zone) != 0) {
+        snprintf(local_zone, sizeof local_zone, "%s", detected);
+        if (prefs.begin("fm1hub", false)) {
+            prefs.putString("timezone", local_zone);
+            prefs.end();
+        }
+    }
+    ulog("Local time ready.");
+}
+
 static bool ensure_secure_network() {
-    return ensure_wifi() && ensure_network_time();
+    if (!ensure_wifi() || !ensure_network_time()) return false;
+    refresh_local_timezone();
+    return true;
 }
 
 static CatId kind_to_cat(const char *kind) {
@@ -1062,14 +1179,115 @@ static bool promote_cache() {
                                         INDEX_BACKUP_PATH);
 }
 
+// NVS is device-local, independent of SD insertion, deletion or replacement.
+// Distinguish a genuinely absent key from a failed read or invalid value.
+struct CatalogueAttemptStore {
+    bool read(uint64_t &value) {
+        nvs_handle_t handle;
+        if (nvs_open("fm1hub", NVS_READWRITE, &handle) != ESP_OK) return false;
+        const esp_err_t result = nvs_get_u64(handle, "cat_attempt", &value);
+        nvs_close(handle);
+        if (result == ESP_ERR_NVS_NOT_FOUND) {
+            value = 0;
+            return true;
+        }
+        return result == ESP_OK && value != 0;
+    }
+
+    bool write(uint64_t value) {
+        nvs_handle_t handle;
+        if (nvs_open("fm1hub", NVS_READWRITE, &handle) != ESP_OK) return false;
+        const bool saved = nvs_set_u64(handle, "cat_attempt", value) == ESP_OK &&
+                           nvs_commit(handle) == ESP_OK;
+        nvs_close(handle);
+        return saved;
+    }
+};
+
+static void catalogue_update_notice(hub_catalog_update::Decision decision) {
+    using namespace hub_catalog_update;
+    const char *first = "Catalogue update unavailable";
+    const char *second = "";
+    char next_time[40] = {};
+    switch (decision.status) {
+        case WAIT:
+            load_local_timezone();
+            if (!format_next_attempt(decision.next_attempt_epoch, local_zone, next_time, sizeof next_time))
+                format_wait(decision.remaining_seconds, next_time, sizeof next_time);
+            first = "Next Catalogue Update available";
+            second = next_time;
+            break;
+        case CLOCK_REQUIRED:
+        case CLOCK_BEHIND:
+            first = "Check network time";
+            second = "Connect to Wi-Fi and try later.";
+            break;
+        case STORAGE_ERROR:
+            first = "Update time unavailable";
+            second = "Catalogue request not sent.";
+            break;
+        case READY:
+            return;
+    }
+    ulog("Catalogue request blocked: %s %s", first, second);
+    ui::hide_console();
+    lcd.startWrite();
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Update Catalogue");
+    if (decision.status == WAIT && second == next_time) {
+        const int y = total_entries == 0 ? 32 : 45;
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, y, first,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, y + 22, second,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    } else {
+        ui_present::fitted_text(inspector_fonts::BarlowMedium18, 8, 31, 224, first,
+                                ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
+        ui_present::text_center(inspector_fonts::Barlow15, 120, 55, second,
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    }
+    if (total_entries == 0)
+        ui_present::text_center(inspector_fonts::Barlow15, 120, 80, "No saved firmware list.",
+                                ui_present::COLOR_PALE_TEAL, ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
+    lcd.endWrite();
+    ui::wait_released();
+    while (!ui::read_key()) delay(20);
+    ui::wait_released();
+}
+
 static bool fetch_catalog() {
-    bool use_sd = sd_ready();
+    CatalogueAttemptStore attempts;
+    // When the clock is already valid, decline early without Wi-Fi or
+    // disturbing the existing SD/RAM catalogue. After cold boot, network time
+    // may be needed to determine whether a previously saved attempt has aged.
+    const auto initial = hub_catalog_update::inspect(attempts, time(nullptr));
+    if (initial.status != hub_catalog_update::READY &&
+        initial.status != hub_catalog_update::CLOCK_REQUIRED &&
+        initial.status != hub_catalog_update::CLOCK_BEHIND) {
+        if (initial.status == hub_catalog_update::WAIT) refresh_local_timezone();
+        catalogue_update_notice(initial);
+        return false;
+    }
+    if (!ensure_secure_network()) {
+        if (WiFi.status() == WL_CONNECTED && !system_time::valid(time(nullptr)))
+            catalogue_update_notice({hub_catalog_update::CLOCK_REQUIRED, 0});
+        return false;
+    }
+    // Recheck after time synchronisation and persist the attempt before any
+    // request to the Hub. A failed NVS write cannot authorise a request.
+    const auto reserved = hub_catalog_update::reserve(attempts, time(nullptr));
+    if (reserved.status != hub_catalog_update::READY) {
+        catalogue_update_notice(reserved);
+        return false;
+    }
+    const bool use_sd = sd_ready();
     // Do not retain or allocate the no-SD fixed records or 6 KiB string arena
     // until after TLS has secured its contiguous handshake memory.
     free_ram_buf();
+    refresh_local_timezone();
     invalidate_validated_cache();
     if (use_sd) usable_cache_path();
-    if (!ensure_secure_network()) return false;
 
     HubTransferUi progress;
     progress.kind = hub_ui::TRANSFER_CATALOGUE;
@@ -1082,7 +1300,7 @@ static bool fetch_catalog() {
     IPAddress host_ip;
     int dns_rc = Network.hostByName("thefirmwarehub.com", host_ip);
     ulog("Host IP: %s (dns=%d)", host_ip.toString().c_str(), dns_rc);
-    ulog("Fetching catalog.json...");
+    ulog("Daily catalogue attempt saved; fetching catalog.json...");
 
     WiFiClientSecure client;
     client.useBuiltinCACertBundle();
@@ -2266,7 +2484,10 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     if (selected_sd_index_current(raw_idx))
         hub_browse_index::set_acquisition(&browse_index[raw_idx], direct, local);
     uint16_t desc_scroll = 0;
-    const char *desc = e.what[0] ? e.what : "Open-source FM-1 firmware from thefirmwarehub.com.";
+    char desc[hub_ui::DETAIL_DESCRIPTION_SIZE];
+    hub_ui::format_detail_description(e,
+        hub_security::valid_github_repository(selection.repository) ? selection.repository : "",
+        desc, sizeof desc);
     static constexpr int DESC_WIDTH = 216;
     static constexpr int DESC_Y = 65;
     static constexpr uint8_t VISIBLE_DESC_LINES = 2;

@@ -494,6 +494,40 @@ bool help_topics_and_action_isolation() {
     return true;
 }
 
+bool catalogue_attribution_and_creator_details() {
+    const auto &category_help = hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES);
+    CHECK(strstr(category_help.body, "Firmware list: The Firmware Hub") != nullptr);
+    CHECK(strstr(category_help.body, "https://thefirmwarehub.com") != nullptr);
+    CHECK(strstr(category_help.body, "CC BY 4.0") != nullptr);
+    const auto &options_help = hub_ui::help_topic(hub_ui::CONTEXT_OPTIONS);
+    CHECK(strstr(options_help.body, "24 hours") != nullptr);
+    CHECK(strstr(options_help.body, "Firmware downloads are unaffected") != nullptr);
+    help_ui::WrappedText wrapped;
+    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, category_help.body, help_ui::BODY_WIDTH, &wrapped));
+    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, options_help.body, help_ui::BODY_WIDTH, &wrapped));
+    hub_catalog::HubEntry entry{};
+    memset(entry.what, 'D', sizeof entry.what - 1);
+    memset(entry.author, 'A', sizeof entry.author - 1);
+    char repo[97];
+    memset(repo, 'r', sizeof repo - 1);
+    repo[20] = '/';
+    repo[sizeof repo - 1] = 0;
+    char detail[hub_ui::DETAIL_DESCRIPTION_SIZE];
+    hub_ui::format_detail_description(entry, repo, detail, sizeof detail);
+    CHECK(strncmp(detail, entry.what, strlen(entry.what)) == 0);
+    CHECK(strstr(detail, entry.author) != nullptr);
+    CHECK(strstr(detail, "https://github.com/") != nullptr);
+    CHECK(strstr(detail, repo) != nullptr);
+    const uint16_t count = hub_ui::wrapped_line_count(inspector_fonts::Barlow15, detail, 216);
+    CHECK(count > 2);
+    char line[hub_ui::WRAP_LINE_CHARS];
+    CHECK(hub_ui::wrapped_line_at(inspector_fonts::Barlow15, detail, 216, count - 1, line, sizeof line));
+    CHECK(strspn(line, "r") == strlen(line));
+    hub_ui::format_detail_description(hub_catalog::HubEntry{}, "", detail, sizeof detail);
+    CHECK(strcmp(detail, "No description provided.") == 0);
+    return true;
+}
+
 bool shared_help_regressions() {
     home_ui::State home = home_ui::initial_state(2);
     uint8_t action = 77;
@@ -700,6 +734,7 @@ int main() {
     run_test("measured description wrapping", measured_description_wrapping);
     run_test("long description has no UI line cap", long_description_has_no_ui_line_cap);
     run_test("help topics and action isolation", help_topics_and_action_isolation);
+    run_test("catalogue attribution and creator details", catalogue_attribution_and_creator_details);
     run_test("shared help regressions", shared_help_regressions);
     run_test("contextual actions fit", contextual_actions_fit);
     run_test("numeric search input is not a soft key", numeric_search_input_is_not_a_soft_key);

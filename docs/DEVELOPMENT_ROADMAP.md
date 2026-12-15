@@ -10,12 +10,11 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r9`.
+- Current implemented development source: `9.0.0-r10`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API. It does not implement release-tag
-  resolution, alternative package fallback,
-  catalogue throttling or installation-authority changes.
+  resolution, alternative package fallback or installation-authority changes.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
@@ -33,6 +32,44 @@ validation, target checks and every firmware-writing safety gate remain in force
   validation. The descriptor and index are invalidated on catalogue replacement, SD
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
+
+### Task 9.0.0-r10 — Catalogue request etiquette and attribution
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports r9 physical acceptance and commit/push.
+- All catalogue entry points share a rolling 24-hour attempt gate. Save the
+  UTC attempt timestamp to device NVS before sending a catalogue request;
+  failures count, and missing/invalid time or failed persistence cannot bypass
+  the gate. When a valid clock permits an early denial, no Wi-Fi setup is
+  needed. A cold boot may need network time before deciding. Existing cached
+  browsing is unaffected by a denied attempt. No-SD RAM cache cannot survive
+  power loss; it may remain empty until the next allowed catalogue request.
+- Show the next eligible local day and time (rounded up to a whole minute) in
+  two centred lines of identical font and colour, with a rounded-up countdown
+  if the timezone is unknown. Use the fixed authenticated GeoJS single-IP
+  endpoint during an existing network connection, at most once per 24 hours,
+  persisting the timezone identifier and separate lookup-attempt time. Retain
+  neither the IP nor coordinates; no redirects, no credentials, bounded response.
+  Offline lookup uses the generated IANA 2026b timezone transition table (UTC
+  2024 through 2040), including fractional offsets and daylight saving. Refresh
+  the bundled rules before releases using scripts/generate-local-time-zones.py
+  and current Python tzdata. Out-of-range/unknown zones use the countdown.
+  GeoIP can be wrong with VPNs or travel until the next lookup. Help discloses
+  GeoJS. The exact 24-hour gate, UTC clock, TLS, backup timestamps and installation
+  policy are unchanged; do not claim that the catalogue is current following a
+  failed attempt. Geolocation remains optional and cannot block downloads.
+- Send an identifiable FM-1-Ninja User-Agent on catalogue GETs including
+  allowed HTTPS redirects. Keep firmware downloads and their security unchanged.
+- Credit The Firmware Hub and its address in category Help (CC BY 4.0), and
+  show the retained creator name and repository address in scrollable Details.
+  Preserve existing descriptions. Legacy HUB2 lacks repository information.
+  Catalogue credit: [The Firmware Hub](https://thefirmwarehub.com),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Ninja filters
+  and sorts the FM-1 entries. Creator descriptions remain their own.
+- Host tests cover first attempt, rolling boundary, reboots, clock rollback,
+  failed persistence, wait wording and attribution. Physical validation of
+  NVS/SNTP, request behavior, screen fit and offline browsing remains required.
 
 ### Task 9.0.0-r9 — Hold Up/Down to scroll
 

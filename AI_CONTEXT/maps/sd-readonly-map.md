@@ -66,6 +66,18 @@ Includes: `stddef.h`, `stdint.h`
 - L138: `bool valid_hub3_record(const HubRecord &record, uint32_t strings_size);`
 - L139: `uint32_t hub3_records_end(const Hub3Header &header);`
 
+### `src/hub_catalog_update.h` (96 lines)
+Includes: `stdint.h`, `stddef.h`, `stdio.h`, `time.h`, `limits`, `system_time.h`, `hub_local_time.h`
+- L12: `namespace hub_catalog_update {`
+- L16: `enum Status : uint8_t { READY, CLOCK_REQUIRED, WAIT, CLOCK_BEHIND, STORAGE_ERROR };`
+- L17: `struct Decision {`
+- L25: `inline Decision evaluate(bool readable, uint64_t last_attempt, time_t now) {`
+- L40: `Decision inspect(Store &store, time_t now) {`
+- L49: `Decision reserve(Store &store, time_t now) {`
+- L58: `inline bool format_next_attempt(uint64_t epoch, const char *zone, char *output, size_t size) {`
+- L65: `struct tm local = {};`
+- L83: `inline void format_wait(uint32_t seconds, char *output, size_t size) {`
+
 ### `src/sd_firmware_browser_ui.cpp` (293 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
@@ -191,6 +203,19 @@ Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort
 - L743: `struct BufferFile {`
 - L750: `bool seek(uint32_t offset) {`
 - L756: `size_t read(uint8_t *output, size_t length) {`
+
+### `tests/hub_catalog_update_test.cpp` (214 lines)
+Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`
+- L15: `struct PersistentStore {`
+- L21: `bool write(uint64_t value) {`
+- L29: `bool first_attempt_and_rolling_boundary() {`
+- L48: `bool reboot_and_failed_attempt() {`
+- L64: `bool rejects_invalid_time_and_storage() {`
+- L87: `bool wait_wording_and_geometry() {`
+- L127: `bool local_time_and_daylight_saving() {`
+- L172: `bool bounded_geo_response_and_refresh_policy() {`
+- L199: `void run(const char *name, bool (*test)()) {`
+- L205: `int main() {`
 
 ### `tests/sd_readonly_test.cpp` (402 lines)
 Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`

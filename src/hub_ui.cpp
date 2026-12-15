@@ -28,8 +28,9 @@ static const char *const CATEGORY_SUBTITLES[CATEGORY_COUNT] = {
 static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Categories",
-        "Choose a category with the directional keys. The bottom boxes map 4 to Back, 5 to Options and 6 to Open. Options "
-        "adds Clear and Edit while a search is active. C, S, U and W remain shortcuts. Catalog entries do not prove compatibility or authorise flashing.",
+        "Firmware list: The Firmware Hub\nhttps://thefirmwarehub.com\nCC BY 4.0. Filtered for FM-1.\n"
+        "Choose a category with the directional keys. 4 is Back, 5 Options and 6 Open. "
+        "Options adds Clear and Edit during search. C, S, U and W remain shortcuts. Catalogue entries do not prove compatibility or authorise flashing.",
     },
     {
         "Hub Browser",
@@ -47,7 +48,8 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
         "Hub Options",
         "Choose an existing Firmware Hub action with Up and Down. The bottom boxes map 4 to Back and 6 to Select. "
         "Sort By changes every list and returns to categories. Search opens matching firmware directly. Installable Only hides firmware without a supported download or local package. Both preferences are remembered. "
-        "Updating and Wi-Fi need a network; cached catalogue browsing remains available offline.",
+        "Catalogue updates are limited to one attempt every 24 hours. Firmware downloads are unaffected. Cached browsing works offline. "
+        "Local update times use the public IP timezone from GeoJS (https://www.geojs.io/privacy/). Ninja retains only the timezone and lookup time; if unavailable, it shows a countdown.",
     },
 };
 
@@ -432,6 +434,16 @@ void format_metadata(const char *kind, uint32_t bytes, uint16_t stars, char *out
     if (size[0]) snprintf(output + strlen(output), output_size - strlen(output), "%s%s", output[0] ? "   " : "", size);
     if (stars > 0) snprintf(output + strlen(output), output_size - strlen(output), "%s* %u", output[0] ? "   " : "",
                             static_cast<unsigned>(stars));
+}
+
+void format_detail_description(const hub_catalog::HubEntry &entry, const char *repository,
+                               char *output, size_t output_size) {
+    if (!output || !output_size) return;
+    const bool has_repo = repository && repository[0];
+    snprintf(output, output_size, "%s%s%s%s%s",
+             entry.what[0] ? entry.what : "No description provided.",
+             entry.author[0] ? "\nDeveloper: " : "", entry.author,
+             has_repo ? "\nhttps://github.com/" : "", has_repo ? repository : "");
 }
 
 bool next_wrapped_line(const ui_type::Font &font, const char *text, int maximum_width, TextLine *line) {
