@@ -480,7 +480,7 @@ Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_
 - L17: `void flash_path(const char *path);`
 - L18: `void flash_path(const char *path, FirmwareSource source);`
 
-### `src/fm1_fwsc_package.cpp` (357 lines)
+### `src/fm1_fwsc_package.cpp` (356 lines)
 Includes: `fm1_fwsc_package.h`, `stdio.h`, `string.h`
 - L6: `namespace fm1_fwsc_package {`
 - L24: `uint16_t little16(const uint8_t *bytes) {`
@@ -490,10 +490,10 @@ Includes: `fm1_fwsc_package.h`, `stdio.h`, `string.h`
 - L41: `bool cooperate(const Options &options, char *error, size_t error_length) {`
 - L50: `bool decimal_suffix(const char *text) {`
 - L58: `bool open_identity(const char *identity) {`
-- L115: `PackageClass classify_identity(const char *identity) {`
-- L125: `bool Package::read(uint32_t offset, uint8_t *out, size_t length) const {`
-- L336: `const char *package_class_name(PackageClass package_class) {`
-- L345: `const char *stage_name(Stage stage) {`
+- L114: `PackageClass classify_identity(const char *identity) {`
+- L124: `bool Package::read(uint32_t offset, uint8_t *out, size_t length) const {`
+- L335: `const char *package_class_name(PackageClass package_class) {`
+- L344: `const char *stage_name(Stage stage) {`
 
 ### `src/fm1_fwsc_package.h` (98 lines)
 Includes: `stddef.h`, `stdint.h`, `fm1pkg_io.h`, `fw_file.h`
@@ -1562,38 +1562,38 @@ Includes: `stdint.h`, `stddef.h`, `string.h`
 - L33: `inline bool set_retry_path(BootRequest &request, const char *path) {`
 - L53: `BootRequest at_boot();`
 
-### `src/official_legacy_ota.cpp` (605 lines)
+### `src/official_legacy_ota.cpp` (607 lines)
 Includes: `official_legacy_ota.h`, `stdio.h`, `string.h`
 - L6: `namespace official_legacy_ota {`
 - L24: `void copy_text(char *out, size_t capacity, const char *text) {`
 - L27: `bool printable(const char *s) {`
 - L32: `bool digits(const char *s) {`
 - L37: `bool open_identity(const char *s) {`
-- L43: `bool community_identity(const char *s) {`
-- L46: `bool loader_identity(const char *s) {`
-- L50: `bool community_loader(const char *s) {`
-- L54: `bool parse_identity(const Packet &packet, char out[IDENTITY_SIZE]) {`
-- L62: `bool parse_capability(const Packet &packet, ota_capability::Capability *out) {`
-- L83: `bool loader_matches(const Selection &selection, bool community, const char *identity) {`
-- L88: `bool find_community_loader(const fm1_fwsc_package::Package &package, char out[IDENTITY_SIZE]) {`
-- L155: `bool package_uses_official_loader(const fm1_fwsc_package::Package &package, bool *official) {`
-- L162: `bool package_flash_head(const fm1_fwsc_package::Package &package, uint16_t *crc) {`
-- L262: `bool parse_frame(const uint8_t *sysex, size_t length, Packet *out) {`
-- L315: `bool Session::receive(const uint8_t *sysex, size_t length, uint32_t now_ms, Action *action) {`
-- L350: `bool Session::tick(uint32_t now_ms, Action *action) {`
-- L386: `bool Session::disconnected(uint32_t now_ms, Action *action) {`
-- L411: `bool Session::reconnected(uint32_t now_ms, Action *action) {`
-- L421: `bool Session::emit_query(uint8_t command, Action *action) {`
-- L425: `bool Session::emit_arm(uint32_t now_ms, Action *action) {`
-- L434: `bool Session::start_loader(uint32_t now_ms, Action *action) {`
-- L439: `bool Session::start_application(uint32_t now_ms, Action *action) {`
-- L444: `bool Session::resume_transfer(State state, uint32_t now_ms, Action *action) {`
-- L452: `bool Session::emit_activation(uint32_t, Action *action) {`
-- L475: `bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *action) {`
-- L527: `bool Session::handle_transfer(const Packet &packet, uint32_t now_ms, Action *action) {`
-- L545: `bool Session::fail(Failure failure, Action *action) {`
-- L559: `void Session::report(Stage stage, uint8_t percent) {`
-- L563: `void Session::mark_progress(uint32_t address, uint32_t length) {`
+- L45: `bool community_identity(const char *s) {`
+- L48: `bool loader_identity(const char *s) {`
+- L52: `bool community_loader(const char *s) {`
+- L56: `bool parse_identity(const Packet &packet, char out[IDENTITY_SIZE]) {`
+- L64: `bool parse_capability(const Packet &packet, ota_capability::Capability *out) {`
+- L85: `bool loader_matches(const Selection &selection, bool community, const char *identity) {`
+- L90: `bool find_community_loader(const fm1_fwsc_package::Package &package, char out[IDENTITY_SIZE]) {`
+- L157: `bool package_uses_official_loader(const fm1_fwsc_package::Package &package, bool *official) {`
+- L164: `bool package_flash_head(const fm1_fwsc_package::Package &package, uint16_t *crc) {`
+- L264: `bool parse_frame(const uint8_t *sysex, size_t length, Packet *out) {`
+- L317: `bool Session::receive(const uint8_t *sysex, size_t length, uint32_t now_ms, Action *action) {`
+- L352: `bool Session::tick(uint32_t now_ms, Action *action) {`
+- L388: `bool Session::disconnected(uint32_t now_ms, Action *action) {`
+- L413: `bool Session::reconnected(uint32_t now_ms, Action *action) {`
+- L423: `bool Session::emit_query(uint8_t command, Action *action) {`
+- L427: `bool Session::emit_arm(uint32_t now_ms, Action *action) {`
+- L436: `bool Session::start_loader(uint32_t now_ms, Action *action) {`
+- L441: `bool Session::start_application(uint32_t now_ms, Action *action) {`
+- L446: `bool Session::resume_transfer(State state, uint32_t now_ms, Action *action) {`
+- L454: `bool Session::emit_activation(uint32_t, Action *action) {`
+- L477: `bool Session::handle_identity(const Packet &packet, uint32_t now_ms, Action *action) {`
+- L529: `bool Session::handle_transfer(const Packet &packet, uint32_t now_ms, Action *action) {`
+- L547: `bool Session::fail(Failure failure, Action *action) {`
+- L561: `void Session::report(Stage stage, uint8_t percent) {`
+- L565: `void Session::mark_progress(uint32_t address, uint32_t length) {`
 
 ### `src/official_legacy_ota.h` (194 lines)
 Includes: `stddef.h`, `stdint.h`, `fm1_fwsc_package.h`, `ota_capability.h`
@@ -2512,38 +2512,38 @@ Includes: `fm1_installation_evidence.h`, `stdio.h`, `string.h`, `type_traits`
 - L145: `void run(const char *name, bool (*test)()) {`
 - L157: `int main() {`
 
-### `tests/fm1_ota_preflight_test.cpp` (682 lines)
+### `tests/fm1_ota_preflight_test.cpp` (733 lines)
 Includes: `fm1_ota_preflight.h`, `official_legacy_ota_hardware.h`, `stdio.h`, `string.h`, `type_traits`, `utility`, `vector`, `fstream`, `initializer_list`
 - L21: `template <typename T, typename = void> struct has_run : std::false_type {};`
 - L22: `template <typename T> struct has_run<T, std::void_t<decltype(&T::run)>> : std::true_type {};`
 - L23: `template <typename T, typename = void> struct has_install : std::false_type {};`
 - L24: `template <typename T> struct has_install<T, std::void_t<decltype(&T::install)>> : std::true_type {};`
 - L29: `struct Component {`
-- L36: `void put16(std::vector<uint8_t> &bytes, size_t at, uint16_t value) {`
-- L39: `void put32(std::vector<uint8_t> &bytes, size_t at, uint32_t value) {`
-- L81: `struct MemoryStream : fw::Stream {`
-- L83: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
-- L96: `struct FileStream : fw::Stream {`
-- L97: `bool open(const char *path) {`
-- L105: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
-- L130: `MemoryStream package_with_identity(const char *identity) {`
-- L137: `bool prepare(MemoryStream &stream, fm1_ota_preflight::PackageReport *report) {`
-- L142: `bool cancelled(void *context) {`
-- L147: `struct StageTrace {`
-- L151: `void record_stage(void *context, fm1_fwsc_package::Stage stage, uint32_t, uint32_t) {`
-- L155: `bool valid_selection_and_preflight() {`
-- L170: `bool prepared_package_retains_source_and_revision() {`
-- L187: `bool community_selection_and_capability_handoff() {`
-- L213: `bool verified_rescue_loader_selects_direct_application_mode() {`
-- L253: `bool unavailable_metadata_and_stock_restore_are_specific() {`
-- L275: `bool invalid_fwsc_rejected() {`
-- L283: `bool unsupported_package_identity_rejected() {`
-- L292: `bool type_101_is_preserved_optional_data() {`
-- L302: `bool other_opaque_component_is_preserved() {`
-- L312: `bool supported_identity_classes_and_unregistered_release() {`
-- L326: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
-- L341: `bool community_trimmed_padding_only() {`
-- L359: `bool reference_logical_mapping_and_bounds() {`
+- L37: `void put16(std::vector<uint8_t> &bytes, size_t at, uint16_t value) {`
+- L40: `void put32(std::vector<uint8_t> &bytes, size_t at, uint32_t value) {`
+- L86: `struct MemoryStream : fw::Stream {`
+- L88: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
+- L101: `struct FileStream : fw::Stream {`
+- L102: `bool open(const char *path) {`
+- L110: `bool read_at(uint32_t offset, uint8_t *out, size_t length) override {`
+- L135: `MemoryStream package_with_identity(const char *identity) {`
+- L142: `bool prepare(MemoryStream &stream, fm1_ota_preflight::PackageReport *report) {`
+- L147: `bool cancelled(void *context) {`
+- L152: `struct StageTrace {`
+- L156: `void record_stage(void *context, fm1_fwsc_package::Stage stage, uint32_t, uint32_t) {`
+- L160: `bool valid_selection_and_preflight() {`
+- L175: `bool prepared_package_retains_source_and_revision() {`
+- L192: `bool community_selection_and_capability_handoff() {`
+- L218: `bool verified_rescue_loader_selects_direct_application_mode() {`
+- L258: `bool unavailable_metadata_and_stock_restore_are_specific() {`
+- L280: `bool invalid_fwsc_rejected() {`
+- L288: `bool unsupported_package_identity_rejected() {`
+- L297: `bool type_101_is_preserved_optional_data() {`
+- L307: `bool other_opaque_component_is_preserved() {`
+- L317: `bool supported_identity_classes_and_unregistered_release() {`
+- L339: `bool ambiguous_stock_identity_is_resolved_by_hash() {`
+- L354: `bool corrected_community_identities_and_padding_bounds() {`
+- L410: `bool reference_logical_mapping_and_bounds() {`
 
 ### `tests/fm1pkg_test.cpp` (1464 lines)
 Includes: `fm1pkg.h`, `fm1pkg_import.h`, `stdio.h`, `string.h`, `string`, `vector`, `filesystem`, `limits`
@@ -2920,7 +2920,7 @@ Includes: `stdio.h`, `official_legacy_ota_hardware.h`
 - L11: `namespace official_legacy_ota_hardware {`
 - L26: `int main() {`
 
-### `tests/official_legacy_ota_test.cpp` (1121 lines)
+### `tests/official_legacy_ota_test.cpp` (1125 lines)
 Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_legacy_ota_transport.h`, `stdio.h`, `string.h`, `utility`, `vector`
 - L11: `namespace ota = official_legacy_ota;`
 - L12: `namespace transport = official_legacy_ota_transport;`
@@ -2939,19 +2939,19 @@ Includes: `official_legacy_ota.h`, `official_legacy_ota_hardware.h`, `official_l
 - L181: `bool midi_discovery_and_reenumeration_generation() {`
 - L209: `bool fragmented_multiple_and_unrelated_midi() {`
 - L233: `bool mode_selection_branches() {`
-- L285: `bool rescue_loader_starts_application_without_package_loader_stage() {`
-- L309: `bool migration_restrictions() {`
-- L320: `bool tagged_complete_sequence_and_opaque_read() {`
-- L339: `bool community_completion_wrong_loader_and_source_failures() {`
-- L357: `bool community_activation_wait_follows_kick_and_bounds_first_request() {`
-- L382: `bool invalid_requests_reconnect_timeout_and_final_build() {`
-- L402: `bool final_identity_readiness_window_is_extended_only_after_application_reconnect() {`
-- L498: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
-- L529: `bool active_transfer_disconnects_resume_by_validated_identity() {`
-- L571: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
-- L597: `class FakeLink : public transport::Link {`
-- L604: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
-- L608: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
+- L289: `bool rescue_loader_starts_application_without_package_loader_stage() {`
+- L313: `bool migration_restrictions() {`
+- L324: `bool tagged_complete_sequence_and_opaque_read() {`
+- L343: `bool community_completion_wrong_loader_and_source_failures() {`
+- L361: `bool community_activation_wait_follows_kick_and_bounds_first_request() {`
+- L386: `bool invalid_requests_reconnect_timeout_and_final_build() {`
+- L406: `bool final_identity_readiness_window_is_extended_only_after_application_reconnect() {`
+- L502: `bool explicit_authorization_refusal_and_transfer_idle_boundary() {`
+- L533: `bool active_transfer_disconnects_resume_by_validated_identity() {`
+- L575: `bool active_transfer_reconnect_is_bounded_and_fails_closed() {`
+- L601: `class FakeLink : public transport::Link {`
+- L608: `transport::IoResult write(const uint8_t *, size_t length, uint32_t, size_t *moved) override {`
+- L612: `transport::IoResult read(uint8_t *, size_t, uint32_t timeout, size_t *received) override {`
 
 ### `tests/ota_capability_test.cpp` (200 lines)
 Includes: `ota_capability.h`, `stdio.h`, `string.h`, `vector`

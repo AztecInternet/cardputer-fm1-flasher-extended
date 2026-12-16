@@ -31,6 +31,7 @@ struct Component {
     uint16_t type;
     std::vector<uint8_t> data;
     uint32_t stored_extra = 0;
+    bool materialize_stored_padding = false;
 };
 
 void put16(std::vector<uint8_t> &bytes, size_t at, uint16_t value) {
@@ -44,7 +45,10 @@ std::vector<uint8_t> make_fwsc(const std::vector<Component> &components,
                                const char *identity = "FM1_COMMUNITY_1") {
     const size_t table_end = 64 + components.size() * 80;
     size_t logical_size = table_end;
-    for (const Component &component : components) logical_size += component.data.size();
+    for (const Component &component : components) {
+        logical_size += component.data.size();
+        if (component.materialize_stored_padding) logical_size += component.stored_extra;
+    }
     std::vector<uint8_t> logical(logical_size, 0);
     put32(logical, 4, static_cast<uint32_t>(logical_size));
     put16(logical, 8, static_cast<uint16_t>(components.size()));
@@ -64,6 +68,7 @@ std::vector<uint8_t> make_fwsc(const std::vector<Component> &components,
         memcpy(logical.data() + 64 + i * 80, entry.data(), entry.size());
         memcpy(logical.data() + payload, component.data.data(), component.data.size());
         payload += component.data.size();
+        if (component.materialize_stored_padding) payload += component.stored_extra;
     }
     put16(logical, 2, fw::crc16_update(0, logical.data() + 64, components.size() * 80));
     put16(logical, 0, fw::crc16_update(0, logical.data() + 2, 62));
@@ -153,7 +158,7 @@ void record_stage(void *context, fm1_fwsc_package::Stage stage, uint32_t, uint32
 }
 
 bool valid_selection_and_preflight() {
-    MemoryStream stream = valid_package();
+    MemoryStream stream = package_with_identity("FM1_OFFICIAL_OPEN");
     fm1_ota_preflight::PackageReport report;
     CHECK(prepare(stream, &report));
     CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
@@ -311,13 +316,21 @@ bool other_opaque_component_is_preserved() {
 
 bool supported_identity_classes_and_unregistered_release() {
     for (const char *identity : {"FM1_OFFICIAL_OPEN", "FM1_COMMUNITY_42", "FM-1_8123456",
-                                 "FM-1_987654"}) {
+                                 "FM-1_8010602", "FM-1_8000500", "FM-1_987654"}) {
         MemoryStream stream = package_with_identity(identity);
         fm1_ota_preflight::PackageReport report;
         CHECK(prepare(stream, &report));
         CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
         CHECK(strcmp(report.format_identity, identity) == 0);
     }
+    CHECK(fm1_fwsc_package::classify_identity("FM1_OFFICIAL_OPEN") ==
+          fm1_fwsc_package::PACKAGE_CLASS_OPEN);
+    CHECK(fm1_fwsc_package::classify_identity("FM-1_8010602") ==
+          fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY);
+    CHECK(fm1_fwsc_package::classify_identity("FM-1_8000500") ==
+          fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY);
+    CHECK(fm1_fwsc_package::classify_identity("FM-1_8123456") ==
+          fm1_fwsc_package::PACKAGE_CLASS_COMMUNITY);
     CHECK(fm1_fwsc_package::classify_identity("FM-1_015") ==
           fm1_fwsc_package::PACKAGE_CLASS_STOCK);
     return true;
@@ -338,21 +351,59 @@ bool ambiguous_stock_identity_is_resolved_by_hash() {
     return true;
 }
 
-bool community_trimmed_padding_only() {
-    const std::vector<Component> parts = {
+bool corrected_community_identities_and_padding_bounds() {
+    const std::vector<Component> dub_parts = {
+        {"flash.bin", 0, std::vector<uint8_t>(16384, 0x34)},
+        {"ota.bin", 100, std::vector<uint8_t>(2048, 0x56), 29},
+    };
+    MemoryStream dub(make_fwsc(dub_parts, "FM-1_8010602"));
+    fm1_ota_preflight::PackageReport report;
+    CHECK(prepare(dub, &report));
+    CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
+    CHECK(strcmp(report.package_class, "COMMUNITY") == 0);
+    CHECK(report.has_trimmed_padding);
+
+    const std::vector<Component> niagara_parts = {
+        {"flash.bin", 0, std::vector<uint8_t>(16384, 0x34)},
+        {"ota.bin", 100, std::vector<uint8_t>(2048, 0x56), 3},
+    };
+    MemoryStream niagara(make_fwsc(niagara_parts, "FM-1_8000500"));
+    CHECK(prepare(niagara, &report));
+    CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
+    CHECK(strcmp(report.package_class, "COMMUNITY") == 0);
+    CHECK(report.has_trimmed_padding);
+
+    const std::vector<Component> maximum_trimmed = {
         {"flash.bin", 0, std::vector<uint8_t>(16384, 0x34)},
         {"ota.bin", 100, std::vector<uint8_t>(2048, 0x56), 31},
     };
-    MemoryStream community(make_fwsc(parts, "FM-1_777"));
-    fm1_ota_preflight::PackageReport report;
+    MemoryStream community(make_fwsc(maximum_trimmed, "FM-1_777"));
     CHECK(prepare(community, &report));
     CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
     CHECK(report.has_trimmed_padding);
 
-    MemoryStream strict(make_fwsc(parts, "FM1_OFFICIAL_OPEN"));
+    MemoryStream strict(make_fwsc(maximum_trimmed, "FM1_OFFICIAL_OPEN"));
     CHECK(prepare(strict, &report));
     CHECK(report.status == fm1_ota_preflight::PACKAGE_BLOCKED);
     CHECK(strstr(report.reason, "stored") != nullptr);
+
+    const std::vector<Component> excessive_trimmed = {
+        {"flash.bin", 0, std::vector<uint8_t>(16384, 0x34)},
+        {"ota.bin", 100, std::vector<uint8_t>(2048, 0x56), 32},
+    };
+    MemoryStream excessive(make_fwsc(excessive_trimmed, "FM-1_777"));
+    CHECK(prepare(excessive, &report));
+    CHECK(report.status == fm1_ota_preflight::PACKAGE_BLOCKED);
+    CHECK(strstr(report.reason, "stored") != nullptr);
+
+    const std::vector<Component> fully_padded = {
+        {"flash.bin", 0, std::vector<uint8_t>(16384, 0x34)},
+        {"ota.bin", 100, std::vector<uint8_t>(2048, 0x56), 29, true},
+    };
+    MemoryStream padded(make_fwsc(fully_padded, "FM-1_8010602"));
+    CHECK(prepare(padded, &report));
+    CHECK(report.status == fm1_ota_preflight::PACKAGE_PREPARED_CANDIDATE);
+    CHECK(!report.has_trimmed_padding);
     return true;
 }
 
@@ -669,7 +720,7 @@ int main(int argc, char **argv) {
     run("ambiguous stock identity resolved by physical hash", ambiguous_stock_identity_is_resolved_by_hash);
     run("type 101 preserved optional data", type_101_is_preserved_optional_data);
     run("other opaque component preserved", other_opaque_component_is_preserved);
-    run("community trimmed padding only", community_trimmed_padding_only);
+    run("corrected community identities and padding bounds", corrected_community_identities_and_padding_bounds);
     run("reference logical mapping and bounds", reference_logical_mapping_and_bounds);
     run("cancellation read failure and repeat cleanup", cancellation_read_failure_and_repeat_cleanup);
     run("real reference fixtures prepare", real_reference_fixtures_prepare);

@@ -10,13 +10,11 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r19`.
+- Current implemented development source: `9.0.0-r20`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
-- This revision implements cache-first direct creator-origin firmware acquisition
-  through the GitHub release asset binary API, with on-demand release-tag
-  resolution for entries missing an asset ID and 19 audited creator-origin path
-  rules for releases without usable asset/tag metadata. No Hub package fallback or
-  installation-authority changes.
+- This revision corrects version-encoded community FWSC classification while
+  retaining the existing creator-origin acquisition, package validation and
+  installation safety boundaries. No Hub acquisition or write-authority change.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
@@ -34,6 +32,28 @@ validation, target checks and every firmware-writing safety gate remain in force
   validation. The descriptor and index are invalidated on catalogue replacement, SD
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
+
+
+### Task 9.0.0-r20 — Correct version-encoded community FWSC classification
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Stop treating every `FM-1_8` identity followed by six decimal digits as
+  official Open firmware. Confirmed community releases DUB-1 1.6.2
+  (`FM-1_8010602`) and Niagara Drift 0.5 (`FM-1_8000500`) now use the existing
+  generic `FM-1_<digits>` community classification. Exact `FM1_OFFICIAL_OPEN`
+  retains the Open classification and its build-identifier requirements.
+- Retain the existing bounded community rule that permits fewer than 32 omitted
+  terminal stored-alignment bytes only after the complete CRC-covered component
+  payload fits. Do not synthesize padding or expand the logical package. Existing
+  checksum, component-range, source-revision, package-read, target, USB, transport
+  and hardware safety checks are unchanged.
+- Focused host regressions cover the affected 29-byte and 3-byte omissions,
+  physically present padding, the 31-byte acceptance boundary, 32-byte rejection,
+  exact Open strictness, community classification, migration selection and package
+  read bounds. Existing Felucca reference-fixture coverage remains in place;
+  DUB-1, Niagara Drift and Spampy physical installation still require owner testing
+  with the actual packages and FM-1 hardware.
 
 ### Task 9.0.0-r19 — Return to SD after Hub connection timeout
 

@@ -36,9 +36,11 @@ bool digits(const char *s) {
 }
 bool open_identity(const char *s) {
     if (!s) return false;
+    // Do not infer Open firmware from FM-1_<digits>; community releases use
+    // that version-encoded identity form too.
     if (strcmp(s, "FM1_OFFICIAL_OPEN") == 0) return true;
     if (strncmp(s, "FM1_COMMUNITY_", 14) == 0) return digits(s + 14);
-    return strncmp(s, "FM-1_8", 6) == 0 && strlen(s + 6) == 6 && digits(s + 6);
+    return false;
 }
 bool community_identity(const char *s) {
     return s && strncmp(s, "FM-1_", 5) == 0 && digits(s + 5);

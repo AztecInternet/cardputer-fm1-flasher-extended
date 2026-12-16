@@ -44,7 +44,7 @@ Navigation index only; verify in source.
 - `src/firmware_source_ui.h` — 26 lines
 - `src/flasher.cpp` — 579 lines
 - `src/flasher.h` — 20 lines
-- `src/fm1_fwsc_package.cpp` — 357 lines
+- `src/fm1_fwsc_package.cpp` — 356 lines
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
@@ -115,7 +115,7 @@ Navigation index only; verify in source.
 - `src/mflr_loader.h` — 768 lines
 - `src/modes.cpp` — 34 lines
 - `src/modes.h` — 55 lines
-- `src/official_legacy_ota.cpp` — 605 lines
+- `src/official_legacy_ota.cpp` — 607 lines
 - `src/official_legacy_ota.h` — 194 lines
 - `src/official_legacy_ota_hardware.cpp` — 62 lines
 - `src/official_legacy_ota_hardware.h` — 35 lines
@@ -178,7 +178,7 @@ Navigation index only; verify in source.
 - `tests/firmware_dispatch_test.cpp` — 55 lines
 - `tests/firmware_identity_test.cpp` — 166 lines
 - `tests/fm1_installation_evidence_test.cpp` — 166 lines
-- `tests/fm1_ota_preflight_test.cpp` — 682 lines
+- `tests/fm1_ota_preflight_test.cpp` — 733 lines
 - `tests/fm1pkg_test.cpp` — 1464 lines
 - `tests/fm1pkg_writer_source_test.cpp` — 211 lines
 - `tests/fw_file_test.cpp` — 535 lines
@@ -196,7 +196,7 @@ Navigation index only; verify in source.
 - `tests/installation_log_viewer_test.cpp` — 105 lines
 - `tests/installation_ui_test.cpp` — 447 lines
 - `tests/official_legacy_ota_hardware_enabled_test.cpp` — 43 lines
-- `tests/official_legacy_ota_test.cpp` — 1121 lines
+- `tests/official_legacy_ota_test.cpp` — 1125 lines
 - `tests/ota_capability_test.cpp` — 200 lines
 - `tests/preflight_test.cpp` — 652 lines
 - `tests/recipe_test.cpp` — 387 lines

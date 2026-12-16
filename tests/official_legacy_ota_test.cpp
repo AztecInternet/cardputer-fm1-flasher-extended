@@ -241,6 +241,10 @@ bool mode_selection_branches() {
     CHECK(expect_mode(open.package, open.config, t, ota::MODE_TAGGED, &s)); CHECK(s.same_build == false);
     char selected_loader[ota::IDENTITY_SIZE] = {}; snprintf(selected_loader, sizeof selected_loader, "%s", s.loader_identity);
     t.identity = selected_loader; CHECK(expect_mode(open.package, open.config, t, ota::MODE_LOADER, &s));
+    t.identity = "FM-1_8010602"; t.capability_status = ota::CAPABILITY_VALID;
+    CHECK(expect_mode(open.package, open.config, t, ota::MODE_MIGRATION, &s));
+    t.identity = "FM-1_8000500";
+    CHECK(expect_mode(open.package, open.config, t, ota::MODE_MIGRATION, &s));
     t.identity = "FM1_OFFICIAL_OPEN";
     t.capability_status = ota::CAPABILITY_MALFORMED; CHECK(!ota::select_mode(open.package, open.config, t, &s));
     Fixture community("FM-1_901"); t = {}; t.identity = "FM-1_481"; t.capability_status = ota::CAPABILITY_TIMED_OUT;

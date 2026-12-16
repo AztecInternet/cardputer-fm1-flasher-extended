@@ -57,14 +57,13 @@ bool decimal_suffix(const char *text) {
 
 bool open_identity(const char *identity) {
     if (!identity) return false;
+    // Version-encoded FM-1_<digits> identities are also used by community
+    // releases, so only established explicit Open forms belong here.
     if (strcmp(identity, "FM1_OFFICIAL_OPEN") == 0) return true;
     static constexpr char COMMUNITY[] = "FM1_COMMUNITY_";
     if (strncmp(identity, COMMUNITY, sizeof COMMUNITY - 1) == 0)
         return decimal_suffix(identity + sizeof COMMUNITY - 1);
-    static constexpr char RELEASE[] = "FM-1_8";
-    if (strncmp(identity, RELEASE, sizeof RELEASE - 1) != 0) return false;
-    const char *suffix = identity + sizeof RELEASE - 1;
-    return strlen(suffix) == 6 && decimal_suffix(suffix);
+    return false;
 }
 
 bool read_logical(fw::Stream &source, uint32_t logical_size, uint32_t offset,
