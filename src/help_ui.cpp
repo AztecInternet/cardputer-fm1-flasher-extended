@@ -11,24 +11,23 @@ namespace {
 static const HelpTopic TOPICS[TOPIC_COUNT] = {
     {
         "Install Firmware",
-        "Choose SD Card or Firmware Hub, then use the same validated request-driven installation workflow. Package "
-        "validation, target checks, deliberate confirmation and final verification remain required.",
+        "Choose SD Card for saved firmware, or Firmware Hub to find and download more. Ninja checks the file and your FM-1. "
+        "Confirm twice to install. Keep both devices connected until Ninja finishes checking the installation.",
     },
     {
         "Rescue",
-        "Recover a supported FM-1 with the existing guided recovery procedure. Recovery may erase current firmware, "
-        "settings and presets. Review backups and every warning before proceeding; Rescue is not risk-free.",
+        "Use Rescue if a normal firmware installation cannot recover your FM-1. Rescue may erase firmware, settings and presets. "
+        "Review backups and all warnings before continuing. Rescue is not guaranteed to work.",
     },
     {
         "Advanced",
-        "Open technical connection options, firmware utilities, diagnostic tests and the read-only Firmware Inspector. "
-        "Some operations can modify connected hardware. Inspector reads SD content without connecting to a device and "
-        "does not grant installation authority.",
+        "Tools for checking your FM-1, making backups and troubleshooting. Some tools can change your FM-1. "
+        "Firmware Inspector lets you examine files on the SD card without connecting to an FM-1 or changing files.",
     },
     {
         "Settings",
-        "View application settings when configurable options become available. This phase does not change firmware, "
-        "device, transport, rescue or safety behaviour, and no new hardware setting is introduced.",
+        "For Wi-Fi, sorting and Installable Only, open Install Firmware, then Firmware Hub and Options. "
+        "Ninja remembers your sorting and filter preferences. There are no separate system settings at present.",
     },
 };
 
@@ -183,7 +182,10 @@ static void draw_vertical_navigation_triangles(int y) {
 static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-    ui_present::instrument_header(topic.title, "HELP");
+    const int title_width = ui_present::browser_title_width(
+        ui_type::text_width(inspector_fonts::Barlow15, "HELP"));
+    ui_present::instrument_browser_header(topic.title, "HELP",
+        ui_type::text_width(inspector_fonts::Barlow18, topic.title) > title_width);
     for (uint8_t row = 0; row < VISIBLE_LINES; row++) {
         const uint8_t line = state.scroll + row;
         if (line >= wrapped.count) break;
@@ -195,7 +197,7 @@ static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State
         const int navigation_y = BODY_Y + row * inspector_fonts::BarlowMedium18.line_height + 3;
         if (horizontal_navigation) draw_horizontal_navigation_triangles(navigation_y);
         if (vertical_navigation) draw_vertical_navigation_triangles(navigation_y);
-        ui_present::text(inspector_fonts::BarlowMedium18, navigation_line ? 34 : BODY_X,
+        ui_present::text(inspector_fonts::BarlowMedium18, navigation_line ? BODY_X + NAVIGATION_TEXT_OFFSET : BODY_X,
                          BODY_Y + row * inspector_fonts::BarlowMedium18.line_height,
                          wrapped.lines[line], ui_present::COLOR_PALE_ORANGE,
                          ui_present::COLOR_DARK_TEAL, 0, &BODY_CLIP);
@@ -216,7 +218,7 @@ static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State
 
 void run(const HelpTopic &topic) {
     WrappedText wrapped;
-    wrap_text(inspector_fonts::BarlowMedium18, topic.body, BODY_WIDTH, &wrapped);
+    wrap_text(inspector_fonts::BarlowMedium18, topic.body, topic_body_width(topic), &wrapped);
     State state;
     draw(topic, wrapped, state);
     ui::wait_released();

@@ -11,6 +11,29 @@ namespace installation_ui {
 
 static constexpr int BODY_X = 8;
 static constexpr int BODY_WIDTH = 224;
+static constexpr int DETAILS_Y = 26;
+static constexpr uint8_t DETAILS_VISIBLE_LINES = 4;
+
+// Presentation only: these messages describe checks before any OTA write.
+struct PreparationFailurePresentation {
+    const char *header;
+    const char *status;
+    const char *guidance;
+};
+PreparationFailurePresentation preparation_failure(bool identity_valid, bool target_check_passed);
+// Only the no-USB-device timeout gets the SD retry message. Other identity
+// failures may occur with a connected device and must retain their own guidance.
+bool connection_timed_out(bool identity_valid, uint16_t vid, uint16_t pid,
+                          const char *reason);
+static constexpr const char *TIMEOUT_HEADER = "FM-1 Timeout";
+static constexpr const char *TIMEOUT_STATUS = "Installation timed out";
+static constexpr const char *TIMEOUT_GUIDANCE = "See Details for info...";
+static constexpr int TIMEOUT_STATUS_Y = 43;
+static constexpr int TIMEOUT_GUIDANCE_Y = 67;
+static constexpr int DETAILS_TEXT_WIDTH = 216;
+static constexpr size_t TIMEOUT_DETAILS_CAPACITY = 320;
+void format_timeout_details(const char *firmware_name, char *out, size_t capacity);
+static constexpr const char *NO_CHANGES = "No changes made to FM-1.";
 static constexpr int PROGRESS_X = 12;
 static constexpr int PROGRESS_Y = 90;
 static constexpr int PROGRESS_WIDTH = 216;
@@ -96,6 +119,10 @@ enum ConfirmationEffect : uint8_t {
     CONFIRM_EFFECT_ARM,
     CONFIRM_EFFECT_INSTALL,
 };
+
+constexpr const char *confirmation_warning(bool armed) {
+    return armed ? "Press INSTALL again. Do not unplug." : "Ensure FM-1 is charged.";
+}
 
 contextual_ui::Actions confirmation_actions(bool ready);
 contextual_ui::Actions warning_actions();

@@ -197,7 +197,7 @@ bool help_topics() {
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
         help_ui::WrappedText wrapped;
-        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, topic.body, help_ui::BODY_WIDTH, &wrapped));
+        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, topic.body, help_ui::topic_body_width(topic), &wrapped));
         CHECK(wrapped.count > 0);
         CHECK(wrapped.count <= help_ui::MAX_LINES);
     }
@@ -207,7 +207,7 @@ bool help_topics() {
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
         help_ui::WrappedText wrapped;
-        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, topic.body, help_ui::BODY_WIDTH, &wrapped));
+        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, topic.body, help_ui::topic_body_width(topic), &wrapped));
         CHECK(wrapped.count > 0);
         CHECK(wrapped.count <= help_ui::MAX_LINES);
     }
@@ -216,6 +216,20 @@ bool help_topics() {
     CHECK(strstr(advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 2).body, "safety confirmations") != nullptr);
     const help_ui::HelpTopic &inspector = advanced_ui::help_topic(advanced_ui::MENU_ADVANCED, 3);
     CHECK(inspector.navigation_triangles);
+    CHECK(help_ui::topic_body_width(inspector) + help_ui::NAVIGATION_TEXT_OFFSET == help_ui::BODY_WIDTH);
+    help_ui::WrappedText inspector_wrapped;
+    CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, inspector.body,
+                             help_ui::topic_body_width(inspector), &inspector_wrapped));
+    unsigned arrow_lines = 0;
+    for (uint8_t i = 0; i < inspector_wrapped.count; ++i) {
+        const char *line = inspector_wrapped.lines[i];
+        const bool arrow = strncmp(line, "Switch categories", 17) == 0 ||
+                           strncmp(line, "Scroll through", 14) == 0;
+        if (arrow) ++arrow_lines;
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, line) +
+              (arrow ? help_ui::NAVIGATION_TEXT_OFFSET : 0) <= help_ui::BODY_WIDTH);
+    }
+    CHECK(arrow_lines == 2);
     CHECK(strstr(inspector.body, "Switch categories or result sections") != nullptr);
     CHECK(strstr(inspector.body, "Scroll through files and information") != nullptr);
     CHECK(strstr(inspector.body, "4: Back or Cancel") != nullptr);

@@ -88,6 +88,34 @@ bool restart_destination_is_one_explicit_mode() {
     return true;
 }
 
+bool timeout_retry_boot_request_is_one_shot() {
+    using namespace modes;
+    const char *path = "/fm1/firmware/sloop.fwsc";
+    CHECK(installation_return_mode(FIRMWARE_HUB, true) == SD_FIRMWARE_RETRY);
+    CHECK(installation_return_mode(FIRMWARE_HUB, false) == FIRMWARE_HUB);
+    CHECK(installation_return_mode(GUIDED, true) == GUIDED);
+    CHECK(installation_return_mode(ADVANCED, true) == ADVANCED);
+    auto request = decode_boot_request(true, true, SD_FIRMWARE_RETRY, path);
+    CHECK(request.mode == SD_FIRMWARE_RETRY);
+    CHECK(strcmp(request.retry_path, path) == 0);
+    request = decode_boot_request(false, true, SD_FIRMWARE_RETRY, path);
+    CHECK(request.mode == GUIDED && !request.retry_path[0]);
+    request = decode_boot_request(true, false, SD_FIRMWARE_RETRY, path);
+    CHECK(request.mode == GUIDED && !request.retry_path[0]);
+    request = decode_boot_request(true, true, FIRMWARE_HUB, path);
+    CHECK(request.mode == FIRMWARE_HUB && !request.retry_path[0]);
+    request = decode_boot_request(true, true, SD_FIRMWARE_RETRY, nullptr);
+    CHECK(request.mode == SD_FIRMWARE_RETRY && !request.retry_path[0]);
+    char too_long[RETRY_PATH_CAPACITY];
+    memset(too_long, 'x', sizeof too_long);
+    request = decode_boot_request(true, true, SD_FIRMWARE_RETRY, too_long);
+    CHECK(request.mode == SD_FIRMWARE_RETRY && !request.retry_path[0]);
+    too_long[sizeof too_long - 1] = 0;
+    request = decode_boot_request(true, true, SD_FIRMWARE_RETRY, too_long);
+    CHECK(strlen(request.retry_path) == sizeof too_long - 1);
+    return true;
+}
+
 bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, ';') == hub_ui::INPUT_UP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '.') == hub_ui::INPUT_DOWN);
@@ -513,11 +541,11 @@ bool help_topics_and_action_isolation() {
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
         help_ui::WrappedText wrapped;
-        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, topic.body, help_ui::BODY_WIDTH, &wrapped));
+        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, topic.body, help_ui::topic_body_width(topic), &wrapped));
         CHECK(wrapped.count > 0);
     }
-    CHECK(strstr(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES).body, "do not prove compatibility") != nullptr);
-    CHECK(strstr(hub_ui::help_topic(hub_ui::CONTEXT_BROWSER).body, "do not download or flash") != nullptr);
+    CHECK(strstr(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES).body, "checks the firmware and your FM-1") != nullptr);
+    CHECK(strstr(hub_ui::help_topic(hub_ui::CONTEXT_BROWSER).body, "do not install firmware") != nullptr);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, 'i') == hub_ui::INPUT_HELP);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, 'i') != hub_ui::INPUT_SELECT);
     return true;
@@ -531,9 +559,11 @@ bool catalogue_attribution_and_creator_details() {
     const auto &options_help = hub_ui::help_topic(hub_ui::CONTEXT_OPTIONS);
     CHECK(strstr(options_help.body, "24 hours") != nullptr);
     CHECK(strstr(options_help.body, "Firmware downloads are unaffected") != nullptr);
+    CHECK(strstr(options_help.body, "public IP") != nullptr);
+    CHECK(strstr(options_help.body, "CC BY 4.0") != nullptr);
     help_ui::WrappedText wrapped;
-    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, category_help.body, help_ui::BODY_WIDTH, &wrapped));
-    CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, options_help.body, help_ui::BODY_WIDTH, &wrapped));
+    CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, category_help.body, help_ui::topic_body_width(category_help), &wrapped));
+    CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, options_help.body, help_ui::topic_body_width(options_help), &wrapped));
     hub_catalog::HubEntry entry{};
     memset(entry.what, 'D', sizeof entry.what - 1);
     memset(entry.author, 'A', sizeof entry.author - 1);
@@ -751,6 +781,7 @@ int main() {
     run_test("context-local key mapping", context_local_key_mapping);
     run_test("completed download navigation", completed_download_navigation);
     run_test("explicit software restart destination", restart_destination_is_one_explicit_mode);
+    run_test("timeout retry boot request is one-shot", timeout_retry_boot_request_is_one_shot);
     run_test("options geometry labels and filter wording", options_geometry_labels_and_filter_wording);
     run_test("sort menu labels and navigation", sort_menu_labels_and_navigation);
     run_test("options navigation and action dispatch", options_navigation_and_action_dispatch);

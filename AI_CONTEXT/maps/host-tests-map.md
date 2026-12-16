@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `tests/advanced_ui_test.cpp` (325 lines)
+### `tests/advanced_ui_test.cpp` (339 lines)
 Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
 - L28: `struct has_execute : std::false_type {};`
 - L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -15,12 +15,12 @@ Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspect
 - L151: `struct Shortcut { int key; uint8_t action; };`
 - L173: `bool help_and_inspector_shortcut_change() {`
 - L187: `bool help_topics() {`
-- L236: `bool help_close_and_state_restoration() {`
-- L249: `bool exit_and_no_accidental_dispatch() {`
-- L267: `bool measured_text_fit() {`
-- L289: `bool home_help_regression() {`
-- L298: `void run_test(const char *name, bool (*test)()) {`
-- L310: `int main() {`
+- L250: `bool help_close_and_state_restoration() {`
+- L263: `bool exit_and_no_accidental_dispatch() {`
+- L281: `bool measured_text_fit() {`
+- L303: `bool home_help_regression() {`
+- L312: `void run_test(const char *name, bool (*test)()) {`
+- L324: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
@@ -413,38 +413,38 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (778 lines)
+### `tests/hub_ui_test.cpp` (809 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `modes.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
 - L33: `struct has_execute : std::false_type {};`
 - L35: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
 - L47: `bool category_order_and_labels() {`
 - L64: `bool completed_download_navigation() {`
 - L80: `bool restart_destination_is_one_explicit_mode() {`
-- L91: `bool context_local_key_mapping() {`
-- L128: `bool options_geometry_labels_and_filter_wording() {`
-- L167: `bool sort_menu_labels_and_navigation() {`
-- L195: `bool options_navigation_and_action_dispatch() {`
-- L244: `struct Shortcut {`
-- L270: `bool options_return_preserves_category_selection() {`
-- L281: `bool firmware_list_navigation_and_preservation() {`
-- L307: `bool metadata_and_file_sizes() {`
-- L331: `bool local_sd_row_label() {`
-- L342: `bool transfer_progress_calculation_and_geometry() {`
-- L377: `bool local_loading_feedback() {`
-- L400: `bool transfer_stage_transitions_and_wording() {`
-- L451: `bool transfer_cancellation_and_failure_presentation() {`
-- L476: `bool measured_description_wrapping() {`
-- L490: `bool long_description_has_no_ui_line_cap() {`
-- L508: `bool help_topics_and_action_isolation() {`
-- L526: `bool catalogue_attribution_and_creator_details() {`
-- L560: `bool shared_help_regressions() {`
-- L580: `bool contextual_actions_fit() {`
-- L605: `bool numeric_search_input_is_not_a_soft_key() {`
-- L621: `bool search_lifetime_editing_and_indication() {`
-- L642: `bool browser_titles_and_counter_geometry() {`
-- L676: `bool search_submission_and_matching() {`
-- L699: `bool wifi_navigation_text_and_geometry() {`
-- L737: `void run_test(const char *name, bool (*test)()) {`
+- L91: `bool timeout_retry_boot_request_is_one_shot() {`
+- L119: `bool context_local_key_mapping() {`
+- L156: `bool options_geometry_labels_and_filter_wording() {`
+- L195: `bool sort_menu_labels_and_navigation() {`
+- L223: `bool options_navigation_and_action_dispatch() {`
+- L272: `struct Shortcut {`
+- L298: `bool options_return_preserves_category_selection() {`
+- L309: `bool firmware_list_navigation_and_preservation() {`
+- L335: `bool metadata_and_file_sizes() {`
+- L359: `bool local_sd_row_label() {`
+- L370: `bool transfer_progress_calculation_and_geometry() {`
+- L405: `bool local_loading_feedback() {`
+- L428: `bool transfer_stage_transitions_and_wording() {`
+- L479: `bool transfer_cancellation_and_failure_presentation() {`
+- L504: `bool measured_description_wrapping() {`
+- L518: `bool long_description_has_no_ui_line_cap() {`
+- L536: `bool help_topics_and_action_isolation() {`
+- L554: `bool catalogue_attribution_and_creator_details() {`
+- L590: `bool shared_help_regressions() {`
+- L610: `bool contextual_actions_fit() {`
+- L635: `bool numeric_search_input_is_not_a_soft_key() {`
+- L651: `bool search_lifetime_editing_and_indication() {`
+- L672: `bool browser_titles_and_counter_geometry() {`
+- L706: `bool search_submission_and_matching() {`
+- L729: `bool wifi_navigation_text_and_geometry() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -571,21 +571,24 @@ Includes: `installation_log_viewer.h`, `stdio.h`, `string.h`, `inspector_fonts.h
 - L91: `void run(const char *name, bool (*test)()) {`
 - L98: `int main() {`
 
-### `tests/installation_ui_test.cpp` (352 lines)
-Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `inspector_fonts.h`
-- L15: `bool confirmation_actions_and_transition_guard() {`
-- L34: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
-- L60: `bool unrelated_firmware_combinations_have_no_warning() {`
-- L71: `bool measured_and_indeterminate_progress_mapping() {`
-- L92: `bool inactivity_is_detected_without_progress_callbacks() {`
-- L116: `bool writing_timer_and_scanner_are_serviced_periodically() {`
-- L150: `bool measured_progress_resumes_and_stage_transitions_win() {`
-- L191: `bool result_distinctions_are_evidence_based() {`
-- L249: `bool completion_headlines_rotate_and_wrap() {`
-- L267: `bool completion_name_fallback_and_geometry_fit() {`
-- L305: `bool geometry_typography_and_wrapping_fit() {`
-- L331: `void run(const char *name, bool (*test)()) {`
-- L338: `int main() {`
+### `tests/installation_ui_test.cpp` (447 lines)
+Includes: `installation_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `help_ui.h`, `battery_ui.h`, `inspector_fonts.h`
+- L16: `bool preparation_failure_copy_and_details_fit() {`
+- L43: `bool connection_timeout_explains_saved_file_and_retry() {`
+- L85: `bool confirmation_actions_and_transition_guard() {`
+- L104: `bool jamesos_to_shrub_warning_is_exact_and_advisory() {`
+- L130: `bool unrelated_firmware_combinations_have_no_warning() {`
+- L141: `bool measured_and_indeterminate_progress_mapping() {`
+- L162: `bool installation_copy_fits_display() {`
+- L184: `bool inactivity_is_detected_without_progress_callbacks() {`
+- L208: `bool writing_timer_and_scanner_are_serviced_periodically() {`
+- L242: `bool measured_progress_resumes_and_stage_transitions_win() {`
+- L283: `bool result_distinctions_are_evidence_based() {`
+- L341: `bool completion_headlines_rotate_and_wrap() {`
+- L359: `bool completion_name_fallback_and_geometry_fit() {`
+- L397: `bool geometry_typography_and_wrapping_fit() {`
+- L423: `void run(const char *name, bool (*test)()) {`
+- L430: `int main() {`
 
 ### `tests/official_legacy_ota_hardware_enabled_test.cpp` (43 lines)
 Includes: `stdio.h`, `official_legacy_ota_hardware.h`
@@ -744,38 +747,38 @@ Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `u
 - L104: `void run_test(const char *name, bool (*test)()) {`
 - L116: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (402 lines)
-Includes: `sd_readonly_core.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`, `vector`
-- L16: `struct FakeFileRecord {`
-- L25: `struct FakeFilesystem {`
-- L26: `struct File {`
-- L32: `bool seek(uint32_t offset) {`
-- L37: `size_t read(uint8_t *buffer, size_t length) {`
-- L45: `void close() {`
-- L51: `struct ListedEntry {`
-- L57: `struct Directory {`
-- L68: `bool open_read(const char *path, File *out) {`
-- L80: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L94: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L97: `struct has_write : std::false_type {};`
-- L99: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L101: `struct has_append : std::false_type {};`
-- L103: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L105: `struct has_truncate : std::false_type {};`
-- L107: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L109: `struct has_erase : std::false_type {};`
-- L111: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L137: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L145: `bool stream_open_close_and_bounds() {`
-- L149: `TestStream stream(fs);`
-- L174: `bool stream_failures_and_reopen() {`
-- L183: `TestStream stream(fs);`
-- L206: `struct CancelState {`
-- L211: `bool cancel_on_poll(void *opaque) {`
-- L217: `bool stream_cancellation() {`
-- L220: `TestStream stream(fs);`
-- L240: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L244: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (455 lines)
+Includes: `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`
+- L17: `struct FakeFileRecord {`
+- L26: `struct FakeFilesystem {`
+- L27: `struct File {`
+- L33: `bool seek(uint32_t offset) {`
+- L38: `size_t read(uint8_t *buffer, size_t length) {`
+- L46: `void close() {`
+- L52: `struct ListedEntry {`
+- L58: `struct Directory {`
+- L69: `bool open_read(const char *path, File *out) {`
+- L81: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L95: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L98: `struct has_write : std::false_type {};`
+- L100: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L102: `struct has_append : std::false_type {};`
+- L104: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L106: `struct has_truncate : std::false_type {};`
+- L108: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L110: `struct has_erase : std::false_type {};`
+- L112: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L138: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L146: `bool stream_open_close_and_bounds() {`
+- L150: `TestStream stream(fs);`
+- L175: `bool stream_failures_and_reopen() {`
+- L184: `TestStream stream(fs);`
+- L207: `struct CancelState {`
+- L212: `bool cancel_on_poll(void *opaque) {`
+- L218: `bool stream_cancellation() {`
+- L221: `TestStream stream(fs);`
+- L241: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L245: `bool catalog_empty_missing_and_filters() {`
 
 ### `tests/system_time_test.cpp` (54 lines)
 Includes: `system_time.h`, `stdio.h`

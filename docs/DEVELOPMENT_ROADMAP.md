@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r14`.
+- Current implemented development source: `9.0.0-r19`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision implements cache-first direct creator-origin firmware acquisition
   through the GitHub release asset binary API, with on-demand release-tag
@@ -35,9 +35,68 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
-### Task 9.0.0-r14 — Return to Firmware Hub after acquisition or installation
+### Task 9.0.0-r19 — Return to SD after Hub connection timeout
 
 **Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner reports the r18 timeout Details message works. On BACK from that
+  specific pre-write USB connection timeout following a Hub-origin selection,
+  retain the USB-reset restart but open the SD firmware browser instead of Hub
+  categories. Highlight the exact saved path when present, including when the
+  bounded list is full. The one-shot boot request is ignored on power-on and
+  cleared after consumption. No network request or automatic installation.
+- Successful installs, deliberate cancellation, other failures and download-only
+  navigation remain unchanged. A new selection uses normal package and target
+  checks. No changes to USB transport or installation authority.
+
+### Task 9.0.0-r18 — Concise timeout screen and full Details guidance
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- The USB connection timeout screen now displays two short lines, directing
+  the musician to Details. Details displays the owner's complete explanation,
+  with the catalogue/profile firmware name when known, or filename otherwise.
+  Word-wrap to the actual Details width and retain four visible scrollable rows.
+- No changes to timeout detection, USB handling, navigation or write authority.
+
+### Task 9.0.0-r17 — Explain connection timeout and saved firmware
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- When the USB device connection wait expires, explain that the selected firmware
+  remains on SD, was not installed, and can be reopened via Install Firmware > SD
+  Card. Keep the name visible and the four body lines above the action bar.
+- Other identity and compatibility failures retain their distinct guidance.
+  No installation authority, USB or navigation changes.
+
+### Task 9.0.0-r16 — Installation preparation failure screens
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Owner observed misleading blocked/invalid-package wording after a missing FM-1
+  connection and a clipped fifth row in Details. Present missing identity,
+  unsuccessful target checks and unavailable installation selection separately.
+- Confirm no changes were made only on the pre-installation failure screen;
+  preserve the existing gates and technical operation logs. Four complete rows
+  fit above the footer; shorten Details titles. No write or transport changes.
+
+### Task 9.0.0-r15 — Final wording and Help polish
+
+**Status: IMPLEMENTED / PHYSICAL VALIDATION PENDING**
+
+- Simplify file-check, connection, confirmation and progress wording while
+  retaining every installation gate, stage, action and warning. Show the
+  firmware filename on confirmation; technical identity and mode remain in Details.
+- Fit the confirmation safety messages and Inspector Help beside navigation
+  arrows. Retain Settings with the orange/teal theme and Hub Options guidance.
+- Hide zero star counts and chip abbreviations in Hub details without changing
+  compatibility checks. Update ordinary contextual Help and open the Options
+  Help from Options. No acquisition, write, backup or recovery logic changes.
+- Owner acceptance on the Cardputer is required before release-candidate work.
+
+### Task 9.0.0-r14 — Return to Firmware Hub after acquisition or installation
+
+**Status: OWNER REPORTED 9/9 PHYSICAL NAVIGATION CHECKS PASSED**
 
 - Owner reports 21/21 fresh r13 downloads passed (19 creator routes, JamesOS
   and KAWA), followed by commit/push.
@@ -49,7 +108,8 @@ validation, target checks and every firmware-writing safety gate remain in force
 - The necessary USB-reset restart after Hub-origin installation preparation
   or terminal results now returns to Hub categories. No catalogue request on
   resume, no automatic installation. Ordinary power-on, SD and Advanced
-  destinations remain unchanged. Physical acceptance is required.
+  destinations remain unchanged. Owner reports all nine physical navigation checks
+  passed, followed by commit/push.
 
 ### Task 9.0.0-r13 — Audited creator-origin paths and bounded fallback
 

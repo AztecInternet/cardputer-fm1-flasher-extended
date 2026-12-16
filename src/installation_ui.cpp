@@ -6,6 +6,32 @@
 
 namespace installation_ui {
 
+PreparationFailurePresentation preparation_failure(bool identity_valid, bool target_check_passed) {
+    if (!identity_valid)
+        return {"FM-1 Not Found", "FM-1 not detected", "Connect and switch on FM-1."};
+    if (!target_check_passed)
+        return {"FM-1 Check Failed", "FM-1 check unsuccessful", "Check FM-1 and try again."};
+    return {"Cannot Install", "Firmware cannot be installed", "See Details before retrying."};
+}
+
+bool connection_timed_out(bool identity_valid, uint16_t vid, uint16_t pid,
+                          const char *reason) {
+    // midi_identity reports this specific error only while waiting for a USB device.
+    static constexpr char prefix[] = "no USB device in ";
+    return !identity_valid && vid == 0 && pid == 0 && reason &&
+           strncmp(reason, prefix, sizeof prefix - 1) == 0;
+}
+
+void format_timeout_details(const char *firmware_name, char *out, size_t capacity) {
+    if (!out || capacity == 0) return;
+    snprintf(out, capacity,
+             "Oops, you didn't connect your FM-1 in time. "
+             "%s was saved to your SD but not installed on your FM-1. "
+             "You can find it in [Install Firmware -> SD Card]. "
+             "Please try the installation again.",
+             firmware_name && firmware_name[0] ? firmware_name : "The firmware");
+}
+
 contextual_ui::Actions confirmation_actions(bool ready) {
     return {"BACK", "DETAILS", ready ? "INSTALL" : nullptr};
 }
@@ -113,37 +139,37 @@ ProgressPresentation progress_presentation(official_legacy_ota::Stage stage,
     switch (stage) {
         case official_legacy_ota::STAGE_IDENTIFY:
             view.status = "Connecting to FM-1";
-            view.detail = "Checking device identity";
+            view.detail = "Checking your FM-1";
             break;
         case official_legacy_ota::STAGE_AUTHORIZE:
-            view.status = "Authorising update";
-            view.detail = "Checking updater state";
+            view.status = "Preparing installation";
+            view.detail = "Checking FM-1 update mode";
             break;
         case official_legacy_ota::STAGE_LOADER:
-            view.status = "Transferring updater data";
-            view.detail = "FM-1 is requesting package data";
+            view.status = "Preparing FM-1";
+            view.detail = "Sending data to FM-1";
             view.mode = PROGRESS_MEASURED;
             view.percent = measured_percent > 99 ? 99 : measured_percent;
             view.show_percent = true;
             break;
         case official_legacy_ota::STAGE_RECONNECT_LOADER:
             view.status = "Waiting for FM-1";
-            view.detail = "Updater reconnect in progress";
+            view.detail = "Waiting for FM-1 to reconnect";
             break;
         case official_legacy_ota::STAGE_APPLICATION:
-            view.status = "Transferring firmware data";
-            view.detail = "FM-1 is requesting package data";
+            view.status = "Sending firmware";
+            view.detail = "Sending data to FM-1";
             view.mode = PROGRESS_MEASURED;
             view.percent = measured_percent > 99 ? 99 : measured_percent;
             view.show_percent = true;
             break;
         case official_legacy_ota::STAGE_RECONNECT_APPLICATION:
             view.status = "Waiting for FM-1";
-            view.detail = "Firmware restart in progress";
+            view.detail = "FM-1 is restarting";
             break;
         case official_legacy_ota::STAGE_VERIFY:
             view.status = "Verifying installation";
-            view.detail = "Checking reconnected firmware";
+            view.detail = "Checking installed firmware";
             break;
         case official_legacy_ota::STAGE_DONE:
             view.status = "Installation verified";
@@ -157,7 +183,7 @@ ProgressPresentation progress_presentation(official_legacy_ota::Stage stage,
     }
     if (waiting && measured_stage(stage)) {
         view.status = "Writing to FM-1";
-        view.detail = "Firmware processing continues";
+        view.detail = "Installing firmware";
         view.mode = PROGRESS_WAITING;
         view.percent = measured_percent > 99 ? 99 : measured_percent;
         view.show_percent = false;

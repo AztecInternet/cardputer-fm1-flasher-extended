@@ -9,7 +9,7 @@ enum Source {
 
 // Runs the end-to-end generic request-driven OTA installer workflow.
 void run();
-void run_from_home();
+void run_from_home(const char *preferred_path = nullptr);
 
 // Runs the same workflow for an already selected FWSC path, such as a package
 // downloaded by Firmware Hub or selected by the shared SD firmware browser.

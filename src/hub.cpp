@@ -50,9 +50,6 @@ static constexpr int MAX_RAM_ENTRIES = hub_catalog::MAX_RAM_ENTRIES;
 static constexpr int GITHUB_GET_UNSAFE_REDIRECT = -1001;
 static constexpr int GITHUB_GET_REDIRECT_LIMIT = -1002;
 
-using hub_catalog::CHIP_ANY;
-using hub_catalog::CHIP_NEW;
-using hub_catalog::CHIP_OLD;
 using hub_catalog::Hub2Header;
 using hub_catalog::Hub3Header;
 using hub_catalog::HubEntry;
@@ -2072,7 +2069,7 @@ static bool show_options(CatId cat) {
         } else if (action == hub_ui::OPTION_ACTION_WIFI_SETTINGS) {
             configure_hub_wifi(cat);
         } else if (action == hub_ui::OPTION_ACTION_HELP) {
-            help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_CATEGORIES));
+            help_ui::run(hub_ui::help_topic(hub_ui::CONTEXT_OPTIONS));
         }
         search_active = search_q[0] != 0;
         state = hub_ui::initial_options_state(search_active, state.selection);
@@ -2716,7 +2713,6 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     char stars[12];
     hub_ui::format_metadata(e.kind, e.size, 0, kind_size, sizeof kind_size);
     snprintf(stars, sizeof stars, "%u", static_cast<unsigned>(e.stars));
-    const char *chip = e.chip == CHIP_OLD ? "OLD" : (e.chip == CHIP_NEW ? "NEW" : "ANY");
     const uint16_t desc_lines = hub_ui::wrapped_line_count(inspector_fonts::Barlow15, desc, DESC_WIDTH);
     const uint16_t max_scroll = hub_ui::maximum_scroll(desc_lines, VISIBLE_DESC_LINES);
 
@@ -2736,7 +2732,7 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     auto draw_detail = [&]() {
         lcd.startWrite();
         lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_header(e.name, can_open ? chip : "MANUAL");
+        ui_present::instrument_header(e.name, can_open ? nullptr : "MANUAL");
 
         char identity[72] = "";
         if (e.version[0] && e.author[0]) snprintf(identity, sizeof identity, "v%s by %s", e.version, e.author);
@@ -2747,15 +2743,17 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
 
         if (can_open) {
             if (kind_size[0]) {
-                ui_present::fitted_text(inspector_fonts::Barlow15, 8, 43, 150, kind_size,
+                ui_present::fitted_text(inspector_fonts::Barlow15, 8, 43, e.stars > 0 ? 150 : 224, kind_size,
                                         ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
             }
-            draw_star(177, 47);
-            ui_present::text(inspector_fonts::Barlow15, 190, 43, stars, ui_present::COLOR_PALE_TEAL,
-                             ui_present::COLOR_DARK_TEAL);
+            if (e.stars > 0) {
+                draw_star(177, 47);
+                ui_present::text(inspector_fonts::Barlow15, 190, 43, stars, ui_present::COLOR_PALE_TEAL,
+                                 ui_present::COLOR_DARK_TEAL);
+            }
         } else {
             ui_present::fitted_text(inspector_fonts::Barlow15, 8, 43, 224,
-                                    "Get from developer; SD install", ui_present::COLOR_PALE_ORANGE,
+                                    "See developer for installation", ui_present::COLOR_PALE_ORANGE,
                                     ui_present::COLOR_DARK_TEAL);
         }
         lcd.drawFastHLine(8, DESC_Y - 3, 224, ui_present::COLOR_TEAL_DIVIDER);

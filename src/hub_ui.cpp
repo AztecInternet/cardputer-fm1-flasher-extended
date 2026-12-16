@@ -29,27 +29,26 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     {
         "Hub Categories",
         "Firmware list: The Firmware Hub\nhttps://thefirmwarehub.com\nCC BY 4.0. Filtered for FM-1.\n"
-        "Choose a category with the directional keys. 4 is Back, 5 Options and 6 Open. "
-        "Options adds Clear and Edit during search. C, S, U and W remain shortcuts. Catalogue entries do not prove compatibility or authorise flashing.",
+        "Choose a category. 4 Back, 5 Options, 6 Open. Use Options to search, sort or filter. "
+        "C toggles the filter, U updates the list, W opens Wi-Fi. Ninja checks the firmware and your FM-1 before installation.",
     },
     {
         "Hub Browser",
-        "Browse matching firmware with Up and Down. The bottom boxes map 4 to Back, 5 to Search and 6 to View. C changes "
-        "Installable Only and U updates the catalogue. On SD means a matching local filename and size; "
-        "Ninja checks the file before use. Search and help do not download or flash firmware.",
+        "Browse with Up and Down. 4 Back, 5 Search, 6 View. C toggles Installable Only; U updates the catalogue. "
+        "On SD means a saved file with matching name and size. Ninja checks it before use. Search and Help do not install firmware.",
     },
     {
         "Firmware Details",
-        "Read with Up and Down. 4 is Back, 5 is Delete for a local file (otherwise Help), and 6 is Open "
-        "when available. Press i for Help. For manual installs, get the package from its developer and use SD Install. "
-        "Catalogue details do not establish compatibility or permission to flash.",
+        "Scroll with Up and Down. 4 Back, 5 Delete for a saved file (otherwise Help), 6 Open if available. "
+        "Press i for Help. After a download, choose Back or Install. For manual entries, follow the developer's instructions. Use SD Card for supported FWSC files.",
     },
     {
         "Hub Options",
-        "Choose an existing Firmware Hub action with Up and Down. The bottom boxes map 4 to Back and 6 to Select. "
-        "Sort By changes every list and returns to categories. Search opens matching firmware directly. Installable Only hides firmware without a supported download or local package. Both preferences are remembered. "
-        "Catalogue updates are limited to one attempt every 24 hours. Firmware downloads are unaffected. Cached browsing works offline. "
-        "Local update times use the public IP timezone from GeoJS (https://www.geojs.io/privacy/). Ninja retains only the timezone and lookup time; if unavailable, it shows a countdown.",
+        "Sort By and Installable Only are remembered. Search finds firmware across all categories. "
+        "Installable Only hides entries without a download route or saved file. "
+        "One catalogue update attempt per 24 hours. Firmware downloads are unaffected and come from creators. "
+        "Saved lists work offline. GeoJS uses your public IP for local time (https://www.geojs.io/privacy/). Only timezone and lookup time are saved. Otherwise Ninja shows a countdown.\n"
+        "Firmware list: The Firmware Hub\nhttps://thefirmwarehub.com\nCC BY 4.0. Filtered for FM-1.",
     },
 };
 

@@ -27,13 +27,13 @@ static const Action DIAGNOSTIC_ACTIONS[DIAGNOSTIC_ITEM_COUNT] = {
 static const help_ui::HelpTopic ADVANCED_TOPICS[ADVANCED_ITEM_COUNT] = {
     {
         "USB Key",
-        "Connect with the unit switched off, then switch it on while the Cardputer sends the existing USB key and "
-        "starts the loader connection. Cancel if the cable or unit state is not correct; connection is not guaranteed.",
+        "Connect your switched-off FM-1 by USB-C, then switch it on when prompted. Ninja tries to open a service connection. "
+        "Cancel if the connection fails.",
     },
     {
         "USB-MIDI",
-        "Connect a powered-on unit over USB-C. The Cardputer sends the existing USB-MIDI soft key, waits for download "
-        "mode and then starts the loader connection. Unlike USB Key, the unit begins switched on.",
+        "Connect your switched-on FM-1 by USB-C. Ninja tries to open a service connection for tools such as flash backup. "
+        "Unlike USB Key, start with your FM-1 powered on.",
     },
     {
         "SD Flash",
@@ -50,8 +50,8 @@ static const help_ui::HelpTopic ADVANCED_TOPICS[ADVANCED_ITEM_COUNT] = {
     },
     {
         "PC Handoff",
-        "Send the existing USB key to place the connected unit in download mode, then move the cable from the Cardputer "
-        "to a PC while keeping the unit on. The PC must provide any later compatible host tooling.",
+        "Prepare the FM-1 for a compatible computer-based installer. When instructed, move the USB cable from Ninja to your computer. "
+        "Keep the FM-1 switched on.",
     },
     {
         "Diagnostics",

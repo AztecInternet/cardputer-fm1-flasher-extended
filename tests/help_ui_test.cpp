@@ -46,14 +46,14 @@ bool topics_are_correct_and_bounded() {
         CHECK(topic.body != nullptr);
         CHECK(strlen(topic.body) < 320);
     }
-    CHECK(strstr(help_ui::topic_for_home(0).body, "same validated request-driven") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(0).body, "final verification") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(0).body, "Ninja checks the file and your FM-1") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(0).body, "Keep both devices connected") != nullptr);
     CHECK(strstr(help_ui::topic_for_home(1).body, "may erase") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(1).body, "not risk-free") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "read-only Firmware Inspector") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "without connecting to a device") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(2).body, "does not grant installation authority") != nullptr);
-    CHECK(strstr(help_ui::topic_for_home(3).body, "does not change firmware") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(1).body, "not guaranteed to work") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "Firmware Inspector") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "without connecting to an FM-1") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(2).body, "or changing files") != nullptr);
+    CHECK(strstr(help_ui::topic_for_home(3).body, "Firmware Hub and Options") != nullptr);
     CHECK(strcmp(help_ui::topic_for_home(99).title, "Install Firmware") == 0);
     return true;
 }
@@ -178,7 +178,7 @@ bool topics_fit() {
     for (uint8_t i = 0; i < help_ui::TOPIC_COUNT; i++) {
         CHECK(ui_type::text_width(inspector_fonts::Barlow18, help_ui::topic_for_home(i).title, 0) <= 170);
         help_ui::WrappedText wrapped;
-        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, help_ui::topic_for_home(i).body, help_ui::BODY_WIDTH,
+        CHECK(help_ui::wrap_text(inspector_fonts::BarlowMedium18, help_ui::topic_for_home(i).body, help_ui::topic_body_width(help_ui::topic_for_home(i)),
                                  &wrapped));
         CHECK(wrapped.count > help_ui::VISIBLE_LINES);
         CHECK(wrapped.count <= help_ui::MAX_LINES);

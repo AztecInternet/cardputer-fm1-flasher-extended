@@ -1,4 +1,5 @@
 #include "sd_readonly_core.h"
+#include "sd_firmware_browser_ui.h"
 #include "firmware_catalog_owner.h"
 
 #include <stdint.h>
@@ -361,6 +362,57 @@ bool catalog_bounded_forward_and_reverse_pages() {
     return true;
 }
 
+bool retry_path_is_retained_and_selected_without_opening() {
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    // Preferred file arrives before more than 48 other files; it must survive
+    // subsequent insertions. Same basename in another root is not the target.
+    entries.push_back({"z-retry.fwsc", 610000});
+    for (int i = 59; i >= 0; --i) {
+        char name[24];
+        snprintf(name, sizeof name, "package-%02d.fwsc", i);
+        entries.push_back({name, 610000});
+    }
+    fs.directories.push_back(root("/fm1/firmware", std::move(entries)));
+    fs.directories.push_back(root("/", {{"z-retry.fwsc", 610000}}));
+    sdreadonly::FirmwareCatalog catalog;
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_FWSC;
+    options.maximum_size = 2u * 1024u * 1024u;
+    const char *preferred = "/fm1/firmware/z-retry.fwsc";
+    const sd_firmware_browser_ui::CatalogView view{&catalog, options.filters};
+    catalog.scan(fs, options);
+    auto state = sd_firmware_browser_ui::initial_state(view);
+    CHECK(!sd_firmware_browser_ui::restore_path(&state, view, preferred));
+    CHECK(catalog.count() == 48);
+    options.preferred_path = preferred;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 48 && catalog.report().capacity_exhausted);
+    state = sd_firmware_browser_ui::initial_state(view);
+    CHECK(sd_firmware_browser_ui::restore_path(&state, view, preferred));
+    CHECK(sd_firmware_browser_ui::selection_visible(state, view));
+    CHECK(strcmp(sd_firmware_browser_ui::entry(view, state.selection)->path, preferred) == 0);
+    uint16_t selected = 65535;
+    CHECK(sd_firmware_browser_ui::transition(&state, view, contextual_ui::INPUT_NONE, &selected) ==
+          sd_firmware_browser_ui::EFFECT_NONE);
+    CHECK(selected == 65535 && fs.open_read_calls == 0 && fs.mutation_calls == 0);
+    CHECK(sd_firmware_browser_ui::transition(&state, view, contextual_ui::INPUT_ACTION_RIGHT, &selected) ==
+          sd_firmware_browser_ui::EFFECT_SELECT);
+    CHECK(strcmp(catalog.entry(selected).path, preferred) == 0);
+    // Also cover preferred file encountered after the list has filled.
+    std::reverse(fs.directories[0].entries.begin(), fs.directories[0].entries.end());
+    catalog.scan(fs, options);
+    state = sd_firmware_browser_ui::initial_state(view);
+    CHECK(sd_firmware_browser_ui::restore_path(&state, view, preferred));
+    // Missing or ineligible retry files do not create a fictitious listing.
+    fs.directories[0].entries.back().size = 3u * 1024u * 1024u;
+    catalog.scan(fs, options);
+    state = sd_firmware_browser_ui::initial_state(view);
+    CHECK(!sd_firmware_browser_ui::restore_path(&state, view, preferred));
+    CHECK(state.selection == 0 && catalog.count() == 48);
+    return true;
+}
+
 bool catalog_owner_supports_scoped_browser_storage() {
     sdreadonly::FirmwareCatalogOwner owner;
     CHECK(owner);
@@ -395,6 +447,7 @@ int main() {
     run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
     run("catalog bounded forward and reverse pages", catalog_bounded_forward_and_reverse_pages);
     run("catalog owner supports scoped browser storage", catalog_owner_supports_scoped_browser_storage);
+    run("retry path retained and selected without opening", retry_path_is_retained_and_selected_without_opening);
     printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",
            sizeof(sdreadonly::CatalogEntry), sizeof(sdreadonly::FirmwareCatalog), sizeof(TestStream));
     printf("%d passed, %d failed\n", passed, failed);

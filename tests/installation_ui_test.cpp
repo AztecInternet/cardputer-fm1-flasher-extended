@@ -5,12 +5,82 @@
 #include <initializer_list>
 
 #include "help_ui.h"
+#include "battery_ui.h"
 #include "inspector_fonts.h"
 namespace {
 
 int passed;
 int failed;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return false; } } while (0)
+
+bool preparation_failure_copy_and_details_fit() {
+    using namespace installation_ui;
+    const auto missing = preparation_failure(false, false);
+    CHECK(strcmp(missing.header, "FM-1 Not Found") == 0);
+    CHECK(strcmp(missing.guidance, "Connect and switch on FM-1.") == 0);
+    const auto failed_check = preparation_failure(true, false);
+    CHECK(strcmp(failed_check.header, "FM-1 Check Failed") == 0);
+    const auto unavailable = preparation_failure(true, true);
+    CHECK(strcmp(unavailable.header, "Cannot Install") == 0);
+    const int header_width = battery_ui::REGION_X - 20;
+    for (auto failure : {missing, failed_check, unavailable}) {
+        CHECK(ui_type::text_width(inspector_fonts::Barlow18, failure.header) <= header_width);
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, failure.guidance) <= BODY_WIDTH);
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, failure.status) <= 216);
+    }
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, NO_CHANGES) <= 216);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "Installation not started") <= 216);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "See Operation Logs.") <= 216);
+    CHECK(DETAILS_Y >= contextual_ui::HEADER_HEIGHT);
+    CHECK(DETAILS_Y + DETAILS_VISIBLE_LINES * inspector_fonts::Barlow15.line_height <= contextual_ui::ACTION_Y);
+    CHECK(DETAILS_Y + (DETAILS_VISIBLE_LINES + 1) * inspector_fonts::Barlow15.line_height > contextual_ui::ACTION_Y);
+    const int details_header_width = header_width - ui_type::text_width(inspector_fonts::Barlow15, "37/37");
+    CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Details") <= details_header_width);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow18, "File Details") <= details_header_width);
+    return true;
+}
+
+bool connection_timeout_explains_saved_file_and_retry() {
+    using namespace installation_ui;
+    CHECK(connection_timed_out(false, 0, 0, "no USB device in 12000 ms"));
+    CHECK(!connection_timed_out(false, 0, 0, "could not start the USB host"));
+    CHECK(!connection_timed_out(false, 0, 0, "could not open the USB device"));
+    CHECK(!connection_timed_out(false, 0x1234, 0x5678, "MIDI identity timed out"));
+    CHECK(!connection_timed_out(false, 0, 0, nullptr));
+    CHECK(!connection_timed_out(true, 0, 0, "no USB device in 12000 ms"));
+    CHECK(!connection_timed_out(false, 0x1234, 0x5678, "no USB device in 12000 ms"));
+    CHECK(strcmp(TIMEOUT_HEADER, "FM-1 Timeout") == 0);
+    CHECK(strcmp(TIMEOUT_STATUS, "Installation timed out") == 0);
+    CHECK(strcmp(TIMEOUT_GUIDANCE, "See Details for info...") == 0);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow18, TIMEOUT_HEADER) <= battery_ui::REGION_X - 20);
+    for (const char *line : {TIMEOUT_STATUS, TIMEOUT_GUIDANCE})
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, line) <= BODY_WIDTH);
+    CHECK(TIMEOUT_STATUS_Y >= contextual_ui::HEADER_HEIGHT);
+    CHECK(TIMEOUT_STATUS_Y + inspector_fonts::BarlowMedium18.line_height <= TIMEOUT_GUIDANCE_Y);
+    CHECK(TIMEOUT_GUIDANCE_Y + inspector_fonts::BarlowMedium18.line_height <= contextual_ui::ACTION_Y);
+    char message[TIMEOUT_DETAILS_CAPACITY];
+    format_timeout_details("Sloop", message, sizeof message);
+    CHECK(strcmp(message, "Oops, you didn't connect your FM-1 in time. "
+                 "Sloop was saved to your SD but not installed on your FM-1. "
+                 "You can find it in [Install Firmware -> SD Card]. "
+                 "Please try the installation again.") == 0);
+    char long_name[96];
+    memset(long_name, 'W', sizeof long_name - 1);
+    long_name[sizeof long_name - 1] = 0;
+    for (const char *name : {static_cast<const char *>("Sloop"), static_cast<const char *>(long_name), static_cast<const char *>(nullptr)}) {
+        format_timeout_details(name, message, sizeof message);
+        CHECK(strstr(message, "Please try the installation again.") != nullptr);
+        help_ui::WrappedText wrapped;
+        CHECK(help_ui::wrap_text(inspector_fonts::Barlow15, message, DETAILS_TEXT_WIDTH, &wrapped));
+        CHECK(wrapped.count > DETAILS_VISIBLE_LINES);
+        for (uint8_t row = 0; row < wrapped.count; ++row)
+            CHECK(ui_type::text_width(inspector_fonts::Barlow15, wrapped.lines[row]) <= DETAILS_TEXT_WIDTH);
+    }
+    CHECK(DETAILS_Y + DETAILS_VISIBLE_LINES * inspector_fonts::Barlow15.line_height <= contextual_ui::ACTION_Y);
+    CHECK(confirmation_actions(false).right == nullptr);
+    CHECK(confirmation_effect('6', false, false) == CONFIRM_EFFECT_NONE);
+    return true;
+}
 
 bool confirmation_actions_and_transition_guard() {
     const contextual_ui::Actions ready = installation_ui::confirmation_actions(true);
@@ -73,7 +143,7 @@ bool measured_and_indeterminate_progress_mapping() {
     CHECK(progress.mode == installation_ui::PROGRESS_MEASURED);
     CHECK(progress.percent == 64);
     CHECK(progress.show_percent);
-    CHECK(strstr(progress.status, "Transferring") != nullptr);
+    CHECK(strcmp(progress.status, "Sending firmware") == 0);
     progress = installation_ui::progress_presentation(official_legacy_ota::STAGE_RECONNECT_APPLICATION, 97);
     CHECK(progress.mode == installation_ui::PROGRESS_INDETERMINATE);
     CHECK(progress.percent == 0);
@@ -86,6 +156,28 @@ bool measured_and_indeterminate_progress_mapping() {
     CHECK(installation_ui::indeterminate_progress_x(0) == installation_ui::PROGRESS_X);
     CHECK(installation_ui::indeterminate_progress_x(installation_ui::ANIMATION_PHASES - 1) + 48 ==
           installation_ui::PROGRESS_X + installation_ui::PROGRESS_WIDTH);
+    return true;
+}
+
+bool installation_copy_fits_display() {
+    for (bool armed : {false, true}) {
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15,
+                 installation_ui::confirmation_warning(armed)) <= installation_ui::BODY_WIDTH);
+    }
+    CHECK(strstr(installation_ui::confirmation_warning(false), "charged") != nullptr);
+    CHECK(strstr(installation_ui::confirmation_warning(true), "INSTALL again") != nullptr);
+    CHECK(strstr(installation_ui::confirmation_warning(true), "Do not unplug") != nullptr);
+    const official_legacy_ota::Stage stages[] = {
+        official_legacy_ota::STAGE_IDENTIFY, official_legacy_ota::STAGE_AUTHORIZE,
+        official_legacy_ota::STAGE_LOADER, official_legacy_ota::STAGE_RECONNECT_LOADER,
+        official_legacy_ota::STAGE_APPLICATION, official_legacy_ota::STAGE_RECONNECT_APPLICATION,
+        official_legacy_ota::STAGE_VERIFY, official_legacy_ota::STAGE_DONE,
+    };
+    for (auto stage : stages) {
+        const auto progress = installation_ui::progress_presentation(stage, 50);
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, progress.status) <= installation_ui::BODY_WIDTH);
+        CHECK(ui_type::text_width(inspector_fonts::Barlow15, progress.detail) <= installation_ui::BODY_WIDTH);
+    }
     return true;
 }
 
@@ -336,6 +428,9 @@ void run(const char *name, bool (*test)()) {
 }  // namespace
 
 int main() {
+    run("preparation failure copy and details fit", preparation_failure_copy_and_details_fit);
+    run("connection timeout explains saved file and retry", connection_timeout_explains_saved_file_and_retry);
+    run("installation copy fits display", installation_copy_fits_display);
     run("confirmation actions and transition guard", confirmation_actions_and_transition_guard);
     run("JamesOS to Shrub warning is exact and advisory", jamesos_to_shrub_warning_is_exact_and_advisory);
     run("unrelated firmware combinations have no warning", unrelated_firmware_combinations_have_no_warning);

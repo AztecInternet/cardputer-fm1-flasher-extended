@@ -202,6 +202,9 @@ struct CatalogOptions {
     // ignored, and the greatest matching paths are retained when requested.
     const char *before_path = nullptr;
     bool retain_largest = false;
+    // A retry can keep one exact, otherwise eligible file in the bounded list.
+    // Never bypass directory, extension, size or paging filters.
+    const char *preferred_path = nullptr;
 };
 
 class FirmwareCatalog {
@@ -349,13 +352,18 @@ private:
         }
 
         report_.capacity_exhausted = true;
-        uint16_t boundary = 0;
-        for (uint16_t i = 1; i < count_; ++i) {
+        const char *preferred = context.options->preferred_path;
+        uint16_t boundary = count_;
+        for (uint16_t i = 0; i < count_; ++i) {
+            if (preferred && strcmp(entries_[i].path, preferred) == 0) continue;
+            if (boundary == count_) { boundary = i; continue; }
             const int order = strcmp(entries_[boundary].path, entries_[i].path);
             if (context.options->retain_largest ? order > 0 : order < 0) boundary = i;
         }
+        if (boundary == count_) return;
         const int order = strcmp(candidate.path, entries_[boundary].path);
-        if (context.options->retain_largest ? order > 0 : order < 0) entries_[boundary] = candidate;
+        if ((preferred && strcmp(candidate.path, preferred) == 0) ||
+            (context.options->retain_largest ? order > 0 : order < 0)) entries_[boundary] = candidate;
     }
 
     void sort_entries() {

@@ -462,11 +462,11 @@ int firmware_source_menu(int initial_sel) {
 
 void settings_screen() {
     lcd.startWrite();
-    lcd.fillScreen(ui_present::COLOR_BG);
-    ui_present::header("Settings", "", ui_present::COLOR_PRIMARY);
-    ui_present::text(inspector_fonts::Barlow18, 12, 38, "No settings available", ui_present::COLOR_PRIMARY);
-    ui_present::text(inspector_fonts::Barlow15, 12, 64, "System defaults remain active.", ui_present::COLOR_MUTED);
-    ui_present::action_bar({"BACK", nullptr, nullptr});
+    lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+    ui_present::instrument_header("Settings");
+    ui_present::instrument_body_line(34, "Wi-Fi, sorting and filters:");
+    ui_present::instrument_body_line(59, "Firmware Hub > Options", ui_present::COLOR_PALE_TEAL);
+    ui_present::instrument_action_bar({"BACK", nullptr, nullptr});
     lcd.endWrite();
     wait_released();
     for (;;) {
