@@ -1,6 +1,7 @@
 #include "advanced_ui.h"
 
 #include "ui_keys.h"
+#include "development_build.h"
 
 namespace advanced_ui {
 
@@ -9,11 +10,13 @@ namespace {
 static const char *const ADVANCED_LABELS[ADVANCED_ITEM_COUNT] = {
     "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash",
     "Firmware Inspector", "PC Handoff", "Diagnostics",
+    "About & Credits", "Licence & Copyright",
 };
 
 static const Action ADVANCED_ACTIONS[ADVANCED_ITEM_COUNT] = {
     ACTION_USB_KEY, ACTION_USB_MIDI, ACTION_RAW_SD_FLASH,
     ACTION_FIRMWARE_INSPECTOR, ACTION_PC_HANDOFF, ACTION_DIAGNOSTICS,
+    ACTION_ABOUT, ACTION_LICENCE,
 };
 
 static const char *const DIAGNOSTIC_LABELS[DIAGNOSTIC_ITEM_COUNT] = {
@@ -58,6 +61,8 @@ static const help_ui::HelpTopic ADVANCED_TOPICS[ADVANCED_ITEM_COUNT] = {
         "Open specialist read-only and electrical diagnostics: FM-1 identity and OTA capability, USB pin and pulse tests, "
         "and the existing in-memory diagnostic console. These tools do not install firmware.",
     },
+    {"About & Credits", "Read about Ninja and the people who made it possible."},
+    {"Licence & Copyright", "Read the software licence and third-party acknowledgements."},
 };
 
 static const help_ui::HelpTopic DIAGNOSTIC_TOPICS[DIAGNOSTIC_ITEM_COUNT] = {
@@ -116,6 +121,86 @@ static Action shortcut_action(Input input) {
 
 }  // namespace
 
+const help_ui::HelpTopic &document_topic(Action action) {
+    static const help_ui::HelpTopic about = {
+        "About & Credits",
+        "FM-1 NINJA\n"
+        "Version " FM1_DEVELOPMENT_BUILD_IDENTIFIER "\n"
+        "\n"
+        "Developed by Paul Randall\n"
+        "\n"
+        "Built for musicians, inspired by the FM-1 community.\n"
+        "\n"
+        "Acknowledgements\n"
+        "\n"
+        "Nason Liu\n"
+        "Original Cardputer FM-1 Flasher, which provided the foundation for FM-1 Ninja.\n"
+        "\n"
+        "Julius Vitkauskas\n"
+        "Synth Rescue, M-Flasher and underlying bootloader technology.\n"
+        "\n"
+        "Andrey Grigoryev\n"
+        "Research and development of the JieLi bootloader protocol.\n"
+        "\n"
+        "Sven Trogus (zvenson)\n"
+        "Creator and maintainer of The Firmware Hub, bringing the wonderful world of community firmware together in one place.\n"
+        "\n"
+        "A Special Thank You\n"
+        "\n"
+        "To all the talented firmware developers who dedicate their time, creativity and knowledge to transforming the FM-1 into something far beyond its original design.\n"
+        "\n"
+        "To M-VAVE and M5Stack for creating the hardware that makes projects like this possible.\n"
+        "\n"
+        "And to the entire FM-1 community for sharing ideas, experimenting and inspiring others.\n"
+        "\n"
+        "Without you, FM-1 Ninja would not exist.\n"
+        "\n"
+        "Less time flashing.\n"
+        "More time making music.",
+    };
+    static const help_ui::HelpTopic licence = {
+        "Licence & Copyright",
+        "FM-1 NINJA\n"
+        "Copyright (c) 2026 Paul Randall\n"
+        "Released under the MIT Licence.\n"
+        "\n"
+        "Original and inherited code\n"
+        "\n"
+        "Copyright (c) 2026 Julius Vitkauskas\n"
+        "Original and inherited code, including M-Flasher and bootloader technology.\n"
+        "\n"
+        "Copyright (c) 2023 Andrey Grigoryev\n"
+        "Inherited JieLi bootloader protocol code.\n"
+        "\n"
+        "MIT Licence\n"
+        "\n"
+        "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n"
+        "\n"
+        "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n"
+        "\n"
+        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n"
+        "\n"
+        "Third-party notices\n"
+        "\n"
+        "M-Flasher and m-bootloader: MIT, (c) 2026 Julius Vitkauskas.\n"
+        "\n"
+        "jl-uboot-tool: MIT, (c) 2023 Andrey Grigoryev.\n"
+        "\n"
+        "Restart program: pi32v2-isa, MIT-0.\n"
+        "\n"
+        "Barlow fonts: Copyright 2017 The Barlow Project Authors. SIL Open Font License 1.1.\n"
+        "\n"
+        "Arduino-ESP32: LGPL-2.1. ESP-IDF: Apache-2.0 and component licences.\n"
+        "\n"
+        "M5Cardputer, M5Unified and M5GFX: MIT, M5Stack. LovyanGFX: BSD-2-Clause, lovyan03. Adafruit GFX font: BSD, Adafruit Industries.\n"
+        "\n"
+        "Full third-party terms and source information: see LICENSE, THIRD-PARTY.md, third_party/barlow/OFL.txt and the notices supplied with the release.\n"
+        "\n"
+        "Community firmware packages retain their own licences. Ninja does not license those packages.",
+    };
+    return action == ACTION_LICENCE ? licence : about;
+}
+
 State initial_state(int selection) {
     State state;
     state.selection = selection >= 0 && selection < ADVANCED_ITEM_COUNT ? static_cast<uint8_t>(selection) : 0;
@@ -171,7 +256,8 @@ Effect transition(State *state, Input input, uint8_t *action) {
     if (input == INPUT_EXIT) {
         if (state->menu == MENU_DIAGNOSTICS) {
             state->menu = MENU_ADVANCED;
-            state->selection = ADVANCED_ITEM_COUNT - 1;
+            state->selection = 5;  // Diagnostics retains its original menu position.
+            state->first_visible = 3;
             normalize(state);
             return EFFECT_REDRAW;
         }

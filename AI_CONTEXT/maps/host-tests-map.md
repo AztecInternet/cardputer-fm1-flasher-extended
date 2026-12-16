@@ -2,25 +2,26 @@
 
 Navigation index only; source files are authoritative.
 
-### `tests/advanced_ui_test.cpp` (339 lines)
-Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L28: `struct has_execute : std::false_type {};`
-- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L35: `bool entries_and_order() {`
-- L56: `bool initial_selection_and_bounds() {`
-- L72: `bool navigation_and_scrolling() {`
-- L100: `bool input_mapping_and_left_right_noop() {`
-- L120: `bool selection_and_action_mapping() {`
-- L150: `bool retained_shortcuts() {`
-- L151: `struct Shortcut { int key; uint8_t action; };`
-- L173: `bool help_and_inspector_shortcut_change() {`
-- L187: `bool help_topics() {`
-- L250: `bool help_close_and_state_restoration() {`
-- L263: `bool exit_and_no_accidental_dispatch() {`
-- L281: `bool measured_text_fit() {`
-- L303: `bool home_help_regression() {`
-- L312: `void run_test(const char *name, bool (*test)()) {`
-- L324: `int main() {`
+### `tests/advanced_ui_test.cpp` (395 lines)
+Includes: `advanced_ui.h`, `development_build.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L29: `struct has_execute : std::false_type {};`
+- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L36: `bool entries_and_order() {`
+- L58: `bool initial_selection_and_bounds() {`
+- L74: `bool navigation_and_scrolling() {`
+- L102: `bool input_mapping_and_left_right_noop() {`
+- L122: `bool selection_and_action_mapping() {`
+- L152: `bool retained_shortcuts() {`
+- L153: `struct Shortcut { int key; uint8_t action; };`
+- L175: `bool help_and_inspector_shortcut_change() {`
+- L189: `bool help_topics() {`
+- L253: `bool help_close_and_state_restoration() {`
+- L266: `bool exit_and_no_accidental_dispatch() {`
+- L284: `bool measured_text_fit() {`
+- L306: `bool credits_and_licence_documents() {`
+- L358: `bool home_help_regression() {`
+- L367: `void run_test(const char *name, bool (*test)()) {`
+- L379: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`

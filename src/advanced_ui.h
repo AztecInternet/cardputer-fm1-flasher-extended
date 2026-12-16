@@ -6,7 +6,7 @@
 
 namespace advanced_ui {
 
-static constexpr uint8_t ADVANCED_ITEM_COUNT = 6;
+static constexpr uint8_t ADVANCED_ITEM_COUNT = 8;
 static constexpr uint8_t DIAGNOSTIC_ITEM_COUNT = 4;
 static constexpr uint8_t VISIBLE_ROWS = 3;
 static constexpr int LIST_Y = 27;
@@ -31,6 +31,8 @@ enum Action : uint8_t {
     ACTION_USB_PIN_TEST,
     ACTION_USB_PULSE_TEST,
     ACTION_CONSOLE_LOGS,
+    ACTION_ABOUT,
+    ACTION_LICENCE,
 };
 
 enum Input : uint8_t {
@@ -63,6 +65,8 @@ struct State {
     uint8_t first_visible = 0;
     Menu menu = MENU_ADVANCED;
 };
+
+const help_ui::HelpTopic &document_topic(Action action);
 
 State initial_state(int selection = 0);
 Input map_key(int key);

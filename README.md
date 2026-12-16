@@ -95,7 +95,12 @@ a package only when the downloaded bytes match an exact reviewed profile.
 
 ## Credits & Attribution
 
-- Firmware catalog & packages: **[The Firmware Hub](https://thefirmwarehub.com)** (`CC-BY-4.0`)
+- FM-1 Ninja: developed by **Paul Randall**, copyright (c) 2026 Paul Randall. Original and inherited code retains its respective copyright notices.
+- Original [Cardputer FM-1 Flasher](https://github.com/nasonliu/cardputer-fm1-flasher): **Nason Liu**.
+- A special thank you to **[Sven Trogus (zvenson)](https://github.com/zvenson)**, creator and maintainer of [The Firmware Hub](https://thefirmwarehub.com), for bringing the community firmware catalogue together.
+- JieLi bootloader protocol: **Andrey Grigoryev**, [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool).
+- Thanks to all FM-1 firmware developers, the FM-1 community, M-VAVE and M5Stack for making this project possible. Community firmware packages retain their own licences.
+- Software licensing: [MIT](LICENSE); [third-party notices](THIRD-PARTY.md).
 - Base Cardputer ADV USB-key & rescue engine: **[jvitkauskas/cardputer-synth-rescue](https://github.com/jvitkauskas/cardputer-synth-rescue)**
 - Flash loader & bootloader: **[M-Flasher](https://github.com/jvitkauskas/m-flasher)** & **[m-bootloader](https://github.com/jvitkauskas/m-bootloader)** (`MIT`)
 - USB-key & calibration timings: **[FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter)** & **[flipper-fm1-recovery](https://github.com/merthsoft/flipper-fm1-recovery)**

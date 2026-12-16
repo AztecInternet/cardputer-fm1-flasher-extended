@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `src/advanced.cpp` (1099 lines)
+### `src/advanced.cpp` (1102 lines)
 Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `connected_device_ui.h`, `connected_session.h`, `engine.h`, `usbkey_diagnostic.h`, `development_build.h`
 - L30: `namespace advanced {`
 - L37: `static void draw_adv_menu(const advanced_ui::State &state) {`
@@ -33,37 +33,39 @@ Includes: `advanced.h`, `advanced_ui.h`, `backup_recovery_ui.h`, `battery_monito
 - L4: `namespace advanced {`
 - L6: `void run();`
 
-### `src/advanced_ui.cpp` (217 lines)
-Includes: `advanced_ui.h`, `ui_keys.h`
-- L5: `namespace advanced_ui {`
-- L86: `static Action action_for(Menu menu, uint8_t item) {`
-- L93: `static void normalize(State *state) {`
-- L105: `static Action shortcut_action(Input input) {`
-- L119: `State initial_state(int selection) {`
-- L126: `Input map_key(int key) {`
-- L146: `Effect transition(State *state, Input input, uint8_t *action) {`
-- L189: `bool selection_visible(const State &state) {`
-- L197: `uint8_t item_count(Menu menu) {`
-- L203: `const char *label(Menu menu, uint8_t item) {`
-- L210: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item) {`
+### `src/advanced_ui.cpp` (303 lines)
+Includes: `advanced_ui.h`, `ui_keys.h`, `development_build.h`
+- L6: `namespace advanced_ui {`
+- L91: `static Action action_for(Menu menu, uint8_t item) {`
+- L98: `static void normalize(State *state) {`
+- L110: `static Action shortcut_action(Input input) {`
+- L124: `const help_ui::HelpTopic &document_topic(Action action) {`
+- L204: `State initial_state(int selection) {`
+- L211: `Input map_key(int key) {`
+- L231: `Effect transition(State *state, Input input, uint8_t *action) {`
+- L275: `bool selection_visible(const State &state) {`
+- L283: `uint8_t item_count(Menu menu) {`
+- L289: `const char *label(Menu menu, uint8_t item) {`
+- L296: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item) {`
 
-### `src/advanced_ui.h` (78 lines)
+### `src/advanced_ui.h` (82 lines)
 Includes: `stdint.h`, `help_ui.h`
 - L7: `namespace advanced_ui {`
 - L17: `enum Menu : uint8_t {`
 - L22: `enum Action : uint8_t {`
-- L36: `enum Input : uint8_t {`
-- L53: `enum Effect : uint8_t {`
-- L61: `struct State {`
-- L68: `Input map_key(int key);`
-- L69: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
-- L70: `bool selection_visible(const State &state);`
-- L71: `bool has_above(const State &state);`
-- L72: `bool has_below(const State &state);`
-- L73: `uint8_t item_count(Menu menu);`
-- L74: `const char *title(Menu menu);`
-- L75: `const char *label(Menu menu, uint8_t item);`
-- L76: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item);`
+- L38: `enum Input : uint8_t {`
+- L55: `enum Effect : uint8_t {`
+- L63: `struct State {`
+- L69: `const help_ui::HelpTopic &document_topic(Action action);`
+- L72: `Input map_key(int key);`
+- L73: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
+- L74: `bool selection_visible(const State &state);`
+- L75: `bool has_above(const State &state);`
+- L76: `bool has_below(const State &state);`
+- L77: `uint8_t item_count(Menu menu);`
+- L78: `const char *title(Menu menu);`
+- L79: `const char *label(Menu menu, uint8_t item);`
+- L80: `const help_ui::HelpTopic &help_topic(Menu menu, uint8_t item);`
 
 ### `src/backup_recovery_ui.cpp` (375 lines)
 Includes: `backup_recovery_ui.h`, `string.h`, `stdio.h`, `help_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
@@ -236,37 +238,45 @@ Includes: `fm1_installation_ui.h`, `Arduino.h`, `esp_attr.h`, `esp_system.h`, `f
 - L16: `void run_path(const char *path);`
 - L17: `void run_path(const char *path, Source source);`
 
-### `src/help_ui.cpp` (244 lines)
-Includes: `help_ui.h`, `string.h`, `ui_keys.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+### `src/help_ui.cpp` (273 lines)
+Includes: `help_ui.h`, `string.h`, `ui_keys.h`, `memory`, `new`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
 - L7: `namespace help_ui {`
-- L34: `static bool append_line(WrappedText *output, const char *text, size_t length) {`
-- L88: `Input map_key(int key) {`
-- L96: `Effect transition(State *state, Input input, uint8_t line_count) {`
-- L112: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {`
-- L151: `bool has_below(const State &state, uint8_t line_count) {`
-- L163: `namespace help_ui {`
-- L172: `static void draw_horizontal_navigation_triangles(int y) {`
-- L177: `static void draw_vertical_navigation_triangles(int y) {`
-- L182: `static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {`
-- L219: `void run(const HelpTopic &topic) {`
+- L35: `static bool append_line(Text *output, const char *text, size_t length) {`
+- L90: `Input map_key(int key) {`
+- L98: `Effect transition(State *state, Input input, uint8_t line_count) {`
+- L115: `static bool wrap_impl(const ui_type::Font &font, const char *text, int maximum_width, Text *output) {`
+- L152: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {`
+- L156: `bool wrap_document(const ui_type::Font &font, const char *text, int maximum_width, WrappedDocument *output) {`
+- L162: `bool has_below(const State &state, uint8_t line_count) {`
+- L176: `namespace help_ui {`
+- L185: `static void draw_horizontal_navigation_triangles(int y) {`
+- L190: `static void draw_vertical_navigation_triangles(int y) {`
+- L196: `static void draw(const HelpTopic &topic, const Text &wrapped, const State &state, const char *status) {`
+- L232: `static void show(const HelpTopic &topic, const Text &wrapped, const char *status) {`
+- L253: `void run(const HelpTopic &topic) {`
+- L259: `void run_document(const HelpTopic &topic) {`
+- L260: `std::unique_ptr<WrappedDocument> wrapped(new (std::nothrow) WrappedDocument);`
 
-### `src/help_ui.h` (63 lines)
+### `src/help_ui.h` (71 lines)
 Includes: `stddef.h`, `stdint.h`, `ui_typography.h`
 - L8: `namespace help_ui {`
 - L17: `struct HelpTopic {`
 - L23: `struct WrappedText {`
-- L28: `enum Input : uint8_t {`
-- L35: `enum Effect : uint8_t {`
-- L41: `struct State {`
-- L45: `const HelpTopic &topic_for_home(uint8_t home_item);`
-- L46: `Input map_key(int key);`
-- L47: `Effect transition(State *state, Input input, uint8_t line_count);`
-- L48: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output);`
-- L49: `constexpr int topic_body_width(const HelpTopic &topic) {`
-- L52: `bool has_above(const State &state);`
-- L53: `bool has_below(const State &state, uint8_t line_count);`
-- L59: `void run(const HelpTopic &topic);`
-- L60: `void run(uint8_t home_item);`
+- L29: `struct WrappedDocument {`
+- L34: `enum Input : uint8_t {`
+- L41: `enum Effect : uint8_t {`
+- L47: `struct State {`
+- L51: `const HelpTopic &topic_for_home(uint8_t home_item);`
+- L52: `Input map_key(int key);`
+- L53: `Effect transition(State *state, Input input, uint8_t line_count);`
+- L54: `bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output);`
+- L55: `bool wrap_document(const ui_type::Font &font, const char *text, int maximum_width, WrappedDocument *output);`
+- L56: `constexpr int topic_body_width(const HelpTopic &topic) {`
+- L59: `bool has_above(const State &state);`
+- L60: `bool has_below(const State &state, uint8_t line_count);`
+- L66: `void run(const HelpTopic &topic);`
+- L67: `void run_document(const HelpTopic &topic);`
+- L68: `void run(uint8_t home_item);`
 
 ### `src/home_ui.cpp` (48 lines)
 Includes: `home_ui.h`, `ui_keys.h`
@@ -730,25 +740,26 @@ Includes: `stddef.h`, `stdint.h`
 - L33: `void format_network_meta(int32_t rssi, bool open, char *output, size_t output_size);`
 - L34: `void mask_password(size_t length, char *output, size_t output_size);`
 
-### `tests/advanced_ui_test.cpp` (339 lines)
-Includes: `advanced_ui.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`
-- L28: `struct has_execute : std::false_type {};`
-- L30: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
-- L35: `bool entries_and_order() {`
-- L56: `bool initial_selection_and_bounds() {`
-- L72: `bool navigation_and_scrolling() {`
-- L100: `bool input_mapping_and_left_right_noop() {`
-- L120: `bool selection_and_action_mapping() {`
-- L150: `bool retained_shortcuts() {`
-- L151: `struct Shortcut { int key; uint8_t action; };`
-- L173: `bool help_and_inspector_shortcut_change() {`
-- L187: `bool help_topics() {`
-- L250: `bool help_close_and_state_restoration() {`
-- L263: `bool exit_and_no_accidental_dispatch() {`
-- L281: `bool measured_text_fit() {`
-- L303: `bool home_help_regression() {`
-- L312: `void run_test(const char *name, bool (*test)()) {`
-- L324: `int main() {`
+### `tests/advanced_ui_test.cpp` (395 lines)
+Includes: `advanced_ui.h`, `development_build.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
+- L29: `struct has_execute : std::false_type {};`
+- L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
+- L36: `bool entries_and_order() {`
+- L58: `bool initial_selection_and_bounds() {`
+- L74: `bool navigation_and_scrolling() {`
+- L102: `bool input_mapping_and_left_right_noop() {`
+- L122: `bool selection_and_action_mapping() {`
+- L152: `bool retained_shortcuts() {`
+- L153: `struct Shortcut { int key; uint8_t action; };`
+- L175: `bool help_and_inspector_shortcut_change() {`
+- L189: `bool help_topics() {`
+- L253: `bool help_close_and_state_restoration() {`
+- L266: `bool exit_and_no_accidental_dispatch() {`
+- L284: `bool measured_text_fit() {`
+- L306: `bool credits_and_licence_documents() {`
+- L358: `bool home_help_regression() {`
+- L367: `void run_test(const char *name, bool (*test)()) {`
+- L379: `int main() {`
 
 ### `tests/backup_recovery_ui_test.cpp` (205 lines)
 Includes: `backup_recovery_ui.h`, `stdio.h`, `string.h`, `initializer_list`, `string`, `inspector_fonts.h`, `ui_typography.h`

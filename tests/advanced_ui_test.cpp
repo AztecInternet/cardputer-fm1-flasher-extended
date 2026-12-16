@@ -1,4 +1,5 @@
 #include "advanced_ui.h"
+#include "development_build.h"
 #include "contextual_ui.h"
 #include "help_ui.h"
 #include "home_ui.h"
@@ -36,6 +37,7 @@ bool entries_and_order() {
     static const char *const ADVANCED_LABELS[] = {
         "USB Key Connection", "USB-MIDI Connection", "Raw SD Flash",
         "Firmware Inspector", "PC Handoff", "Diagnostics",
+        "About & Credits", "Licence & Copyright",
     };
     static const char *const DIAGNOSTIC_LABELS[] = {
         "FM-1 Identity & OTA", "USB Pin Test", "USB Pulse Test", "Console & Logs",
@@ -58,14 +60,14 @@ bool initial_selection_and_bounds() {
     CHECK(advanced_ui::initial_state().first_visible == 0);
     CHECK(advanced_ui::initial_state(5).selection == 5);
     CHECK(advanced_ui::initial_state(5).first_visible == 3);
-    CHECK(advanced_ui::initial_state(6).selection == 0);
+    CHECK(advanced_ui::initial_state(8).selection == 0);
     advanced_ui::State state = advanced_ui::initial_state();
     CHECK(state.menu == advanced_ui::MENU_ADVANCED);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_UP) == advanced_ui::EFFECT_NONE);
     CHECK(state.selection == 0);
-    state = advanced_ui::initial_state(5);
+    state = advanced_ui::initial_state(7);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_DOWN) == advanced_ui::EFFECT_NONE);
-    CHECK(state.selection == 5);
+    CHECK(state.selection == 7);
     return true;
 }
 
@@ -85,7 +87,7 @@ bool navigation_and_scrolling() {
     }
     CHECK(state.first_visible == 0);
 
-    state = advanced_ui::initial_state(advanced_ui::ADVANCED_ITEM_COUNT - 1);
+    state = advanced_ui::initial_state(5);
     CHECK(advanced_ui::transition(&state, advanced_ui::INPUT_SELECT) == advanced_ui::EFFECT_REDRAW);
     CHECK(state.menu == advanced_ui::MENU_DIAGNOSTICS);
     for (uint8_t expected = 1; expected < advanced_ui::DIAGNOSTIC_ITEM_COUNT; expected++) {
@@ -187,6 +189,7 @@ bool help_and_inspector_shortcut_change() {
 bool help_topics() {
     static const char *const ADVANCED_TITLES[] = {
         "USB Key", "USB-MIDI", "SD Flash", "Inspector", "PC Handoff", "Diagnostics",
+        "About & Credits", "Licence & Copyright",
     };
     static const char *const DIAGNOSTIC_TITLES[] = {
         "FM-1 Identity", "Pin Test", "Pulse Test", "Console & Logs",
@@ -280,7 +283,7 @@ bool exit_and_no_accidental_dispatch() {
 
 bool measured_text_fit() {
     CHECK(ui_type::text_width(inspector_fonts::Barlow18, "Advanced", 0) <= 170);
-    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "6/6", 0) <= 40);
+    CHECK(ui_type::text_width(inspector_fonts::Barlow15, "8/8", 0) <= 40);
     CHECK(advanced_ui::LIST_Y + advanced_ui::VISIBLE_ROWS * advanced_ui::ROW_HEIGHT +
               (advanced_ui::VISIBLE_ROWS - 1) * advanced_ui::ROW_GAP <= contextual_ui::ACTION_Y);
     for (uint8_t i = 0; i < advanced_ui::ADVANCED_ITEM_COUNT; i++) {
@@ -297,6 +300,58 @@ bool measured_text_fit() {
     const int width = ui_type::text_width(inspector_fonts::Barlow15, "Long...", 0);
     CHECK(ui_type::ellipsize(inspector_fonts::Barlow15, "Long Advanced Entry", width, shortened, sizeof shortened));
     CHECK(ui_type::text_width(inspector_fonts::Barlow15, shortened, 0) <= width);
+    return true;
+}
+
+bool credits_and_licence_documents() {
+    for (uint8_t item = 6; item < 8; ++item) {
+        advanced_ui::State menu = advanced_ui::initial_state(item);
+        const auto before = menu;
+        uint8_t action = 0;
+        CHECK(advanced_ui::transition(&menu, advanced_ui::INPUT_SELECT, &action) == advanced_ui::EFFECT_SELECT);
+        CHECK(action == (item == 6 ? advanced_ui::ACTION_ABOUT : advanced_ui::ACTION_LICENCE));
+        const auto &topic = advanced_ui::document_topic(static_cast<advanced_ui::Action>(action));
+        CHECK(strcmp(topic.title, advanced_ui::label(menu.menu, item)) == 0);
+        CHECK(strstr(topic.body, item == 6 ? development_build::IDENTIFIER : "THE SOFTWARE IS PROVIDED") != nullptr);
+        CHECK(strstr(topic.body, item == 6 ? "Sven Trogus" : "Community firmware packages") != nullptr);
+        if (item == 7) {
+            CHECK(strncmp(topic.body, "FM-1 NINJA\nCopyright (c) 2026 Paul Randall\n", strlen("FM-1 NINJA\nCopyright (c) 2026 Paul Randall\n")) == 0);
+            const char *inherited = strstr(topic.body, "Original and inherited code\n");
+            CHECK(inherited != nullptr);
+            CHECK(strstr(inherited, "Copyright (c) 2026 Julius Vitkauskas") != nullptr);
+            CHECK(strstr(inherited, "Copyright (c) 2023 Andrey Grigoryev") != nullptr);
+        }
+        help_ui::WrappedDocument wrapped;
+        CHECK(help_ui::wrap_document(inspector_fonts::BarlowMedium18, topic.body, help_ui::BODY_WIDTH, &wrapped));
+        CHECK(wrapped.count > help_ui::MAX_LINES);
+        for (uint8_t i = 0; i < wrapped.count; ++i) {
+            CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, wrapped.lines[i]) <= help_ui::BODY_WIDTH);
+        }
+        // Compare non-whitespace characters to catch silent truncation or loss.
+        const char *source = topic.body;
+        for (uint8_t i = 0; i < wrapped.count; ++i) {
+            for (const char *line = wrapped.lines[i]; *line; ++line) {
+                if (*line == ' ') continue;
+                while (*source == ' ' || *source == '\n') ++source;
+                CHECK(*source == *line);
+                ++source;
+            }
+        }
+        while (*source == ' ' || *source == '\n') ++source;
+        CHECK(*source == 0);
+        help_ui::State view;
+        while (help_ui::has_below(view, wrapped.count)) {
+            CHECK(help_ui::transition(&view, help_ui::INPUT_DOWN, wrapped.count) == help_ui::EFFECT_REDRAW);
+        }
+        CHECK(view.scroll + help_ui::VISIBLE_LINES == wrapped.count);
+        CHECK(help_ui::transition(&view, help_ui::INPUT_DOWN, wrapped.count) == help_ui::EFFECT_NONE);
+        while (help_ui::has_above(view)) {
+            CHECK(help_ui::transition(&view, help_ui::INPUT_UP, wrapped.count) == help_ui::EFFECT_REDRAW);
+        }
+        CHECK(help_ui::transition(&view, help_ui::map_key(27), wrapped.count) == help_ui::EFFECT_CLOSE);
+        CHECK(help_ui::transition(&view, help_ui::map_key('4'), wrapped.count) == help_ui::EFFECT_CLOSE);
+        CHECK(menu.selection == before.selection && menu.first_visible == before.first_visible);
+    }
     return true;
 }
 
@@ -333,6 +388,7 @@ int main() {
     run_test("help close and state restoration", help_close_and_state_restoration);
     run_test("exit and no accidental dispatch", exit_and_no_accidental_dispatch);
     run_test("measured text fit", measured_text_fit);
+    run_test("credits and licence documents", credits_and_licence_documents);
     run_test("Home help regression", home_help_regression);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

@@ -31,8 +31,9 @@ static const HelpTopic TOPICS[TOPIC_COUNT] = {
     },
 };
 
-static bool append_line(WrappedText *output, const char *text, size_t length) {
-    if (output->count >= MAX_LINES) return false;
+template <typename Text>
+static bool append_line(Text *output, const char *text, size_t length) {
+    if (output->count >= sizeof output->lines / sizeof output->lines[0]) return false;
     if (length >= MAX_LINE_CHARS) length = MAX_LINE_CHARS - 1;
     memcpy(output->lines[output->count], text, length);
     output->lines[output->count][length] = 0;
@@ -40,8 +41,9 @@ static bool append_line(WrappedText *output, const char *text, size_t length) {
     return true;
 }
 
+template <typename Text>
 static bool append_word(const ui_type::Font &font, const char *word, size_t length, int maximum_width,
-                        WrappedText *output, char *line, size_t *line_length) {
+                        Text *output, char *line, size_t *line_length) {
     size_t offset = 0;
     while (offset < length) {
         char trial[MAX_LINE_CHARS];
@@ -109,7 +111,8 @@ Effect transition(State *state, Input input, uint8_t line_count) {
     return EFFECT_NONE;
 }
 
-bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {
+template <typename Text>
+static bool wrap_impl(const ui_type::Font &font, const char *text, int maximum_width, Text *output) {
     if (!output) return false;
     output->count = 0;
     memset(output->lines, 0, sizeof output->lines);
@@ -146,6 +149,14 @@ bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, W
     return complete;
 }
 
+bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output) {
+    return wrap_impl(font, text, maximum_width, output);
+}
+
+bool wrap_document(const ui_type::Font &font, const char *text, int maximum_width, WrappedDocument *output) {
+    return wrap_impl(font, text, maximum_width, output);
+}
+
 bool has_above(const State &state) { return state.scroll > 0; }
 
 bool has_below(const State &state, uint8_t line_count) {
@@ -156,6 +167,8 @@ bool has_below(const State &state, uint8_t line_count) {
 
 #ifdef ARDUINO
 
+#include <memory>
+#include <new>
 #include "inspector_fonts.h"
 #include "ui.h"
 #include "ui_presentation.h"
@@ -179,12 +192,13 @@ static void draw_vertical_navigation_triangles(int y) {
     lcd.fillTriangle(26, y + 10, 21, y, 31, y, ui_present::COLOR_ERROR);
 }
 
-static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State &state) {
+template <typename Text>
+static void draw(const HelpTopic &topic, const Text &wrapped, const State &state, const char *status) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     const int title_width = ui_present::browser_title_width(
-        ui_type::text_width(inspector_fonts::Barlow15, "HELP"));
-    ui_present::instrument_browser_header(topic.title, "HELP",
+        ui_type::text_width(inspector_fonts::Barlow15, status));
+    ui_present::instrument_browser_header(topic.title, status,
         ui_type::text_width(inspector_fonts::Barlow18, topic.title) > title_width);
     for (uint8_t row = 0; row < VISIBLE_LINES; row++) {
         const uint8_t line = state.scroll + row;
@@ -214,13 +228,10 @@ static void draw(const HelpTopic &topic, const WrappedText &wrapped, const State
     lcd.endWrite();
 }
 
-}  // namespace
-
-void run(const HelpTopic &topic) {
-    WrappedText wrapped;
-    wrap_text(inspector_fonts::BarlowMedium18, topic.body, topic_body_width(topic), &wrapped);
+template <typename Text>
+static void show(const HelpTopic &topic, const Text &wrapped, const char *status) {
     State state;
-    draw(topic, wrapped, state);
+    draw(topic, wrapped, state, status);
     ui::wait_released();
     for (;;) {
         const int key = ui::read_navigation_key();
@@ -233,8 +244,26 @@ void run(const HelpTopic &topic) {
             ui::wait_released();
             return;
         }
-        if (effect == EFFECT_REDRAW) draw(topic, wrapped, state);
+        if (effect == EFFECT_REDRAW) draw(topic, wrapped, state, status);
     }
+}
+
+}  // namespace
+
+void run(const HelpTopic &topic) {
+    WrappedText wrapped;
+    wrap_text(inspector_fonts::BarlowMedium18, topic.body, topic_body_width(topic), &wrapped);
+    show(topic, wrapped, "HELP");
+}
+
+void run_document(const HelpTopic &topic) {
+    std::unique_ptr<WrappedDocument> wrapped(new (std::nothrow) WrappedDocument);
+    if (!wrapped || !wrap_document(inspector_fonts::BarlowMedium18, topic.body,
+                                   topic_body_width(topic), wrapped.get())) {
+        run({topic.title, "Unable to display the full document. See the project source and release notices."});
+        return;
+    }
+    show(topic, *wrapped, "");
 }
 
 void run(uint8_t home_item) { run(topic_for_home(home_item)); }

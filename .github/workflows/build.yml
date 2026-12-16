@@ -50,6 +50,9 @@ jobs:
           mkdir dist
           cp .pio/build/cardputer-adv/firmware.factory.bin \
              "dist/synth-rescue-v${{ steps.version.outputs.version }}-cardputer-adv.bin"
+          cp LICENSE THIRD-PARTY.md dist/
+          cp third_party/barlow/OFL.txt dist/Barlow-OFL.txt
+          cp rescue/LICENSES/MIT-m-bootloader.txt dist/MIT-m-bootloader.txt
           (cd dist && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@v7

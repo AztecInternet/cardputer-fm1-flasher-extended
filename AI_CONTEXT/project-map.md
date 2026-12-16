@@ -2,10 +2,10 @@
 
 Navigation index only; verify in source.
 
-- `src/advanced.cpp` — 1099 lines
+- `src/advanced.cpp` — 1102 lines
 - `src/advanced.h` — 7 lines
-- `src/advanced_ui.cpp` — 217 lines
-- `src/advanced_ui.h` — 78 lines
+- `src/advanced_ui.cpp` — 303 lines
+- `src/advanced_ui.h` — 82 lines
 - `src/artifact.cpp` — 213 lines
 - `src/artifact.h` — 113 lines
 - `src/backup_metadata.cpp` — 199 lines
@@ -67,8 +67,8 @@ Navigation index only; verify in source.
 - `src/fw_file.h` — 173 lines
 - `src/guided.cpp` — 515 lines
 - `src/guided.h` — 7 lines
-- `src/help_ui.cpp` — 244 lines
-- `src/help_ui.h` — 63 lines
+- `src/help_ui.cpp` — 273 lines
+- `src/help_ui.h` — 71 lines
 - `src/home_ui.cpp` — 48 lines
 - `src/home_ui.h` — 43 lines
 - `src/hub.cpp` — 3009 lines
@@ -165,7 +165,7 @@ Navigation index only; verify in source.
 - `src/writer.cpp` — 201 lines
 - `src/writer.h` — 58 lines
 - `src/writer_policy.cpp` — 13 lines
-- `tests/advanced_ui_test.cpp` — 339 lines
+- `tests/advanced_ui_test.cpp` — 395 lines
 - `tests/artifact_test.cpp` — 385 lines
 - `tests/backup_metadata_test.cpp` — 152 lines
 - `tests/backup_recovery_ui_test.cpp` — 205 lines

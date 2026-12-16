@@ -11,6 +11,7 @@ come from elsewhere and keep their own licences.
 | The ROM and loader protocol, ported from [M-Flasher](https://github.com/jvitkauskas/m-flasher)'s `jl.rs`, which follows [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool) | `src/jl.cpp`, `src/uboot_host.cpp` | MIT, (c) 2026 Julius Vitkauskas; jl-uboot-tool MIT, (c) 2023 Andrey Grigoryev |
 | The restart program (34 bytes), from pi32v2-isa's `tools/hwtest/app/reset.S` as in M-Flasher | `src/jl.cpp` | MIT-0 |
 | The rescue images: m-bootloader's boot areas, on a flash header, file table and chip-key record from M-VAVE's packages | `rescue/` | MIT ([rescue/README.md](rescue/README.md), `rescue/LICENSES/`) |
+| Barlow fonts and generated bitmap derivatives | `third_party/barlow/`, `src/inspector_fonts.cpp` | SIL OFL 1.1, Copyright 2017 The Barlow Project Authors ([full licence](third_party/barlow/OFL.txt)) |
 
 Timings and findings, not code, come from
 [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter) and

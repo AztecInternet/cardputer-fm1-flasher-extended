@@ -25,6 +25,12 @@ struct WrappedText {
     char lines[MAX_LINES][MAX_LINE_CHARS] = {};
 };
 
+static constexpr uint8_t DOCUMENT_MAX_LINES = 192;
+struct WrappedDocument {
+    uint8_t count = 0;
+    char lines[DOCUMENT_MAX_LINES][MAX_LINE_CHARS] = {};
+};
+
 enum Input : uint8_t {
     INPUT_NONE = 0,
     INPUT_UP,
@@ -46,6 +52,7 @@ const HelpTopic &topic_for_home(uint8_t home_item);
 Input map_key(int key);
 Effect transition(State *state, Input input, uint8_t line_count);
 bool wrap_text(const ui_type::Font &font, const char *text, int maximum_width, WrappedText *output);
+bool wrap_document(const ui_type::Font &font, const char *text, int maximum_width, WrappedDocument *output);
 constexpr int topic_body_width(const HelpTopic &topic) {
     return BODY_WIDTH - (topic.navigation_triangles ? NAVIGATION_TEXT_OFFSET : 0);
 }
@@ -57,6 +64,7 @@ constexpr uint8_t executable_action_count() { return 0; }
 
 #ifdef ARDUINO
 void run(const HelpTopic &topic);
+void run_document(const HelpTopic &topic);
 void run(uint8_t home_item);
 #endif
 

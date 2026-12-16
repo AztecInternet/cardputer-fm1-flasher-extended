@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r20`.
+- Current implemented development source: `9.0.0-r22`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision corrects version-encoded community FWSC classification while
   retaining the existing creator-origin acquisition, package validation and
@@ -33,6 +33,28 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
+
+### Task 9.0.0-r22 — Copyright presentation correction
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Present Paul Randall's FM-1 Ninja copyright first, with original and inherited
+  copyright notices separately identified and retained. Keep MIT terms unchanged.
+- No layout, navigation or installer changes.
+
+### Task 9.0.0-r21 — About, credits and licensing
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Add offline About & Credits and Licence & Copyright screens to Advanced.
+  Reuse the Help viewer and existing typography; longer documents have their
+  own bounded temporary buffer. Preserve menu order, shortcuts and operations.
+- Retain inherited licence notices, credit contributors, and include Barlow OFL
+  and repository notices in release assets. Exact linked dependency notices
+  and applicable source-distribution obligations must be verified against the
+  actual public-release build before distribution.
+- Owner reports r20 host tests, build, DUB-1, Niagara Drift, Felucca, Spampy and
+  Open-to-DUB migration passed. Incoming Open installation remains untested.
 
 ### Task 9.0.0-r20 — Correct version-encoded community FWSC classification
 

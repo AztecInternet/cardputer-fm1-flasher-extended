@@ -1089,6 +1089,9 @@ void run() {
         } else if (act == advanced_ui::ACTION_USB_PULSE_TEST) {
             run_pulse_test();
             draw_adv_menu(state);
+        } else if (act == advanced_ui::ACTION_ABOUT || act == advanced_ui::ACTION_LICENCE) {
+            help_ui::run_document(advanced_ui::document_topic(static_cast<advanced_ui::Action>(act)));
+            draw_adv_menu(state);
         } else if (act == advanced_ui::ACTION_CONSOLE_LOGS) {
             run_console_logs();
             draw_adv_menu(state);
