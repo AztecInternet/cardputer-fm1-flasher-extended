@@ -3,6 +3,10 @@
 #include <HTTPClient.h>
 #include <M5Cardputer.h>
 #include <Preferences.h>
+#include <memory>
+#include <new>
+#include "firmware_favourites_nvs.h"
+#include "catalogue_wait_ui.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/sha256.h>
@@ -113,6 +117,13 @@ static int total_entries = 0;
 static int view_count = 0;
 static int cat_counts[CAT_COUNT];
 static bool installable_only = hub_availability::DEFAULT_INSTALLABLE_ONLY;
+static bool favourites_only = false;
+static std::unique_ptr<firmware_favourites::Store> favourites;
+static std::unique_ptr<uint8_t[]> favourite_buckets;  // One byte per raw record, Hub session only.
+
+static bool entry_favourite(const HubEntry &entry) {
+    return favourites && favourites->has_hex(entry.size, entry.sha256);
+}
 static char search_q[24] = "";
 
 static void invalidate_browse_index() {
@@ -158,43 +169,7 @@ static void draw_transfer_bar(uint8_t animation_phase,
     }
 }
 
-// Local catalogue work only: no network activity, no artificial hold, and no
-// input polling. Call from bounded read loops, never from flashing operations.
-struct HubLoadingUi {
-    uint32_t started_ms = 0;
-    uint32_t last_frame_ms = 0;
-
-    void begin() {
-        started_ms = last_frame_ms = millis();
-        ui::hide_console();
-        lcd.startWrite();
-        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_header("Firmware Hub");
-        ui_present::text_center(inspector_fonts::BarlowMedium18, 120, hub_ui::LOADING_MESSAGE_Y,
-                                hub_ui::LOADING_MESSAGE, ui_present::COLOR_PALE_ORANGE,
-                                ui_present::COLOR_DARK_TEAL);
-        draw_transfer_bar(0, hub_ui::TransferPresentation{});
-        ui_present::instrument_action_bar({});
-        ui_present::text_center(inspector_fonts::Barlow15, 120, 111, "PLEASE WAIT",
-                                ui_present::COLOR_BAR_TEXT, ui_present::COLOR_DARK_ORANGE);
-        lcd.endWrite();
-    }
-
-    void service() {
-        const uint32_t now = millis();
-        if (!hub_ui::loading_frame_due(now, last_frame_ms)) return;
-        last_frame_ms = now;
-        lcd.startWrite();
-        draw_transfer_bar(hub_ui::loading_scanner_phase(now - started_ms),
-                          hub_ui::TransferPresentation{});
-        lcd.endWrite();
-        ui_present::service_header_battery(now);
-    }
-
-    static void service_callback(void *context) {
-        if (context) static_cast<HubLoadingUi *>(context)->service();
-    }
-};
+using HubLoadingUi = catalogue_wait_ui::Screen;
 
 static void draw_transfer_dynamic(const HubTransferUi &state) {
     const hub_ui::TransferPresentation view = hub_ui::transfer_presentation(
@@ -1021,6 +996,8 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
             if (record_flags) {
                 record_flags[i] = hub_browse_index::base_flags(
                     static_cast<uint8_t>(kind_to_cat(entry.kind)), false, local_package_candidate(entry));
+                hub_browse_index::set_favourite(&record_flags[i], entry_favourite(entry));
+                if (favourite_buckets) favourite_buckets[i] = firmware_favourites::candidate_bucket(entry.sha256);
             }
             if (loading) loading->service();
         }
@@ -1070,6 +1047,8 @@ static bool validate_cache_records(File &file, const CacheInfo &info,
                                local_package_candidate(record.entry);
             record_flags[i] = hub_browse_index::base_flags(
                 static_cast<uint8_t>(kind_to_cat(record.entry.kind)), direct, local);
+            hub_browse_index::set_favourite(&record_flags[i], entry_favourite(record.entry));
+            if (favourite_buckets) favourite_buckets[i] = firmware_favourites::candidate_bucket(record.entry.sha256);
         }
         if (loading) loading->service();
     }
@@ -1671,7 +1650,7 @@ static void apply_browse_index(CatId cat) {
     for (uint16_t position = 0; position < browse_index_count; ++position) {
         const uint16_t i = sorted ? sorted_order.at(position) : position;
         const uint8_t flags = browse_index[i];
-        if (!hub_browse_index::included(flags, CAT_ALL, installable_only, search_q[0]))
+        if (!hub_browse_index::included(flags, CAT_ALL, installable_only, search_q[0], favourites_only))
             continue;
         const CatId entry_cat = static_cast<CatId>(flags & hub_browse_index::CATEGORY_MASK);
         cat_counts[CAT_ALL]++;
@@ -1718,6 +1697,7 @@ static void establish_ram_browse_index() {
         browse_index[i] = hub_browse_index::base_flags(
             static_cast<uint8_t>(kind_to_cat(record.entry.kind)),
             hub_availability::direct_download(record.entry, record.metadata, repo, tag));
+        hub_browse_index::set_favourite(&browse_index[i], entry_favourite(record.entry));
     }
     browse_index_sd = false;
     browse_index_valid = true;
@@ -1840,11 +1820,107 @@ bool lookup_package_identity(const char *sha256, backup_metadata::Identity *iden
     return false;
 }
 
+// Recompute only favourite bits using the established validated descriptor.
+// No revalidation, repository lookups, download probes or sort rebuild.
+static bool refresh_favourite_bits(const HubEntry &changed, HubLoadingUi &loading) {
+    if (!browse_index_valid) return false;
+    if (!browse_index_sd) {
+        if (!ram_entries || browse_index_count != ram_count) return false;
+        for (uint16_t i = 0; i < browse_index_count; ++i)
+            hub_browse_index::set_favourite(&browse_index[i], entry_favourite(ram_entries[i].entry));
+        return true;
+    }
+    CacheInfo cache;
+    const char *path = nullptr;
+    if (!current_validated_cache(&path, &cache) || !current_sd_browse_index(cache)) return false;
+    File file = SD.open(path, FILE_READ);
+    if (!file) return false;
+    if (favourite_buckets) {
+        const uint8_t bucket = firmware_favourites::candidate_bucket(changed.sha256);
+        bool ok = true;
+        for (uint16_t i = 0; ok && i < browse_index_count; ++i) {
+            if (favourite_buckets[i] != bucket) continue;
+            HubEntry entry{};
+            ok = read_cache_entry(file, cache, i, &entry) && valid_core_entry(entry);
+            if (ok) hub_browse_index::set_favourite(&browse_index[i], entry_favourite(entry));
+            loading.service();
+        }
+        file.close();
+        return ok && current_sd_browse_index(cache);
+    }
+    // Allocation failure falls back to the original sequential refresh.
+    bool ok = file.seek(cache.format == CACHE_HUB2 ? sizeof(Hub2Header) : sizeof(Hub3Header));
+    for (uint16_t i = 0; ok && i < browse_index_count; ++i) {
+        HubRecord record{};
+        const size_t bytes = cache.format == CACHE_HUB2 ? sizeof(HubEntry) : sizeof(HubRecord);
+        ok = file.read(reinterpret_cast<uint8_t *>(&record), bytes) == bytes &&
+             valid_core_entry(record.entry);
+        if (ok) hub_browse_index::set_favourite(&browse_index[i], entry_favourite(record.entry));
+        if ((i & 31) == 31) delay(0);
+        loading.service();
+    }
+    file.close();
+    return ok && current_sd_browse_index(cache);
+}
+
+static void favourite_notice(const char *message) {
+    ui::clear_log();
+    ui::console("Favourites", ui::ORANGE);
+    ulog("%s", message);
+    ui::status("Any key: back");
+    ui::wait_released();
+    while (!ui::read_key()) delay(20);
+    ui::wait_released();
+}
+
+static void toggle_hub_favourite(CatId cat, uint16_t raw) {
+    HubLoadingUi loading;
+    loading.begin("Firmware Hub", "Updating favourite...");
+    DownloadSelection selection;
+    if (!favourites || !read_selection(raw, &selection)) {
+        favourite_notice("Favourite storage or catalogue unavailable.");
+        return;
+    }
+    uint8_t digest[32];
+    firmware_favourites::NvsBackend backend;
+    if (!firmware_favourites::parse_digest(selection.entry.sha256, digest) || !backend.begin()) {
+        favourite_notice("Could not save favourite.");
+        return;
+    }
+    using namespace firmware_favourites;
+    const uint32_t size = selection.entry.size;
+    const Result result = favourites->has(size, digest)
+        ? favourites->remove(backend, size, digest)
+        : favourites->add(backend, size, digest);
+    if (result != SAVED && result != REMOVED)
+        favourite_notice(result == FULL ? "32 favourites saved. Remove one first."
+                                        : "Could not change favourite.");
+    if (result != SAVED && result != REMOVED) loading.begin();
+    if (!refresh_favourite_bits(selection.entry, loading)) {
+        invalidate_validated_cache();
+        rebuild_view(cat);
+    } else apply_browse_index(cat);
+}
+
+static bool set_favourites_only(CatId cat, bool enabled) {
+    if (enabled && !favourites) {
+        favourite_notice("Favourite storage unavailable.");
+        return false;
+    }
+    favourites_only = enabled;
+    apply_browse_index(cat);
+    return true;
+}
+
 static void draw_category_menu(int sel) {
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     char title[64];
     hub_ui::format_hub_title(search_q, title, sizeof title);
+    if (favourites_only) {
+        if (search_q[0]) snprintf(title, sizeof title, "Fav: %s", search_q);
+        else snprintf(title, sizeof title, "Hub Favourites");
+    }
     ui_present::instrument_header(title);
 
     for (int i = 0; i < CAT_COUNT; i++) {
@@ -1878,7 +1954,8 @@ static void draw_options_menu(const hub_ui::OptionsState &state) {
                              hub_ui::option_label(item, search_active), selected,
                              ui_present::ICON_NONE,
                              hub_ui::is_sort_option(item, search_active)
-                                 ? (sort_memory_failure ? "Catalogue order" : hub_ui::sort_label(sort_mode))
+                                 ? (favourites_only ? "Favourites" :
+                                    sort_memory_failure ? "Catalogue order" : hub_ui::sort_label(sort_mode))
                                  : nullptr);
         if (hub_ui::is_filter_option(item, search_active)) {
             const uint16_t color = selected ? ui_present::COLOR_SELECTED_TEXT
@@ -1948,13 +2025,13 @@ static void draw_sort_menu(const hub_ui::ListState &state) {
     ui_present::instrument_header("Sort By");
     for (uint8_t row = 0; row < hub_ui::OPTIONS_VISIBLE_ROWS; ++row) {
         const uint16_t item = state.first_visible + row;
-        if (item >= hub_sort::MODE_COUNT) break;
+        if (item >= hub_ui::SORT_MENU_COUNT) break;
         const int y = hub_ui::BROWSER_LIST_Y +
                       row * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool selected = item == state.selection;
         ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT,
-                             hub_ui::sort_label(static_cast<hub_sort::Mode>(item)), selected);
-        if (item == sort_mode && !sort_memory_failure) {
+                             hub_ui::sort_menu_label(item), selected);
+        if (favourites_only ? item == hub_sort::MODE_COUNT : item == sort_mode && !sort_memory_failure) {
             const uint16_t color = selected ? ui_present::COLOR_SELECTED_TEXT
                                             : ui_present::COLOR_PALE_ORANGE;
             lcd.drawLine(214, y + 12, 217, y + 15, color);
@@ -1965,7 +2042,7 @@ static void draw_sort_menu(const hub_ui::ListState &state) {
     }
     if (hub_ui::has_above(state))
         lcd.fillTriangle(237, 28, 233, 33, 239, 33, ui_present::COLOR_PALE_ORANGE);
-    if (hub_ui::has_below(state, hub_sort::MODE_COUNT, hub_ui::OPTIONS_VISIBLE_ROWS))
+    if (hub_ui::has_below(state, hub_ui::SORT_MENU_COUNT, hub_ui::OPTIONS_VISIBLE_ROWS))
         lcd.fillTriangle(237, 104, 233, 99, 239, 99, ui_present::COLOR_PALE_ORANGE);
     ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_OPTIONS));
     lcd.endWrite();
@@ -1973,7 +2050,8 @@ static void draw_sort_menu(const hub_ui::ListState &state) {
 
 static bool choose_sort_order(CatId cat) {
     hub_ui::ListState state;
-    state.selection = static_cast<uint16_t>(sort_mode);
+    state.selection = favourites_only ? static_cast<uint16_t>(hub_sort::MODE_COUNT)
+                                      : static_cast<uint16_t>(sort_mode);
     if (state.selection >= hub_ui::OPTIONS_VISIBLE_ROWS)
         state.first_visible = state.selection - hub_ui::OPTIONS_VISIBLE_ROWS + 1;
     draw_sort_menu(state);
@@ -1987,14 +2065,15 @@ static bool choose_sort_order(CatId cat) {
             return false;
         }
         if (input == hub_ui::INPUT_UP || input == hub_ui::INPUT_DOWN) {
-            if (hub_ui::move_list(&state, hub_sort::MODE_COUNT,
+            if (hub_ui::move_list(&state, hub_ui::SORT_MENU_COUNT,
                                   input == hub_ui::INPUT_UP ? -1 : 1,
                                   hub_ui::OPTIONS_VISIBLE_ROWS)) draw_sort_menu(state);
             continue;
         }
         if (input != hub_ui::INPUT_SELECT) continue;
+        if (state.selection == hub_sort::MODE_COUNT) return set_favourites_only(cat, true);
         const hub_sort::Mode next = static_cast<hub_sort::Mode>(state.selection);
-        if (next == sort_mode && !sort_memory_failure) return true;
+        if (next == sort_mode && !sort_memory_failure) return set_favourites_only(cat, false);
         const hub_sort::BuildResult result = build_sort_order(next);
         if (result != hub_sort::BUILT) {
             if (result == hub_sort::NO_MEMORY)
@@ -2003,6 +2082,7 @@ static bool choose_sort_order(CatId cat) {
             return false;
         }
         sort_mode = next;
+        favourites_only = false;
         sort_memory_failure = false;
         Preferences prefs;
         bool saved = false;
@@ -2090,14 +2170,20 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
     }
     char title[64];
     hub_ui::format_browser_title(cat, sort_mode, sort_memory_failure, search_q, title, sizeof title);
+    if (favourites_only) {
+        if (search_q[0]) snprintf(title, sizeof title, "Fav: %s", search_q);
+        else snprintf(title, sizeof title, "%s Favourites", hub_ui::category_name(cat));
+    }
     const hub_ui::BrowserHeaderLayout layout = hub_ui::browser_header_layout(title, static_cast<uint16_t>(view_count));
     ui_present::instrument_browser_header(title, layout.show_position ? status : nullptr, layout.compact);
 
     if (view_count == 0) {
         ui_present::instrument_body_line(38,
-            total_entries == 0 ? "No catalog loaded." : "No matching firmwares.");
+            total_entries == 0 ? "No catalog loaded." :
+            favourites_only ? "No matching favourites." : "No matching firmwares.");
         ui_present::instrument_body_line(64,
-            search_q[0] && total_entries > 0 ? "5 to search again; C filters." : "U updates; C toggles filter.",
+            favourites_only ? "5 Options: Show All" :
+            search_q[0] && total_entries > 0 ? "S searches; C filters." : "U updates; C toggles filter.",
             ui_present::COLOR_PALE_TEAL);
         ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_BROWSER));
         lcd.endWrite();
@@ -2130,7 +2216,8 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         const int y = hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool active = state.first_visible + i == state.selection;
         ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT, e.name, active,
-                             ui_present::ICON_NONE, hub_ui::browser_row_secondary(
+                             hub_browse_index::favourite(browse_index[raw]) ? ui_present::ICON_FAVOURITE :
+                                 ui_present::ICON_EMPTY_CELL, hub_ui::browser_row_secondary(
                                  e.kind, hub_browse_index::available(browse_index[raw]),
                                  hub_browse_index::on_sd(browse_index[raw])));
         if (!active) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
@@ -2860,6 +2947,35 @@ static void show_detail(const DownloadSelection &selection, uint16_t raw_idx) {
     flasher::flash_path(path, flasher::SOURCE_FIRMWARE_HUB);
 }
 
+static hub_ui::BrowserOption browser_options(bool selected, bool starred) {
+    hub_ui::ListState state;
+    const uint8_t count = hub_ui::browser_option_count(selected);
+    ui::wait_released();
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("Hub Options");
+        for (uint8_t i = 0; i < count; ++i)
+            ui_present::list_row(5, hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP),
+                                 230, hub_ui::BROWSER_ROW_HEIGHT,
+                                 hub_ui::browser_option_label(hub_ui::browser_option(i, selected), starred, favourites_only),
+                                 i == state.selection);
+        ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_OPTIONS));
+        lcd.endWrite();
+        for (;;) {
+            const int key = ui::read_navigation_key();
+            if (!key) { delay(15); continue; }
+            const auto input = hub_ui::map_key(hub_ui::CONTEXT_OPTIONS, key);
+            if (input == hub_ui::INPUT_BACK) return hub_ui::BROWSER_CANCEL;
+            if (input == hub_ui::INPUT_SELECT) return hub_ui::browser_option(state.selection, selected);
+            if (input == hub_ui::INPUT_SEARCH) return hub_ui::BROWSER_SEARCH;
+            if (input == hub_ui::INPUT_UP || input == hub_ui::INPUT_DOWN) {
+                if (hub_ui::move_list(&state, count, input == hub_ui::INPUT_UP ? -1 : 1)) break;
+            }
+        }
+    }
+}
+
 static void browse_category(CatId cat) {
     rebuild_view(cat);
     hub_ui::ListState state;
@@ -2872,7 +2988,31 @@ static void browse_category(CatId cat) {
             delay(15);
             continue;
         }
-        const hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_BROWSER, k);
+        hub_ui::Input input = hub_ui::map_key(hub_ui::CONTEXT_BROWSER, k);
+        if (input == hub_ui::INPUT_OPTIONS) {
+            const bool selected = view_count > 0 && state.selection < view_count;
+            const auto option = browser_options(selected, selected &&
+                hub_browse_index::favourite(browse_index[view_idx[state.selection]]));
+            ui::wait_released();
+            if (option == hub_ui::BROWSER_SEARCH) input = hub_ui::INPUT_SEARCH;
+            else if (option == hub_ui::BROWSER_FAVOURITE) input = hub_ui::INPUT_FAVOURITE;
+            else {
+                if (option == hub_ui::BROWSER_FILTER && set_favourites_only(cat, !favourites_only))
+                    state = hub_ui::ListState{};
+                draw_fw_browser(cat, state);
+                continue;
+            }
+        }
+        if (input == hub_ui::INPUT_FAVOURITE) {
+            ui::wait_released();
+            if (view_count > 0 && state.selection < view_count)
+                toggle_hub_favourite(cat, view_idx[state.selection]);
+            if (state.selection >= view_count || state.first_visible >= view_count)
+                state = hub_ui::ListState{};
+            draw_fw_browser(cat, state);
+            ui::wait_released();
+            continue;
+        }
         if (input == hub_ui::INPUT_BACK) {
             ui::wait_released();
             return;
@@ -2924,6 +3064,13 @@ static void browse_category(CatId cat) {
 }
 
 void run(bool resume_after_install) {
+    favourites_only = false;
+    favourites.reset(new (std::nothrow) firmware_favourites::Store);
+    {
+        firmware_favourites::NvsBackend backend;
+        if (!favourites || !backend.begin() || !favourites->load(backend)) favourites.reset();
+    }
+    favourite_buckets.reset(favourites ? new (std::nothrow) uint8_t[MAX_ENTRIES] : nullptr);
     Preferences prefs;
     installable_only = hub_availability::DEFAULT_INSTALLABLE_ONLY;
     sort_mode = hub_sort::RECENTLY_UPDATED;
@@ -2958,6 +3105,9 @@ void run(bool resume_after_install) {
         if (input == hub_ui::INPUT_BACK) {
             hub_ui::clear_search(search_q, sizeof search_q);
             invalidate_validated_cache();
+            favourites.reset();
+            favourite_buckets.reset();
+            favourites_only = false;
             wifi_off();
             ui::wait_released();
             return;

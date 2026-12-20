@@ -859,6 +859,20 @@ bool bounded_browse_index_category_switching() {
     CHECK(count(0, true, false) == (hub_catalog::MAX_ENTRIES + 6) / 7);
     CHECK(count(0, false, true) < count(0, false, false));
     CHECK(count(3, true, true) <= count(3, false, true));
+    // Favourites are orthogonal to category, search and acquisition.
+    uint8_t flags = hub_browse_index::base_flags(2, true, true);
+    CHECK(!hub_browse_index::included(flags, 0, false, false, true));
+    hub_browse_index::set_favourite(&flags, true);
+    CHECK(hub_browse_index::included(flags, 2, true, true, true));
+    CHECK(!hub_browse_index::included(flags, 3, false, false, true));
+    hub_browse_index::set_search_match(&flags, false);
+    CHECK(!hub_browse_index::included(flags, 2, false, true, true));
+    hub_browse_index::set_acquisition(&flags, false, false);
+    CHECK(hub_browse_index::favourite(flags) && !hub_browse_index::on_sd(flags));
+    CHECK(!hub_browse_index::included(flags, 2, true, false, true));
+    CHECK(hub_browse_index::included(flags, 2, false, false, true));
+    hub_browse_index::set_favourite(&flags, false);
+    CHECK(!hub_browse_index::included(flags, 2, false, false, true));
     return true;
 }
 

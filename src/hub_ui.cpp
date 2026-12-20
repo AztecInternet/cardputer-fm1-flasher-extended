@@ -34,7 +34,7 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     },
     {
         "Hub Browser",
-        "Browse with Up and Down. 4 Back, 5 Search, 6 View. C toggles Installable Only; U updates the catalogue. "
+        "Browse with Up and Down. 4 Back, 5 Options, 6 View. F toggles favourite, S searches. C filters; U updates. "
         "On SD means a saved file with matching name and size. Ninja checks it before use. Search and Help do not install firmware.",
     },
     {
@@ -44,7 +44,7 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
     },
     {
         "Hub Options",
-        "Sort By and Installable Only are remembered. Search finds firmware across all categories. "
+        "Sort By and Installable Only are remembered. Favourites filters the list. Search covers all categories. "
         "Installable Only hides entries without a download route or saved file. "
         "One catalogue update attempt per 24 hours. Firmware downloads are unaffected and come from creators. "
         "Saved lists work offline. GeoJS uses your public IP for local time (https://www.geojs.io/privacy/). Only timezone and lookup time are saved. Otherwise Ninja shows a countdown.\n"
@@ -54,7 +54,7 @@ static const help_ui::HelpTopic HELP_TOPICS[] = {
 
 static const contextual_ui::Actions ACTIONS[] = {
     {"BACK", "OPTIONS", "OPEN"},
-    {"BACK", "SEARCH", "VIEW"},
+    {"BACK", "OPTIONS", "VIEW"},
     {"BACK", "HELP", "OPEN"},
     {"BACK", nullptr, "SELECT"},
 };
@@ -143,7 +143,7 @@ Input map_key(Context context, int key) {
     if (key == '4') return INPUT_BACK;
     if (key == '5') {
         if (context == CONTEXT_CATEGORIES) return INPUT_OPTIONS;
-        if (context == CONTEXT_BROWSER) return INPUT_SEARCH;
+        if (context == CONTEXT_BROWSER) return INPUT_OPTIONS;
         if (context == CONTEXT_DETAIL) return INPUT_HELP;
         return INPUT_NONE;
     }
@@ -151,6 +151,7 @@ Input map_key(Context context, int key) {
     if (key == 'i') return INPUT_HELP;
     if (key == 27) return INPUT_BACK;
     if (key == '\n') return INPUT_SELECT;
+    if ((key == 'f' || key == 'F') && context == CONTEXT_BROWSER) return INPUT_FAVOURITE;
     if (key == 'c' || key == 'C') return INPUT_FILTER;
     if (key == 'u' || key == 'U') return INPUT_UPDATE;
     if (context == CONTEXT_CATEGORIES) {
@@ -290,6 +291,25 @@ const char *sort_label(hub_sort::Mode mode) {
         case hub_sort::ALPHABETICAL: return "A-Z";
         default: return "Recently Updated";
     }
+}
+
+const char *sort_menu_label(uint8_t item) {
+    if (item == hub_sort::MODE_COUNT) return "Favourites";
+    return sort_label(static_cast<hub_sort::Mode>(item));
+}
+
+uint8_t browser_option_count(bool selected) { return selected ? 3 : 2; }
+BrowserOption browser_option(uint8_t item, bool selected) {
+    if (item == 0) return BROWSER_SEARCH;
+    if (selected && item == 1) return BROWSER_FAVOURITE;
+    if (item == (selected ? 2 : 1)) return BROWSER_FILTER;
+    return BROWSER_CANCEL;
+}
+const char *browser_option_label(BrowserOption option, bool starred, bool favourites_only) {
+    if (option == BROWSER_SEARCH) return "Search Firmware";
+    if (option == BROWSER_FAVOURITE) return starred ? "Unfavourite" : "Favourite";
+    if (option == BROWSER_FILTER) return favourites_only ? "Show All" : "Favourites Only";
+    return "";
 }
 
 const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete) {

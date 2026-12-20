@@ -347,7 +347,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L361: `void run_test(const char *name, bool (*test)()) {`
 - L368: `int main() {`
 
-### `tests/hub_catalog_test.cpp` (1272 lines)
+### `tests/hub_catalog_test.cpp` (1286 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -415,7 +415,7 @@ Includes: `hub_security.h`, `stdio.h`, `string.h`
 - L116: `void run(const char *name, bool (*test)()) {`
 - L122: `int main() {`
 
-### `tests/hub_ui_test.cpp` (809 lines)
+### `tests/hub_ui_test.cpp` (834 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `modes.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
 - L33: `struct has_execute : std::false_type {};`
 - L35: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -441,12 +441,12 @@ Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_font
 - L536: `bool help_topics_and_action_isolation() {`
 - L554: `bool catalogue_attribution_and_creator_details() {`
 - L590: `bool shared_help_regressions() {`
-- L610: `bool contextual_actions_fit() {`
-- L635: `bool numeric_search_input_is_not_a_soft_key() {`
-- L651: `bool search_lifetime_editing_and_indication() {`
-- L672: `bool browser_titles_and_counter_geometry() {`
-- L706: `bool search_submission_and_matching() {`
-- L729: `bool wifi_navigation_text_and_geometry() {`
+- L610: `bool hub_favourite_options() {`
+- L634: `bool contextual_actions_fit() {`
+- L659: `bool numeric_search_input_is_not_a_soft_key() {`
+- L675: `bool search_lifetime_editing_and_indication() {`
+- L696: `bool browser_titles_and_counter_geometry() {`
+- L730: `bool search_submission_and_matching() {`
 
 ### `tests/inspection_presenter_test.cpp` (792 lines)
 Includes: `inspection_presenter.h`, `limits.h`, `stdio.h`, `string.h`, `type_traits`
@@ -749,38 +749,38 @@ Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `u
 - L104: `void run_test(const char *name, bool (*test)()) {`
 - L116: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (580 lines)
-Includes: `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`
-- L17: `struct FakeFileRecord {`
-- L26: `struct FakeFilesystem {`
-- L27: `struct File {`
-- L33: `bool seek(uint32_t offset) {`
-- L38: `size_t read(uint8_t *buffer, size_t length) {`
-- L46: `void close() {`
-- L52: `struct ListedEntry {`
-- L58: `struct Directory {`
-- L69: `bool open_read(const char *path, File *out) {`
-- L81: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L95: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L98: `struct has_write : std::false_type {};`
-- L100: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L102: `struct has_append : std::false_type {};`
-- L104: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L106: `struct has_truncate : std::false_type {};`
-- L108: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L110: `struct has_erase : std::false_type {};`
-- L112: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L138: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L146: `bool stream_open_close_and_bounds() {`
-- L150: `TestStream stream(fs);`
-- L175: `bool stream_failures_and_reopen() {`
-- L184: `TestStream stream(fs);`
-- L207: `struct CancelState {`
-- L212: `bool cancel_on_poll(void *opaque) {`
-- L218: `bool stream_cancellation() {`
-- L221: `TestStream stream(fs);`
-- L241: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L245: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (651 lines)
+Includes: `favourite_digest_cache.h`, `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`
+- L18: `struct FakeFileRecord {`
+- L27: `struct FakeFilesystem {`
+- L28: `struct File {`
+- L34: `bool seek(uint32_t offset) {`
+- L39: `size_t read(uint8_t *buffer, size_t length) {`
+- L47: `void close() {`
+- L53: `struct ListedEntry {`
+- L59: `struct Directory {`
+- L70: `bool open_read(const char *path, File *out) {`
+- L82: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L96: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L99: `struct has_write : std::false_type {};`
+- L101: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L103: `struct has_append : std::false_type {};`
+- L105: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L107: `struct has_truncate : std::false_type {};`
+- L109: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L111: `struct has_erase : std::false_type {};`
+- L113: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L139: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L147: `bool stream_open_close_and_bounds() {`
+- L151: `TestStream stream(fs);`
+- L176: `bool stream_failures_and_reopen() {`
+- L185: `TestStream stream(fs);`
+- L208: `struct CancelState {`
+- L213: `bool cancel_on_poll(void *opaque) {`
+- L219: `bool stream_cancellation() {`
+- L222: `TestStream stream(fs);`
+- L242: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L246: `bool catalog_empty_missing_and_filters() {`
 
 ### `tests/system_time_test.cpp` (54 lines)
 Includes: `system_time.h`, `stdio.h`

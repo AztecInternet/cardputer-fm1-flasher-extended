@@ -32,7 +32,7 @@ struct State {
 struct CatalogView {
     const sdreadonly::FirmwareCatalog *catalog = nullptr;
     sdreadonly::FilterMask filters = sdreadonly::FILTER_INSPECTOR;
-    const firmware_favourites::Store *favourites = nullptr;
+    const bool *favourite_rows = nullptr;  // Indexed by retained catalogue entry.
     bool favourites_only = false;
 };
 

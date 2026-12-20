@@ -136,7 +136,7 @@ bool context_local_key_mapping() {
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '5') == hub_ui::INPUT_OPTIONS);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_CATEGORIES, '6') == hub_ui::INPUT_SELECT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '4') == hub_ui::INPUT_BACK);
-    CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '5') == hub_ui::INPUT_SEARCH);
+    CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '5') == hub_ui::INPUT_OPTIONS);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_BROWSER, '6') == hub_ui::INPUT_SELECT);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '4') == hub_ui::INPUT_BACK);
     CHECK(hub_ui::map_key(hub_ui::CONTEXT_DETAIL, '5') == hub_ui::INPUT_HELP);
@@ -607,10 +607,34 @@ bool shared_help_regressions() {
     return true;
 }
 
+bool hub_favourite_options() {
+    using namespace hub_ui;
+    CHECK(map_key(CONTEXT_BROWSER, 'f') == INPUT_FAVOURITE);
+    CHECK(map_key(CONTEXT_BROWSER, 'F') == INPUT_FAVOURITE);
+    CHECK(map_key(CONTEXT_DETAIL, 'f') == INPUT_NONE);
+    CHECK(map_key(CONTEXT_CATEGORIES, 'f') == INPUT_NONE);
+    CHECK(browser_option_count(true) == 3 && browser_option_count(false) == 2);
+    CHECK(browser_option(0, true) == BROWSER_SEARCH);
+    CHECK(browser_option(1, true) == BROWSER_FAVOURITE);
+    CHECK(browser_option(2, true) == BROWSER_FILTER);
+    CHECK(browser_option(1, false) == BROWSER_FILTER);
+    CHECK(browser_option(2, false) == BROWSER_CANCEL);
+    CHECK(strcmp(browser_option_label(BROWSER_FAVOURITE, true, false), "Unfavourite") == 0);
+    CHECK(strcmp(browser_option_label(BROWSER_FAVOURITE, false, false), "Favourite") == 0);
+    CHECK(strcmp(browser_option_label(BROWSER_FILTER, false, true), "Show All") == 0);
+    CHECK(strcmp(browser_option_label(BROWSER_FILTER, false, false), "Favourites Only") == 0);
+    CHECK(SORT_MENU_COUNT == hub_sort::MODE_COUNT + 1);
+    CHECK(strcmp(sort_menu_label(hub_sort::MODE_COUNT), "Favourites") == 0);
+    for (uint8_t i = 0; i < browser_option_count(true); ++i)
+        CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                  browser_option_label(browser_option(i, true), true, false)) <= 220);
+    return true;
+}
+
 bool contextual_actions_fit() {
     static const char *const EXPECTED[4][3] = {
         {"BACK", "OPTIONS", "OPEN"},
-        {"BACK", "SEARCH", "VIEW"},
+        {"BACK", "OPTIONS", "VIEW"},
         {"BACK", "HELP", "OPEN"},
         {"BACK", nullptr, "SELECT"},
     };
@@ -796,6 +820,7 @@ int main() {
     run_test("measured description wrapping", measured_description_wrapping);
     run_test("long description has no UI line cap", long_description_has_no_ui_line_cap);
     run_test("help topics and action isolation", help_topics_and_action_isolation);
+    run_test("Hub favourite options and shortcuts", hub_favourite_options);
     run_test("catalogue attribution and creator details", catalogue_attribution_and_creator_details);
     run_test("shared help regressions", shared_help_regressions);
     run_test("contextual actions fit", contextual_actions_fit);

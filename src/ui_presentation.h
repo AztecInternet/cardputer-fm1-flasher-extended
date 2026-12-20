@@ -44,6 +44,7 @@ enum ListIcon : uint8_t {
     ICON_CLOUD,
     ICON_FIRMWARE,
     ICON_FAVOURITE,
+    ICON_EMPTY_CELL,
 };
 
 // Browser titles may reclaim the counter area when it is not displayed.

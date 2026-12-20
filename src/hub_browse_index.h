@@ -8,6 +8,13 @@ static constexpr uint8_t CATEGORY_MASK = 0x07;
 static constexpr uint8_t ACQUISITION_AVAILABLE = 0x08;
 static constexpr uint8_t SEARCH_MATCH = 0x10;
 static constexpr uint8_t ON_SD = 0x20;  // Filename and size candidate, not a verified hash.
+static constexpr uint8_t FAVOURITE = 0x40;
+
+inline void set_favourite(uint8_t *flags, bool value) {
+    if (value) *flags |= FAVOURITE;
+    else *flags &= static_cast<uint8_t>(~FAVOURITE);
+}
+inline bool favourite(uint8_t flags) { return (flags & FAVOURITE) != 0; }
 
 inline uint8_t base_flags(uint8_t category, bool direct, bool local = false) {
     return static_cast<uint8_t>((category & CATEGORY_MASK) |
@@ -38,7 +45,8 @@ inline bool available(uint8_t flags) { return (flags & ACQUISITION_AVAILABLE) !=
 inline bool on_sd(uint8_t flags) { return (flags & ON_SD) != 0; }
 
 inline bool included(uint8_t flags, uint8_t category, bool installable_only,
-                     bool search_active) {
+                     bool search_active, bool favourites_only = false) {
+    if (favourites_only && !favourite(flags)) return false;
     if (installable_only && !(flags & ACQUISITION_AVAILABLE)) return false;
     if (search_active && !(flags & SEARCH_MATCH)) return false;
     return category == 0 || (flags & CATEGORY_MASK) == category;

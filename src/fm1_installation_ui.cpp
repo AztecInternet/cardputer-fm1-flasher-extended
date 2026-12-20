@@ -1,6 +1,9 @@
 #include "fm1_installation_ui.h"
 
 #include <Arduino.h>
+#include <mbedtls/sha256.h>
+#include "catalogue_wait_ui.h"
+#include "favourite_digest_cache.h"
 #include <memory>
 #include <new>
 #include <esp_attr.h>
@@ -213,38 +216,84 @@ void favourite_error(const char *message) {
     wait_back();
 }
 
-bool toggle_favourite(firmware_favourites::Store *store,
-                      firmware_favourites::NvsBackend &backend,
+// Sequential SHA-256 for browsing only, with the same mbedTLS implementation
+// already used by Hub downloads. Preserve exact byte count and mount checks.
+bool read_favourite_digest(const sdreadonly::CatalogEntry &entry, fm1pkg::Digest *digest,
+                           catalogue_wait_ui::Screen &loading) {
+    const uint32_t generation = sd_mount_generation();
+    sdreadonly::ArduinoReadOnlyFile file;
+    if (!sdreadonly::read_only_filesystem().open_read(entry.path, &file) ||
+        file.size() != entry.size) {
+        file.close();
+        return false;
+    }
+    mbedtls_sha256_context sha;
+    mbedtls_sha256_init(&sha);
+    bool ok = mbedtls_sha256_starts(&sha, 0) == 0;
+    uint32_t total = 0;
+    auto &buffer = workspace.package.stream.buffer;
+    while (ok && total < entry.size) {
+        const size_t wanted = entry.size - total < sizeof buffer ? entry.size - total : sizeof buffer;
+        ok = file.read(buffer, wanted) == wanted &&
+             mbedtls_sha256_update(&sha, buffer, wanted) == 0;
+        if (ok) total += static_cast<uint32_t>(wanted);
+        loading.service();
+        delay(0);
+    }
+    ok = ok && total == entry.size && file.size() == entry.size &&
+         sd_mount_generation() == generation && mbedtls_sha256_finish(&sha, digest->bytes) == 0;
+    mbedtls_sha256_free(&sha);
+    file.close();
+    return ok;
+}
+
+struct FavouriteScan {
+    firmware_favourites::Store *store = nullptr;
+    firmware_favourites::DigestCache *cache = nullptr;
+    catalogue_wait_ui::Screen *loading = nullptr;
+    bool favourites_only = false;
+
+    bool matches(const sdreadonly::CatalogEntry &entry) {
+        loading->service();
+        if (!store || !store->may_match_size(entry.size)) return false;
+        const uint32_t generation = sd_mount_generation();
+        fm1pkg::Digest digest;
+        if (!cache || !cache->get(generation, entry, digest.bytes)) {
+            if (!read_favourite_digest(entry, &digest, *loading)) return false;
+            if (cache) cache->put(generation, entry, digest.bytes);
+        }
+        return store->has(entry.size, digest.bytes);
+    }
+
+    static bool include(void *context, const sdreadonly::CatalogEntry &entry) {
+        auto &scan = *static_cast<FavouriteScan *>(context);
+        scan.loading->service();
+        return !scan.favourites_only || scan.matches(entry);
+    }
+};
+
+bool toggle_favourite(FavouriteScan &scan, firmware_favourites::NvsBackend &backend,
                       const sdreadonly::CatalogEntry &entry) {
     using namespace firmware_favourites;
-    if (!store || !store->ready()) {
+    if (!scan.store || !scan.store->ready()) {
         favourite_error("Favourite storage unavailable.");
         return false;
     }
-    if (store->has(entry)) {
-        if (store->remove(backend, entry) == REMOVED) return true;
-        favourite_error("Could not remove favourite.");
-        return false;
-    }
-
     const uint32_t generation = sd_mount_generation();
-    sdreadonly::SdFileStream stream;
     fm1pkg::Digest digest;
-    uint32_t current_size = 0;
-    char error[96] = {};
-    if (!stream.open(entry.path) || stream.size != entry.size ||
-        !fm1pkg::hash_stream(stream, &digest, &workspace.package.stream, error, sizeof error) ||
-        !stream.current_size(&current_size) || current_size != entry.size ||
-        sd_mount_generation() != generation) {
-        stream.close();
+    // Never change the saved identity based only on cached browsing hints.
+    if (scan.cache) scan.cache->forget(entry);
+    if (!read_favourite_digest(entry, &digest, *scan.loading)) {
         favourite_error("Could not read selected firmware.");
         return false;
     }
-    stream.close();
-    const Result result = store->add(backend, entry, digest.bytes);
-    if (result == SAVED) return true;
+    if (scan.cache) scan.cache->put(generation, entry, digest.bytes);
+    const bool starred = scan.store->has(entry.size, digest.bytes);
+    const Result result = starred ? scan.store->remove(backend, entry.size, digest.bytes)
+                                  : scan.store->add(backend, entry.size, digest.bytes, entry.path);
+    if (result == SAVED || result == REMOVED) return true;
     favourite_error(result == FULL ? "32 favourites saved. Remove one first."
-                                   : "Could not save favourite.");
+                                   : "Could not change favourite.");
     return false;
 }
 
@@ -261,6 +310,8 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
         return false;
     }
     sdreadonly::FirmwareCatalog &catalog = catalog_owner.get();
+    catalogue_wait_ui::Screen loading;
+    loading.begin("SD Firmware");
     const SdReadOnlyMountStatus mount = sd_mount_read_only_status();
     if (mount != SD_READ_ONLY_MOUNTED) {
         ui::clear_log();
@@ -274,6 +325,10 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
     options.filters = sdreadonly::FILTER_FWSC;
     options.maximum_size = 2u * 1024u * 1024u;
     options.preferred_path = preferred_path;
+    FavouriteScan scan;
+    scan.loading = &loading;
+    options.include_entry = FavouriteScan::include;
+    options.include_context = &scan;
     sdreadonly::scan_firmware_catalog(&catalog, options);
     if (catalog.count() == 0) {
         ui::clear_log();
@@ -289,18 +344,31 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
     firmware_favourites::NvsBackend backend;
     std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);
     if (favourites && (!backend.begin() || !favourites->load(backend))) favourites.reset();
-    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC, favourites.get(), false};
+    std::unique_ptr<firmware_favourites::DigestCache> digest_cache(
+        favourites ? new (std::nothrow) firmware_favourites::DigestCache : nullptr);
+    scan.store = favourites.get();
+    scan.cache = digest_cache.get();
+    if (scan.cache) scan.cache->clear(sd_mount_generation());
+    bool favourite_rows[sdreadonly::MAX_CATALOG_ENTRIES] = {};
+    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC, favourite_rows, false};
+    const auto mark_rows = [&](uint32_t changed_size = 0) {
+        for (uint16_t i = 0; i < catalog.count(); ++i) {
+            if (changed_size && catalog.entry(i).size != changed_size) continue;
+            favourite_rows[i] = view.favourites_only || scan.matches(catalog.entry(i));
+        }
+    };
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
     const auto rescan = [&](const char *path) {
         // Filter before retention, not after the existing 48-file catalogue cap.
-        options.include_entry = view.favourites_only ? firmware_favourites::Store::include : nullptr;
-        options.include_context = view.favourites_only ? favourites.get() : nullptr;
+        scan.favourites_only = view.favourites_only;
         options.preferred_path = path;
         sdreadonly::scan_firmware_catalog(&catalog, options);
         options.preferred_path = nullptr;
+        mark_rows();
         state = sd_firmware_browser_ui::initial_state(view, state.selection);
         sd_firmware_browser_ui::restore_path(&state, view, path);
     };
+    mark_rows();
     sd_firmware_browser_ui::restore_path(&state, view, preferred_path);
     ui::wait_released();
     for (;;) {
@@ -329,14 +397,22 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
                 if (current) snprintf(path, sizeof path, "%s", current->path);
                 ui::wait_released();
                 if (action == OPTION_DETAILS && current) {
-                    if (show_file_details(*current, "File Details", true)) rescan(path);
-                } else if (action == OPTION_FAVOURITE && current) {
-                    if (toggle_favourite(favourites.get(), backend, *current) && view.favourites_only)
+                    if (show_file_details(*current, "File Details", true)) {
+                        loading.begin("SD Firmware");
+                        if (scan.cache) scan.cache->clear(sd_mount_generation());
                         rescan(path);
+                    }
+                } else if (action == OPTION_FAVOURITE && current) {
+                    loading.begin("SD Firmware", "Updating favourite...");
+                    const bool changed = toggle_favourite(scan, backend, *current);
+                    if (!changed) loading.begin("SD Firmware");
+                    if (view.favourites_only) rescan(path);
+                    else mark_rows(current->size);
                 } else if (action == OPTION_FILTER) {
                     if (!favourites) favourite_error("Favourite storage unavailable.");
                     else {
                         view.favourites_only = !view.favourites_only;
+                        loading.begin("SD Firmware");
                         rescan(path);
                     }
                 }

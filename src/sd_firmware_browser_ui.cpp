@@ -145,7 +145,10 @@ const char *option_label(OptionAction action, bool starred, bool favourites_only
 }
 
 bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {
-    return view.favourites && view.favourites->has(entry);
+    if (!view.catalog || !view.favourite_rows) return false;
+    for (uint16_t i = 0; i < view.catalog->count(); ++i)
+        if (&view.catalog->entry(i) == &entry) return view.favourite_rows[i];
+    return false;
 }
 
 uint16_t maximum_detail_scroll(uint16_t line_count) {

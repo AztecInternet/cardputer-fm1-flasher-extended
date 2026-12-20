@@ -131,6 +131,14 @@ Includes: `stddef.h`, `stdint.h`, `battery_policy.h`
 Includes: `stdint.h`
 - L5: `namespace branding_ui {`
 
+### `src/catalogue_wait_ui.h` (56 lines)
+Includes: `Arduino.h`, `hub_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+- L12: `namespace catalogue_wait_ui {`
+- L13: `struct Screen {`
+- L33: `void service() {`
+- L43: `static void service_callback(void *context) {`
+- L48: `static void draw_bar(uint8_t phase) {`
+
 ### `src/connected_device_ui.cpp` (249 lines)
 Includes: `connected_device_ui.h`, `string.h`
 - L5: `namespace connected_device_ui {`
@@ -197,38 +205,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L23: `Effect transition(State *state, contextual_ui::Input input, uint8_t *action = nullptr);`
 - L24: `const char *label(uint8_t item);`
 
-### `src/fm1_installation_ui.cpp` (1236 lines)
-Includes: `fm1_installation_ui.h`, `Arduino.h`, `memory`, `new`, `esp_attr.h`, `esp_system.h`, `freertos/FreeRTOS.h`, `freertos/task.h`, `stdarg.h`, `stdio.h`
-- L42: `namespace fm1_installation_ui {`
-- L54: `bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
-- L88: `uint8_t claim_completion_headline() {`
-- L128: `struct PreparationDiagnostics {`
-- L134: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
-- L145: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
-- L161: `const char *reset_reason_name(esp_reset_reason_t reason) {`
-- L173: `bool preparation_cancel(void *) {`
-- L178: `void preparation_yield(void *) {`
-- L203: `void wait_back() {`
-- L208: `void favourite_error(const char *message) {`
-- L251: `bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path = nullptr) {`
-- L290: `std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);`
-- L452: `struct DetailLines {`
-- L457: `void add_detail(DetailLines *details, const char *format, ...) {`
-- L466: `void show_details(const char *title, const DetailLines &details) {`
-- L507: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
-- L537: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
-- L549: `fm1_ota_preflight::TargetReport identify_target() {`
-- L672: `void draw_warning_text(const char *text, int y, uint16_t color) {`
-- L685: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
-- L695: `struct ProgressUi {`
-- L704: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
-- L727: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
-- L738: `void draw_progress_screen(ProgressUi *state) {`
-- L771: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
-- L830: `void installation_log_service(void *context) {`
-- L835: `bool installation_cancel(void *context) {`
-- L864: `void draw_result_icon(installation_ui::ResultKind kind) {`
-- L977: `void draw_validation_failed(const fm1_ota_preflight::PackageReport &package) {`
+### `src/fm1_installation_ui.cpp` (1312 lines)
+Includes: `fm1_installation_ui.h`, `Arduino.h`, `mbedtls/sha256.h`, `catalogue_wait_ui.h`, `favourite_digest_cache.h`, `memory`, `new`, `esp_attr.h`, `esp_system.h`, `freertos/FreeRTOS.h`
+- L45: `namespace fm1_installation_ui {`
+- L57: `bool compiled_package_identity(const char *sha256, backup_metadata::Identity *identity) {`
+- L91: `uint8_t claim_completion_headline() {`
+- L131: `struct PreparationDiagnostics {`
+- L137: `const char *preparation_stage_name(fm1_fwsc_package::Stage stage) {`
+- L148: `void draw_preparation(fm1_fwsc_package::Stage stage) {`
+- L164: `const char *reset_reason_name(esp_reset_reason_t reason) {`
+- L176: `bool preparation_cancel(void *) {`
+- L181: `void preparation_yield(void *) {`
+- L206: `void wait_back() {`
+- L211: `void favourite_error(const char *message) {`
+- L250: `struct FavouriteScan {`
+- L256: `bool matches(const sdreadonly::CatalogEntry &entry) {`
+- L268: `static bool include(void *context, const sdreadonly::CatalogEntry &entry) {`
+- L300: `bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path = nullptr) {`
+- L345: `std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);`
+- L528: `struct DetailLines {`
+- L533: `void add_detail(DetailLines *details, const char *format, ...) {`
+- L542: `void show_details(const char *title, const DetailLines &details) {`
+- L583: `DetailLines package_details(const fm1_ota_preflight::PackageReport &package) {`
+- L613: `fm1_ota_preflight::CapabilityStatus capability_status(host::MidiCapabilityStatus status) {`
+- L625: `fm1_ota_preflight::TargetReport identify_target() {`
+- L748: `void draw_warning_text(const char *text, int y, uint16_t color) {`
+- L761: `void draw_compatibility_warning(const installation_ui::FirmwareWarning &warning) {`
+- L771: `struct ProgressUi {`
+- L780: `void draw_progress_bar(const installation_ui::ProgressPresentation &view, uint8_t phase) {`
+- L803: `void draw_elapsed(const ProgressUi *state, uint32_t now_ms) {`
+- L814: `void draw_progress_screen(ProgressUi *state) {`
+- L847: `void installation_progress(void *context, official_legacy_ota::Stage stage, uint8_t percent) {`
+- L906: `void installation_log_service(void *context) {`
 
 ### `src/fm1_installation_ui.h` (19 lines)
 - L3: `namespace fm1_installation_ui {`
@@ -297,38 +305,38 @@ Includes: `stdint.h`, `contextual_ui.h`
 - L40: `Effect transition(State *state, Input input, uint8_t *action = nullptr);`
 - L41: `const char *label(uint8_t item);`
 
-### `src/hub.cpp` (3009 lines)
-Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `WiFi.h`, `WiFiClientSecure.h`, `mbedtls/sha256.h`, `nvs.h`, `stdio.h`, `stdlib.h`
-- L40: `namespace hub {`
-- L59: `enum CatId : uint8_t {`
-- L83: `struct DownloadSelection {`
-- L90: `struct HubTransferUi {`
-- L118: `static void invalidate_browse_index() {`
-- L127: `static void release_ram_storage() {`
-- L140: `static void free_ram_buf() {`
-- L163: `struct HubLoadingUi {`
-- L167: `void begin() {`
-- L183: `void service() {`
-- L194: `static void service_callback(void *context) {`
-- L199: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
-- L220: `static void draw_transfer_screen(HubTransferUi *state) {`
-- L248: `static void draw_transfer_footer(const HubTransferUi &state) {`
-- L287: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
-- L301: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
-- L308: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
-- L318: `static bool ensure_ram_buf() {`
-- L332: `static void wifi_off() {`
-- L370: `static bool ensure_network_time() {`
-- L400: `static void configure_secure_http(HTTPClient &http) {`
-- L528: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
-- L554: `static void save_wifi_creds(const char *ssid, const char *pass) {`
-- L570: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
-- L636: `static bool wifi_setup_ui() {`
-- L775: `static bool ensure_wifi() {`
-- L787: `static void load_local_timezone() {`
-- L799: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
-- L851: `static void refresh_local_timezone() {`
-- L893: `static bool ensure_secure_network() {`
+### `src/hub.cpp` (3159 lines)
+Includes: `hub.h`, `HTTPClient.h`, `M5Cardputer.h`, `Preferences.h`, `memory`, `new`, `firmware_favourites_nvs.h`, `catalogue_wait_ui.h`, `WiFi.h`, `WiFiClientSecure.h`
+- L44: `namespace hub {`
+- L63: `enum CatId : uint8_t {`
+- L87: `struct DownloadSelection {`
+- L94: `struct HubTransferUi {`
+- L124: `static bool entry_favourite(const HubEntry &entry) {`
+- L129: `static void invalidate_browse_index() {`
+- L138: `static void release_ram_storage() {`
+- L151: `static void free_ram_buf() {`
+- L172: `using HubLoadingUi = catalogue_wait_ui::Screen;`
+- L174: `static void draw_transfer_dynamic(const HubTransferUi &state) {`
+- L195: `static void draw_transfer_screen(HubTransferUi *state) {`
+- L223: `static void draw_transfer_footer(const HubTransferUi &state) {`
+- L262: `static void show_transfer_failure(HubTransferUi *state, const char *message) {`
+- L276: `static void acknowledge_transfer_failure(HubTransferUi *state, const char *message) {`
+- L283: `static const char *https_failure_message(int http_code, WiFiClientSecure &client) {`
+- L293: `static bool ensure_ram_buf() {`
+- L307: `static void wifi_off() {`
+- L345: `static bool ensure_network_time() {`
+- L375: `static void configure_secure_http(HTTPClient &http) {`
+- L503: `static bool load_wifi_creds(char *ssid, size_t slen, char *pass, size_t plen) {`
+- L529: `static void save_wifi_creds(const char *ssid, const char *pass) {`
+- L545: `static bool connect_wifi_with(const char *ssid, const char *pass, bool *want_scan = nullptr) {`
+- L611: `static bool wifi_setup_ui() {`
+- L750: `static bool ensure_wifi() {`
+- L762: `static void load_local_timezone() {`
+- L774: `static bool fetch_local_timezone(char *zone, size_t capacity) {`
+- L826: `static void refresh_local_timezone() {`
+- L868: `static bool ensure_secure_network() {`
+- L874: `static CatId kind_to_cat(const char *kind) {`
+- L882: `enum CacheFormat : uint8_t { CACHE_INVALID = 0, CACHE_HUB2, CACHE_HUB3 };`
 
 ### `src/hub.h` (18 lines)
 Includes: `backup_metadata.h`
@@ -336,71 +344,71 @@ Includes: `backup_metadata.h`
 - L13: `void run(bool resume_after_install = false);`
 - L16: `bool lookup_package_identity(const char *sha256, backup_metadata::Identity *identity);`
 
-### `src/hub_ui.cpp` (626 lines)
+### `src/hub_ui.cpp` (646 lines)
 Includes: `hub_ui.h`, `ctype.h`, `stdio.h`, `string.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_presentation.h`
 - L11: `namespace hub_ui {`
 - L100: `static bool equals_ignore_case(const char *left, const char *right) {`
 - L112: `static void normalize(ListState *state, int count, uint8_t visible_rows) {`
 - L128: `static void normalize_options(OptionsState *state, uint8_t count) {`
 - L142: `Input map_key(Context context, int key) {`
-- L182: `contextual_ui::Actions download_complete_actions() {`
-- L186: `Input download_complete_input(int key) {`
-- L192: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
-- L202: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
-- L208: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
-- L212: `uint8_t options_item_count(bool search_active) {`
-- L216: `OptionsState initial_options_state(bool search_active, int selection) {`
-- L225: `OptionEffect options_transition(OptionsState *state, Input input, bool search_active, OptionAction *action) {`
-- L261: `bool options_selection_visible(const OptionsState &state) {`
-- L268: `bool options_has_below(const OptionsState &state, bool search_active) {`
-- L272: `const char *option_label(uint8_t item, bool search_active) {`
-- L277: `bool is_filter_option(uint8_t item, bool search_active) {`
-- L281: `bool is_sort_option(uint8_t item, bool search_active) {`
-- L285: `const char *sort_label(hub_sort::Mode mode) {`
-- L295: `const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete) {`
-- L303: `void format_hub_title(const char *search, char *output, size_t output_size) {`
-- L318: `bool commit_search(char *query, size_t query_size, const char *edited, bool accepted) {`
-- L325: `bool clear_search(char *query, size_t query_size) {`
-- L331: `SearchOutcome submit_search(char *query, size_t query_size, const char *edited, bool accepted) {`
-- L337: `static bool contains_ignore_case(const char *haystack, const char *query) {`
-- L349: `bool matches_search(const hub_catalog::HubEntry &entry, const char *query) {`
-- L380: `BrowserHeaderLayout browser_header_layout(const char *title, uint16_t count) {`
-- L400: `const char *category_subtitle(uint8_t category) {`
-- L404: `const char *human_kind(const char *kind) {`
-- L416: `const char *browser_row_secondary(const char *kind, bool available, bool on_sd) {`
+- L183: `contextual_ui::Actions download_complete_actions() {`
+- L187: `Input download_complete_input(int key) {`
+- L193: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows) {`
+- L203: `bool selection_visible(const ListState &state, uint8_t visible_rows) {`
+- L209: `bool has_below(const ListState &state, int count, uint8_t visible_rows) {`
+- L213: `uint8_t options_item_count(bool search_active) {`
+- L217: `OptionsState initial_options_state(bool search_active, int selection) {`
+- L226: `OptionEffect options_transition(OptionsState *state, Input input, bool search_active, OptionAction *action) {`
+- L262: `bool options_selection_visible(const OptionsState &state) {`
+- L269: `bool options_has_below(const OptionsState &state, bool search_active) {`
+- L273: `const char *option_label(uint8_t item, bool search_active) {`
+- L278: `bool is_filter_option(uint8_t item, bool search_active) {`
+- L282: `bool is_sort_option(uint8_t item, bool search_active) {`
+- L286: `const char *sort_label(hub_sort::Mode mode) {`
+- L296: `const char *sort_menu_label(uint8_t item) {`
+- L302: `BrowserOption browser_option(uint8_t item, bool selected) {`
+- L308: `const char *browser_option_label(BrowserOption option, bool starred, bool favourites_only) {`
+- L315: `const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete) {`
+- L323: `void format_hub_title(const char *search, char *output, size_t output_size) {`
+- L338: `bool commit_search(char *query, size_t query_size, const char *edited, bool accepted) {`
+- L345: `bool clear_search(char *query, size_t query_size) {`
+- L351: `SearchOutcome submit_search(char *query, size_t query_size, const char *edited, bool accepted) {`
+- L357: `static bool contains_ignore_case(const char *haystack, const char *query) {`
+- L369: `bool matches_search(const hub_catalog::HubEntry &entry, const char *query) {`
+- L400: `BrowserHeaderLayout browser_header_layout(const char *title, uint16_t count) {`
 
-### `src/hub_ui.h` (192 lines)
+### `src/hub_ui.h` (199 lines)
 Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `help_ui.h`, `hub_sort.h`, `ui_typography.h`
 - L11: `namespace hub_ui {`
 - L45: `enum Context : uint8_t {`
 - L52: `enum Input : uint8_t {`
-- L68: `enum OptionAction : uint8_t {`
-- L80: `enum OptionEffect : uint8_t {`
-- L87: `struct ListState {`
-- L92: `struct OptionsState {`
-- L97: `struct TextLine {`
-- L103: `enum TransferKind : uint8_t {`
-- L108: `enum TransferStage : uint8_t {`
-- L118: `struct TransferPresentation {`
-- L126: `Input map_key(Context context, int key);`
-- L128: `contextual_ui::Actions download_complete_actions();`
-- L129: `Input download_complete_input(int key);`
-- L130: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L131: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L132: `bool has_above(const ListState &state);`
-- L133: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
-- L135: `uint8_t options_item_count(bool search_active);`
-- L139: `bool options_selection_visible(const OptionsState &state);`
-- L140: `bool options_has_above(const OptionsState &state);`
-- L141: `bool options_has_below(const OptionsState &state, bool search_active);`
-- L142: `const char *option_label(uint8_t item, bool search_active);`
-- L143: `bool is_filter_option(uint8_t item, bool search_active);`
-- L144: `bool is_sort_option(uint8_t item, bool search_active);`
-- L145: `const char *sort_label(hub_sort::Mode mode);`
-- L146: `const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete = false);`
-- L147: `void format_hub_title(const char *search, char *output, size_t output_size);`
-- L148: `bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);`
-- L149: `bool clear_search(char *query, size_t query_size);`
+- L69: `enum OptionAction : uint8_t {`
+- L81: `enum OptionEffect : uint8_t {`
+- L88: `struct ListState {`
+- L93: `struct OptionsState {`
+- L98: `struct TextLine {`
+- L104: `enum TransferKind : uint8_t {`
+- L109: `enum TransferStage : uint8_t {`
+- L119: `struct TransferPresentation {`
+- L127: `Input map_key(Context context, int key);`
+- L129: `contextual_ui::Actions download_complete_actions();`
+- L130: `Input download_complete_input(int key);`
+- L131: `bool move_list(ListState *state, int count, int delta, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L132: `bool selection_visible(const ListState &state, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L133: `bool has_above(const ListState &state);`
+- L134: `bool has_below(const ListState &state, int count, uint8_t visible_rows = BROWSER_VISIBLE_ROWS);`
+- L136: `uint8_t options_item_count(bool search_active);`
+- L140: `bool options_selection_visible(const OptionsState &state);`
+- L141: `bool options_has_above(const OptionsState &state);`
+- L142: `bool options_has_below(const OptionsState &state, bool search_active);`
+- L143: `const char *option_label(uint8_t item, bool search_active);`
+- L144: `bool is_filter_option(uint8_t item, bool search_active);`
+- L145: `bool is_sort_option(uint8_t item, bool search_active);`
+- L146: `const char *sort_label(hub_sort::Mode mode);`
+- L148: `const char *sort_menu_label(uint8_t item);`
+- L149: `enum BrowserOption : uint8_t { BROWSER_CANCEL, BROWSER_SEARCH, BROWSER_FAVOURITE, BROWSER_FILTER };`
+- L150: `uint8_t browser_option_count(bool selected);`
+- L151: `BrowserOption browser_option(uint8_t item, bool selected);`
 
 ### `src/inspector_fonts.cpp` (1203 lines)
 Includes: `inspector_fonts.h`
@@ -556,7 +564,7 @@ Includes: `rescue_ui.h`
 - L17: `int map_soft_key(int key, const Actions &actions);`
 - L18: `const char *label_for_key(int key);`
 
-### `src/sd_firmware_browser_ui.cpp` (345 lines)
+### `src/sd_firmware_browser_ui.cpp` (348 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
 - L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
@@ -571,13 +579,13 @@ Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspe
 - L130: `OptionAction option_action(uint8_t index, bool has_selected) {`
 - L138: `const char *option_label(OptionAction action, bool starred, bool favourites_only) {`
 - L147: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
-- L151: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L174: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
-- L181: `const char *source_directory_name(uint8_t root_index) {`
-- L186: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L214: `namespace sd_firmware_browser_ui {`
-- L216: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
-- L278: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
+- L154: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L177: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L184: `const char *source_directory_name(uint8_t root_index) {`
+- L189: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L217: `namespace sd_firmware_browser_ui {`
+- L219: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
+- L281: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
 
 ### `src/sd_firmware_browser_ui.h` (93 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`, `firmware_favourites.h`
@@ -686,22 +694,22 @@ Includes: `ui_presentation.h`, `stdio.h`, `battery_monitor.h`, `battery_policy.h
 - L285: `void instrument_action_bar(const contextual_ui::Actions &actions) {`
 - L303: `void instrument_input_bar(const char *left, const char *right) {`
 
-### `src/ui_presentation.h` (81 lines)
+### `src/ui_presentation.h` (82 lines)
 Includes: `stdint.h`, `battery_ui.h`, `contextual_ui.h`, `ui_typography.h`
 - L9: `namespace ui_present {`
 - L11: `constexpr uint16_t rgb565(uint8_t red, uint8_t green, uint8_t blue) {`
 - L37: `enum ListIcon : uint8_t {`
-- L50: `constexpr int browser_title_width(int status_width) {`
-- L63: `void header(const char *title, const char *status, uint16_t status_color);`
-- L66: `void instrument_browser_header(const char *title, const char *status, bool compact);`
-- L67: `void branded_instrument_header();`
-- L68: `void service_header_battery(uint32_t now_ms);`
-- L69: `void footer(const char *hint);`
-- L70: `void card(int x, int y, int width, int height, bool selected);`
-- L75: `void action_bar(const contextual_ui::Actions &actions);`
-- L76: `void instrument_action_bar(const contextual_ui::Actions &actions);`
-- L77: `void instrument_input_bar(const char *left, const char *right);`
-- L78: `void instrument_body_line(int y, const char *value, uint16_t color = COLOR_PALE_ORANGE);`
+- L51: `constexpr int browser_title_width(int status_width) {`
+- L64: `void header(const char *title, const char *status, uint16_t status_color);`
+- L67: `void instrument_browser_header(const char *title, const char *status, bool compact);`
+- L68: `void branded_instrument_header();`
+- L69: `void service_header_battery(uint32_t now_ms);`
+- L70: `void footer(const char *hint);`
+- L71: `void card(int x, int y, int width, int height, bool selected);`
+- L76: `void action_bar(const contextual_ui::Actions &actions);`
+- L77: `void instrument_action_bar(const contextual_ui::Actions &actions);`
+- L78: `void instrument_input_bar(const char *left, const char *right);`
+- L79: `void instrument_body_line(int y, const char *value, uint16_t color = COLOR_PALE_ORANGE);`
 
 ### `src/ui_typography.cpp` (193 lines)
 Includes: `ui_typography.h`, `string.h`
@@ -856,7 +864,7 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L361: `void run_test(const char *name, bool (*test)()) {`
 - L368: `int main() {`
 
-### `tests/hub_ui_test.cpp` (809 lines)
+### `tests/hub_ui_test.cpp` (834 lines)
 Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_fonts.h`, `modes.h`, `search_ui.h`, `ui_keys.h`, `ui_presentation.h`, `ui_typography.h`
 - L33: `struct has_execute : std::false_type {};`
 - L35: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -882,12 +890,12 @@ Includes: `advanced_ui.h`, `help_ui.h`, `home_ui.h`, `hub_ui.h`, `inspector_font
 - L536: `bool help_topics_and_action_isolation() {`
 - L554: `bool catalogue_attribution_and_creator_details() {`
 - L590: `bool shared_help_regressions() {`
-- L610: `bool contextual_actions_fit() {`
-- L635: `bool numeric_search_input_is_not_a_soft_key() {`
-- L651: `bool search_lifetime_editing_and_indication() {`
-- L672: `bool browser_titles_and_counter_geometry() {`
-- L706: `bool search_submission_and_matching() {`
-- L729: `bool wifi_navigation_text_and_geometry() {`
+- L610: `bool hub_favourite_options() {`
+- L634: `bool contextual_actions_fit() {`
+- L659: `bool numeric_search_input_is_not_a_soft_key() {`
+- L675: `bool search_lifetime_editing_and_indication() {`
+- L696: `bool browser_titles_and_counter_geometry() {`
+- L730: `bool search_submission_and_matching() {`
 
 ### `tests/inspector_ui_test.cpp` (1555 lines)
 Includes: `inspector_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`, `type_traits`, `string`, `utility`, `vector`

@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r25`.
+- Current implemented development source: `9.0.0-r27`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision corrects version-encoded community FWSC classification while
   retaining the existing creator-origin acquisition, package validation and
@@ -33,6 +33,43 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
+
+### Task 9.0.0-r27 — Favourites responsiveness
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Reuse the existing animated catalogue Please Wait screen for SD list loading,
+  filtering, rescans and favourite changes, and Hub favourite changes. Service
+  the animation during actual reads; no artificial hold.
+- Sequential mbedTLS SHA-256 for SD browsing, with an optional bounded 48-entry
+  digest cache scoped to the mounted browser session. Exact path/size/generation
+  lookup, cleared on deletion attempts or browser exit; explicit favourite
+  changes rehash their selected file. Cache is only a browsing hint and never
+  participates in installation validation. Allocation failure retains reads.
+- Hub uses an optional one-byte-per-record candidate bucket to avoid scanning
+  the entire catalogue on favourite changes; full SHA-256 matching still
+  determines favourite status, including duplicate entries and collisions.
+- Preserve existing storage formats, filters and all installation safeguards.
+  Category icons deferred to a following revision.
+
+### Task 9.0.0-r26 — Shared SD and Firmware Hub favourites
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Share the existing 32 NVS slots by exact package size and SHA-256, retaining
+  the r25 record layout and existing favourites. Hub favourites need no download.
+  SD matches actual bytes, including renamed files, hashing only matching-size
+  candidates on catalogue scans or explicit toggle; never hash on each redraw.
+- Hub rows reserve a fixed star cell and retain category / On SD labels.
+  F toggles; browser Options offers Search, Favourite/Unfavourite and
+  Favourites Only/Show All. S still searches. Sort By offers Favourites
+  as a view filter without changing the underlying sort ordering.
+- Favourites intersect existing category, search and installable filters; the
+  favourite-only view resets when entering Hub. Different versions do not
+  inherit stars unless the exact bytes match; no catalogue filename matching.
+- One favourite bit in the existing browse index, no cache format change,
+  no network operation for toggling, and no installation or deletion authority.
+- Category icons remain deferred to a later revision.
 
 ### Task 9.0.0-r25 — SD firmware favourites
 

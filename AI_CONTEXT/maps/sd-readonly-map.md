@@ -2,6 +2,14 @@
 
 Navigation index only; source files are authoritative.
 
+### `src/catalogue_wait_ui.h` (56 lines)
+Includes: `Arduino.h`, `hub_ui.h`, `inspector_fonts.h`, `ui.h`, `ui_presentation.h`
+- L12: `namespace catalogue_wait_ui {`
+- L13: `struct Screen {`
+- L33: `void service() {`
+- L43: `static void service_callback(void *context) {`
+- L48: `static void draw_bar(uint8_t phase) {`
+
 ### `src/firmware_catalog_owner.h` (33 lines)
 Includes: `new`, `sd_readonly_core.h`
 - L7: `namespace sdreadonly {`
@@ -78,7 +86,7 @@ Includes: `stdint.h`, `stddef.h`, `stdio.h`, `time.h`, `limits`, `system_time.h`
 - L65: `struct tm local = {};`
 - L83: `inline void format_wait(uint32_t seconds, char *output, size_t size) {`
 
-### `src/sd_firmware_browser_ui.cpp` (345 lines)
+### `src/sd_firmware_browser_ui.cpp` (348 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
 - L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
@@ -93,13 +101,13 @@ Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspe
 - L130: `OptionAction option_action(uint8_t index, bool has_selected) {`
 - L138: `const char *option_label(OptionAction action, bool starred, bool favourites_only) {`
 - L147: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
-- L151: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L174: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
-- L181: `const char *source_directory_name(uint8_t root_index) {`
-- L186: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L214: `namespace sd_firmware_browser_ui {`
-- L216: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
-- L278: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
+- L154: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L177: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L184: `const char *source_directory_name(uint8_t root_index) {`
+- L189: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L217: `namespace sd_firmware_browser_ui {`
+- L219: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
+- L281: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
 
 ### `src/sd_firmware_browser_ui.h` (93 lines)
 Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`, `firmware_favourites.h`
@@ -181,7 +189,7 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L278: `static const char *base_name(const char *name) {`
 - L283: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/hub_catalog_test.cpp` (1272 lines)
+### `tests/hub_catalog_test.cpp` (1286 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
 - L27: `struct ParseStats {`
 - L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
@@ -227,35 +235,35 @@ Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initi
 - L199: `void run(const char *name, bool (*test)()) {`
 - L205: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (580 lines)
-Includes: `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`
-- L17: `struct FakeFileRecord {`
-- L26: `struct FakeFilesystem {`
-- L27: `struct File {`
-- L33: `bool seek(uint32_t offset) {`
-- L38: `size_t read(uint8_t *buffer, size_t length) {`
-- L46: `void close() {`
-- L52: `struct ListedEntry {`
-- L58: `struct Directory {`
-- L69: `bool open_read(const char *path, File *out) {`
-- L81: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L95: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L98: `struct has_write : std::false_type {};`
-- L100: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L102: `struct has_append : std::false_type {};`
-- L104: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L106: `struct has_truncate : std::false_type {};`
-- L108: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L110: `struct has_erase : std::false_type {};`
-- L112: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L138: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L146: `bool stream_open_close_and_bounds() {`
-- L150: `TestStream stream(fs);`
-- L175: `bool stream_failures_and_reopen() {`
-- L184: `TestStream stream(fs);`
-- L207: `struct CancelState {`
-- L212: `bool cancel_on_poll(void *opaque) {`
-- L218: `bool stream_cancellation() {`
-- L221: `TestStream stream(fs);`
-- L241: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L245: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (651 lines)
+Includes: `favourite_digest_cache.h`, `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`
+- L18: `struct FakeFileRecord {`
+- L27: `struct FakeFilesystem {`
+- L28: `struct File {`
+- L34: `bool seek(uint32_t offset) {`
+- L39: `size_t read(uint8_t *buffer, size_t length) {`
+- L47: `void close() {`
+- L53: `struct ListedEntry {`
+- L59: `struct Directory {`
+- L70: `bool open_read(const char *path, File *out) {`
+- L82: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L96: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L99: `struct has_write : std::false_type {};`
+- L101: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L103: `struct has_append : std::false_type {};`
+- L105: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L107: `struct has_truncate : std::false_type {};`
+- L109: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L111: `struct has_erase : std::false_type {};`
+- L113: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L139: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L147: `bool stream_open_close_and_bounds() {`
+- L151: `TestStream stream(fs);`
+- L176: `bool stream_failures_and_reopen() {`
+- L185: `TestStream stream(fs);`
+- L208: `struct CancelState {`
+- L213: `bool cancel_on_poll(void *opaque) {`
+- L219: `bool stream_cancellation() {`
+- L222: `TestStream stream(fs);`
+- L242: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L246: `bool catalog_empty_missing_and_filters() {`

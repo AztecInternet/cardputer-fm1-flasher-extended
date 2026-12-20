@@ -63,6 +63,7 @@ enum Input : uint8_t {
     INPUT_UPDATE,
     INPUT_WIFI,
     INPUT_OPTIONS,
+    INPUT_FAVOURITE,
 };
 
 enum OptionAction : uint8_t {
@@ -143,6 +144,12 @@ const char *option_label(uint8_t item, bool search_active);
 bool is_filter_option(uint8_t item, bool search_active);
 bool is_sort_option(uint8_t item, bool search_active);
 const char *sort_label(hub_sort::Mode mode);
+static constexpr uint8_t SORT_MENU_COUNT = hub_sort::MODE_COUNT + 1;
+const char *sort_menu_label(uint8_t item);
+enum BrowserOption : uint8_t { BROWSER_CANCEL, BROWSER_SEARCH, BROWSER_FAVOURITE, BROWSER_FILTER };
+uint8_t browser_option_count(bool selected);
+BrowserOption browser_option(uint8_t item, bool selected);
+const char *browser_option_label(BrowserOption option, bool starred, bool favourites_only);
 const contextual_ui::Actions &detail_actions(bool can_open, bool can_delete = false);
 void format_hub_title(const char *search, char *output, size_t output_size);
 bool commit_search(char *query, size_t query_size, const char *edited, bool accepted);
