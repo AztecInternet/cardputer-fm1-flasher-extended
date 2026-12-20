@@ -413,6 +413,129 @@ bool retry_path_is_retained_and_selected_without_opening() {
     return true;
 }
 
+struct FavouriteBackend {
+    firmware_favourites::Record records[firmware_favourites::MAX_FAVOURITES] = {};
+    bool fail_write = false;
+    bool fail_read = false;
+    firmware_favourites::ReadResult read(uint8_t slot, firmware_favourites::Record *out) {
+        if (fail_read) return firmware_favourites::READ_ERROR;
+        if (!records[slot].magic) return firmware_favourites::MISSING;
+        *out = records[slot];
+        return firmware_favourites::PRESENT;
+    }
+    bool write(uint8_t slot, const firmware_favourites::Record &record) {
+        if (fail_write) return false;
+        records[slot] = record;
+        return true;
+    }
+    bool erase(uint8_t slot) {
+        if (fail_write) return false;
+        records[slot] = firmware_favourites::Record{};
+        return true;
+    }
+};
+
+sdreadonly::CatalogEntry favourite_entry(const char *path, uint32_t size = 1) {
+    sdreadonly::CatalogEntry entry{};
+    snprintf(entry.path, sizeof entry.path, "%s", path);
+    entry.size = size;
+    entry.extension = sdreadonly::EXTENSION_FWSC;
+    return entry;
+}
+
+bool favourite_storage_and_failure() {
+    using namespace firmware_favourites;
+    FavouriteBackend backend;
+    Store store;
+    auto entry = favourite_entry("/one.fwsc");
+    uint8_t digest[32] = {42};
+    CHECK(!store.ready() && store.add(backend, entry, digest) == FAILED);
+    CHECK(store.load(backend) && store.ready());
+    backend.fail_write = true;
+    CHECK(store.add(backend, entry, digest) == FAILED && !store.has(entry));
+    backend.fail_write = false;
+    CHECK(store.add(backend, entry, digest) == SAVED && store.has(entry));
+    CHECK(memcmp(backend.records[0].sha256, digest, sizeof digest) == 0);
+    CHECK(!store.has(favourite_entry("/one.fwsc", 2)));
+    CHECK(!store.has(favourite_entry("/two.fwsc")));
+    Store reloaded;
+    CHECK(reloaded.load(backend) && reloaded.has(entry));
+    backend.fail_write = true;
+    CHECK(reloaded.remove(backend, entry) == FAILED && reloaded.has(entry));
+    backend.fail_write = false;
+    CHECK(reloaded.remove(backend, entry) == REMOVED && !reloaded.has(entry));
+    CHECK(store.load(backend) && !store.has(entry));
+    for (uint8_t i = 0; i < MAX_FAVOURITES; ++i) {
+        char path[32];
+        snprintf(path, sizeof path, "/fav-%02u.fwsc", static_cast<unsigned>(i));
+        CHECK(store.add(backend, favourite_entry(path), digest) == SAVED);
+    }
+    CHECK(store.add(backend, entry, digest) == FULL);
+    CHECK(store.add(backend, favourite_entry("/fav-00.fwsc", 2), digest) == SAVED);
+    CHECK(!store.has(favourite_entry("/fav-00.fwsc")) && store.has(favourite_entry("/fav-00.fwsc", 2)));
+    CHECK(store.remove(backend, favourite_entry("/fav-00.fwsc", 2)) == REMOVED);
+    CHECK(store.add(backend, entry, digest) == SAVED);
+    backend.records[0].magic = 1;
+    CHECK(!store.load(backend) && !store.ready() && !store.has(entry));
+    CHECK(store.add(backend, entry, digest) == FAILED);
+    backend.fail_read = true;
+    CHECK(!store.load(backend));
+    return true;
+}
+
+bool favourites_filter_before_catalogue_capacity() {
+    using namespace firmware_favourites;
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (int i = 0; i < 55; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "package-%02d.fwsc", i);
+        entries.push_back({name, 1});
+    }
+    fs.directories.push_back(root("/", std::move(entries)));
+    FavouriteBackend backend;
+    Store store;
+    uint8_t digest[32] = {42};
+    CHECK(store.load(backend));
+    auto early = favourite_entry("/package-00.fwsc");
+    auto late = favourite_entry("/package-54.fwsc");
+    CHECK(store.add(backend, early, digest) == SAVED);
+    CHECK(store.add(backend, late, digest) == SAVED);
+    CHECK(store.add(backend, favourite_entry("/missing.fwsc"), digest) == SAVED);
+    sdreadonly::FirmwareCatalog catalog;
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_FWSC;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 48);
+    sd_firmware_browser_ui::CatalogView view{&catalog, options.filters, &store, false};
+    CHECK(sd_firmware_browser_ui::is_favourite(view, catalog.entry(0)));
+    const sd_firmware_browser_ui::CatalogView inspector{&catalog, options.filters};
+    CHECK(!sd_firmware_browser_ui::is_favourite(inspector, catalog.entry(0)));
+    options.include_entry = Store::include;
+    options.include_context = &store;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 2 && !catalog.report().capacity_exhausted);
+    CHECK(strcmp(catalog.entry(1).path, late.path) == 0);
+    auto state = sd_firmware_browser_ui::initial_state(view, 1);
+    CHECK(store.remove(backend, late) == REMOVED);
+    catalog.scan(fs, options);
+    state = sd_firmware_browser_ui::initial_state(view, state.selection);
+    CHECK(state.selection == 0 && catalog.count() == 1);
+    CHECK(store.remove(backend, early) == REMOVED);
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 0);
+    uint16_t selected = 65535;
+    CHECK(sd_firmware_browser_ui::transition(&state, view, contextual_ui::INPUT_SELECT, &selected) ==
+          sd_firmware_browser_ui::EFFECT_NONE);
+    CHECK(selected == 65535);
+    options.include_entry = nullptr;
+    options.include_context = nullptr;
+    catalog.scan(fs, options);
+    CHECK(catalog.count() == 48);
+    CHECK(fs.open_read_calls == 0 && fs.mutation_calls == 0);
+    return true;
+}
+
 bool catalog_owner_supports_scoped_browser_storage() {
     sdreadonly::FirmwareCatalogOwner owner;
     CHECK(owner);
@@ -446,6 +569,8 @@ int main() {
     run("catalog duplicates sizes and long paths", catalog_duplicates_sizes_and_long_paths);
     run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
     run("catalog bounded forward and reverse pages", catalog_bounded_forward_and_reverse_pages);
+    run("favourite storage, reload, capacity and write failures", favourite_storage_and_failure);
+    run("favourites filter before catalogue capacity", favourites_filter_before_catalogue_capacity);
     run("catalog owner supports scoped browser storage", catalog_owner_supports_scoped_browser_storage);
     run("retry path retained and selected without opening", retry_path_is_retained_and_selected_without_opening);
     printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",

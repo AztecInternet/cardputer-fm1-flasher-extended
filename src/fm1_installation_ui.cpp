@@ -1,6 +1,8 @@
 #include "fm1_installation_ui.h"
 
 #include <Arduino.h>
+#include <memory>
+#include <new>
 #include <esp_attr.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
@@ -16,6 +18,8 @@
 #include "firmware_identity.h"
 #include "firmware_identity_store.h"
 #include "firmware_catalog_owner.h"
+#include "firmware_favourites_nvs.h"
+#include "fm1pkg_io.h"
 #include "fm1_ota_preflight.h"
 #include "fm1pkg_profile_registry.h"
 #include "help_ui.h"
@@ -201,6 +205,49 @@ void wait_back() {
     while (!ui::read_key()) delay(20);
 }
 
+void favourite_error(const char *message) {
+    ui::clear_log();
+    ui::console("Favourites", ui::ORANGE);
+    ulog("%s", message);
+    ui::status("Any key: back");
+    wait_back();
+}
+
+bool toggle_favourite(firmware_favourites::Store *store,
+                      firmware_favourites::NvsBackend &backend,
+                      const sdreadonly::CatalogEntry &entry) {
+    using namespace firmware_favourites;
+    if (!store || !store->ready()) {
+        favourite_error("Favourite storage unavailable.");
+        return false;
+    }
+    if (store->has(entry)) {
+        if (store->remove(backend, entry) == REMOVED) return true;
+        favourite_error("Could not remove favourite.");
+        return false;
+    }
+
+    const uint32_t generation = sd_mount_generation();
+    sdreadonly::SdFileStream stream;
+    fm1pkg::Digest digest;
+    uint32_t current_size = 0;
+    char error[96] = {};
+    if (!stream.open(entry.path) || stream.size != entry.size ||
+        !fm1pkg::hash_stream(stream, &digest, &workspace.package.stream, error, sizeof error) ||
+        !stream.current_size(&current_size) || current_size != entry.size ||
+        sd_mount_generation() != generation) {
+        stream.close();
+        favourite_error("Could not read selected firmware.");
+        return false;
+    }
+    stream.close();
+    const Result result = store->add(backend, entry, digest.bytes);
+    if (result == SAVED) return true;
+    favourite_error(result == FULL ? "32 favourites saved. Remove one first."
+                                   : "Could not save favourite.");
+    return false;
+}
+
 bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path = nullptr) {
     if (!selected) return false;
     sdreadonly::FirmwareCatalogOwner catalog_owner;
@@ -239,30 +286,68 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
         return false;
     }
 
-    const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC};
+    firmware_favourites::NvsBackend backend;
+    std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);
+    if (favourites && (!backend.begin() || !favourites->load(backend))) favourites.reset();
+    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC, favourites.get(), false};
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
+    const auto rescan = [&](const char *path) {
+        // Filter before retention, not after the existing 48-file catalogue cap.
+        options.include_entry = view.favourites_only ? firmware_favourites::Store::include : nullptr;
+        options.include_context = view.favourites_only ? favourites.get() : nullptr;
+        options.preferred_path = path;
+        sdreadonly::scan_firmware_catalog(&catalog, options);
+        options.preferred_path = nullptr;
+        state = sd_firmware_browser_ui::initial_state(view, state.selection);
+        sd_firmware_browser_ui::restore_path(&state, view, path);
+    };
     sd_firmware_browser_ui::restore_path(&state, view, preferred_path);
     ui::wait_released();
     for (;;) {
-        sd_firmware_browser_ui::draw_browser("SD Firmware", view, state,
-                                             {"BACK", "DETAILS", "OPEN"},
-                                             "No FWSC packages");
+        sd_firmware_browser_ui::draw_browser(view.favourites_only ? "Favourites" : "SD Firmware",
+                                             view, state,
+                                             {"BACK", "OPTIONS", "OPEN"},
+                                             view.favourites_only ? "No favourites" : "No FWSC packages");
         for (;;) {
             const int key = ui::read_navigation_key();
             if (!key) { delay(15); continue; }
+            using namespace sd_firmware_browser_ui;
+            const auto *current = entry(view, state.selection);
+            if (key == 'i') {
+                help_ui::run({"SD Firmware", "F: Favourite / Unfavourite.\n"
+                    "5: Options, File Details and Favourites Only / Show All.\n"
+                    "6: Open selected firmware."});
+                ui::wait_released();
+                break;
+            }
+            if (key == '5' || key == 'f' || key == 'F') {
+                const OptionAction action = key == '5'
+                    ? show_options(current != nullptr, current && is_favourite(view, *current),
+                                   view.favourites_only)
+                    : OPTION_FAVOURITE;
+                char path[sdreadonly::MAX_CATALOG_PATH] = {};
+                if (current) snprintf(path, sizeof path, "%s", current->path);
+                ui::wait_released();
+                if (action == OPTION_DETAILS && current) {
+                    if (show_file_details(*current, "File Details", true)) rescan(path);
+                } else if (action == OPTION_FAVOURITE && current) {
+                    if (toggle_favourite(favourites.get(), backend, *current) && view.favourites_only)
+                        rescan(path);
+                } else if (action == OPTION_FILTER) {
+                    if (!favourites) favourite_error("Favourite storage unavailable.");
+                    else {
+                        view.favourites_only = !view.favourites_only;
+                        rescan(path);
+                    }
+                }
+                ui::wait_released();
+                break;
+            }
             uint16_t selection = 0;
             const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
                 &state, view, contextual_ui::map_key(key), &selection);
             if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) break;
             if (effect == sd_firmware_browser_ui::EFFECT_BACK) return false;
-            if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) {
-                if (sd_firmware_browser_ui::show_file_details(catalog.entry(selection), "File Details", true)) {
-                    sdreadonly::scan_firmware_catalog(&catalog, options);
-                    state = sd_firmware_browser_ui::initial_state(view, state.selection);
-                }
-                ui::wait_released();
-                break;
-            }
             if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {
                 *selected = catalog.entry(selection);
                 return true;

@@ -4,6 +4,7 @@
 
 #include "contextual_ui.h"
 #include "sd_readonly_core.h"
+#include "firmware_favourites.h"
 
 namespace sd_firmware_browser_ui {
 
@@ -31,7 +32,18 @@ struct State {
 struct CatalogView {
     const sdreadonly::FirmwareCatalog *catalog = nullptr;
     sdreadonly::FilterMask filters = sdreadonly::FILTER_INSPECTOR;
+    const firmware_favourites::Store *favourites = nullptr;
+    bool favourites_only = false;
 };
+
+enum OptionAction : uint8_t {
+    OPTION_CANCEL, OPTION_DETAILS, OPTION_FAVOURITE, OPTION_FILTER
+};
+
+uint8_t option_count(bool has_selected);
+OptionAction option_action(uint8_t index, bool has_selected);
+const char *option_label(OptionAction action, bool starred, bool favourites_only);
+bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry);
 
 enum DetailEffect : uint8_t {
     DETAIL_EFFECT_NONE = 0,
@@ -70,6 +82,7 @@ const char *source_directory_name(uint8_t root_index);
 void format_file_size(uint32_t bytes, char *output, size_t output_size);
 
 #ifdef ARDUINO
+OptionAction show_options(bool has_selected, bool starred, bool favourites_only);
 void draw_browser(const char *title, const CatalogView &view, const State &state,
                   const contextual_ui::Actions &actions, const char *empty_message);
 // True requests a fresh SD scan after a deletion attempt. Default is read-only.

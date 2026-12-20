@@ -125,6 +125,29 @@ bool restore_path(State *state, const CatalogView &view, const char *path, uint8
     return restored;
 }
 
+uint8_t option_count(bool has_selected) { return has_selected ? 3 : 1; }
+
+OptionAction option_action(uint8_t index, bool has_selected) {
+    if (!has_selected) return index == 0 ? OPTION_FILTER : OPTION_CANCEL;
+    if (index == 0) return OPTION_DETAILS;
+    if (index == 1) return OPTION_FAVOURITE;
+    if (index == 2) return OPTION_FILTER;
+    return OPTION_CANCEL;
+}
+
+const char *option_label(OptionAction action, bool starred, bool favourites_only) {
+    switch (action) {
+        case OPTION_DETAILS: return "File Details";
+        case OPTION_FAVOURITE: return starred ? "Unfavourite" : "Favourite";
+        case OPTION_FILTER: return favourites_only ? "Show All" : "Favourites Only";
+        default: return "";
+    }
+}
+
+bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {
+    return view.favourites && view.favourites->has(entry);
+}
+
 uint16_t maximum_detail_scroll(uint16_t line_count) {
     return line_count > DETAIL_VISIBLE_LINES ? line_count - DETAIL_VISIBLE_LINES : 0;
 }
@@ -190,6 +213,33 @@ void format_file_size(uint32_t bytes, char *output, size_t output_size) {
 
 namespace sd_firmware_browser_ui {
 
+OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {
+    const uint8_t count = option_count(has_selected);
+    State state = initial_state(count);
+    ui::wait_released();
+    for (;;) {
+        lcd.startWrite();
+        lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
+        ui_present::instrument_header("SD Options");
+        for (uint8_t row = 0; row < count; ++row)
+            ui_present::list_row(LIST_X, LIST_Y + row * (ROW_HEIGHT + ROW_GAP),
+                                 ROW_WIDTH, ROW_HEIGHT,
+                                 option_label(option_action(row, has_selected), starred, favourites_only),
+                                 row == state.selection);
+        ui_present::instrument_action_bar({"BACK", nullptr, "SELECT"});
+        lcd.endWrite();
+        for (;;) {
+            const int key = ui::read_navigation_key();
+            if (!key) { delay(15); continue; }
+            uint16_t selection = 0;
+            const Effect effect = transition(&state, count, contextual_ui::map_key(key), &selection);
+            if (effect == EFFECT_REDRAW) break;
+            if (effect == EFFECT_BACK) return OPTION_CANCEL;
+            if (effect == EFFECT_SELECT) return option_action(selection, has_selected);
+        }
+    }
+}
+
 void draw_browser(const char *title, const CatalogView &view, const State &state,
                   const contextual_ui::Actions &actions, const char *empty_message) {
     const uint16_t count = item_count(view);
@@ -203,7 +253,8 @@ void draw_browser(const char *title, const CatalogView &view, const State &state
         ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 48,
                                 empty_message ? empty_message : "No matching files",
                                 ui_present::COLOR_PALE_ORANGE, ui_present::COLOR_DARK_TEAL);
-        ui_present::instrument_body_line(78, "Extensions are browsing hints only",
+        ui_present::instrument_body_line(78, view.favourites_only ? "5: Options / Show All" :
+                                         "Extensions are browsing hints only",
                                          ui_present::COLOR_PALE_TEAL);
     } else {
         for (uint8_t row = 0; row < VISIBLE_ROWS; ++row) {
@@ -212,7 +263,8 @@ void draw_browser(const char *title, const CatalogView &view, const State &state
             if (!candidate) break;
             const int y = LIST_Y + row * (ROW_HEIGHT + ROW_GAP);
             ui_present::list_row(LIST_X, y, ROW_WIDTH, ROW_HEIGHT, candidate->name,
-                                 item == state.selection, ui_present::ICON_FIRMWARE);
+                                 item == state.selection, is_favourite(view, *candidate)
+                                     ? ui_present::ICON_FAVOURITE : ui_present::ICON_FIRMWARE);
         }
         if (state.first_visible > 0)
             lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);

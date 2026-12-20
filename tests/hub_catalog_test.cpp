@@ -73,7 +73,7 @@ bool build_fixture_hub3(std::vector<uint8_t> *image,
                         std::vector<hub_catalog::HubRecord> *records,
                         std::vector<uint8_t> *strings) {
     if (!image || !records || !strings) return false;
-    std::ifstream input("/tmp/fwh-catalog.json");
+    std::ifstream input("tests/fixtures/fwh-catalog.json");
     if (!input.good()) return false;
     hub_catalog::Parser parser;
     parser.reset();
@@ -489,7 +489,7 @@ bool complete_december_catalogue_structure() {
     };
     static constexpr uint8_t ALL_EXTERNAL_FIELDS = 0x3F;
 
-    std::ifstream input("/tmp/fwh-catalog.json");
+    std::ifstream input("tests/fixtures/fwh-catalog.json");
     CHECK(input.good());
     hub_catalog::Parser parser;
     parser.reset();

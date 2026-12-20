@@ -78,7 +78,7 @@ Includes: `stdint.h`, `stddef.h`, `stdio.h`, `time.h`, `limits`, `system_time.h`
 - L65: `struct tm local = {};`
 - L83: `inline void format_wait(uint32_t seconds, char *output, size_t size) {`
 
-### `src/sd_firmware_browser_ui.cpp` (293 lines)
+### `src/sd_firmware_browser_ui.cpp` (345 lines)
 Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
 - L6: `namespace sd_firmware_browser_ui {`
 - L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
@@ -90,28 +90,38 @@ Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspe
 - L91: `State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {`
 - L104: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
 - L108: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
-- L128: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L151: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
-- L158: `const char *source_directory_name(uint8_t root_index) {`
-- L163: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L191: `namespace sd_firmware_browser_ui {`
-- L226: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
+- L130: `OptionAction option_action(uint8_t index, bool has_selected) {`
+- L138: `const char *option_label(OptionAction action, bool starred, bool favourites_only) {`
+- L147: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
+- L151: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L174: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L181: `const char *source_directory_name(uint8_t root_index) {`
+- L186: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L214: `namespace sd_firmware_browser_ui {`
+- L216: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
+- L278: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
 
-### `src/sd_firmware_browser_ui.h` (80 lines)
-Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`
-- L8: `namespace sd_firmware_browser_ui {`
-- L18: `enum Effect : uint8_t {`
-- L26: `struct State {`
-- L31: `struct CatalogView {`
-- L36: `enum DetailEffect : uint8_t {`
-- L43: `struct DetailState {`
-- L53: `uint16_t item_count(const CatalogView &view);`
-- L54: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
-- L55: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
-- L67: `uint16_t maximum_detail_scroll(uint16_t line_count);`
-- L68: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
-- L69: `const char *source_directory_name(uint8_t root_index);`
-- L70: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+### `src/sd_firmware_browser_ui.h` (93 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`, `firmware_favourites.h`
+- L9: `namespace sd_firmware_browser_ui {`
+- L19: `enum Effect : uint8_t {`
+- L27: `struct State {`
+- L32: `struct CatalogView {`
+- L39: `enum OptionAction : uint8_t {`
+- L43: `uint8_t option_count(bool has_selected);`
+- L44: `OptionAction option_action(uint8_t index, bool has_selected);`
+- L45: `const char *option_label(OptionAction action, bool starred, bool favourites_only);`
+- L46: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry);`
+- L48: `enum DetailEffect : uint8_t {`
+- L55: `struct DetailState {`
+- L65: `uint16_t item_count(const CatalogView &view);`
+- L66: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
+- L67: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
+- L79: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L80: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L81: `const char *source_directory_name(uint8_t root_index);`
+- L82: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+- L85: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only);`
 
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`
@@ -138,7 +148,7 @@ Includes: `SD.h`, `inspection_service.h`, `sd_readonly_core.h`
 - L37: `class SdFileStream final : public BasicSdFileStream<ArduinoReadOnlyFilesystem> {`
 - L43: `void scan_firmware_catalog(FirmwareCatalog *catalog, const CatalogOptions &options = CatalogOptions{});`
 
-### `src/sd_readonly_core.h` (386 lines)
+### `src/sd_readonly_core.h` (391 lines)
 Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L13: `namespace sdreadonly {`
 - L15: `using CancelCallback = bool (*)(void *context);`
@@ -161,15 +171,15 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L173: `struct CatalogEntry {`
 - L181: `struct CatalogReport {`
 - L195: `struct CatalogOptions {`
-- L210: `class FirmwareCatalog {`
-- L212: `void clear() {`
-- L226: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
-- L245: `struct ScanContext {`
-- L252: `static void increment(uint16_t &value) {`
-- L256: `static bool ends_with_ci(const char *value, const char *suffix) {`
-- L268: `static ExtensionHint extension_hint(const char *name) {`
-- L275: `static const char *base_name(const char *name) {`
-- L280: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
+- L213: `class FirmwareCatalog {`
+- L215: `void clear() {`
+- L229: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
+- L248: `struct ScanContext {`
+- L255: `static void increment(uint16_t &value) {`
+- L259: `static bool ends_with_ci(const char *value, const char *suffix) {`
+- L271: `static ExtensionHint extension_hint(const char *name) {`
+- L278: `static const char *base_name(const char *name) {`
+- L283: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
 ### `tests/hub_catalog_test.cpp` (1272 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
@@ -217,7 +227,7 @@ Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initi
 - L199: `void run(const char *name, bool (*test)()) {`
 - L205: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (455 lines)
+### `tests/sd_readonly_test.cpp` (580 lines)
 Includes: `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`
 - L17: `struct FakeFileRecord {`
 - L26: `struct FakeFilesystem {`

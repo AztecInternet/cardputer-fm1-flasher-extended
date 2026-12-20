@@ -52,7 +52,7 @@ bool visual_constants_fit_screen() {
 bool action_labels_fit_without_shrinking() {
     static const char *const LABELS[] = {
         "BACK", "NEXT", "SELECT", "DETAILS", "INSTALL", "RESCUE", "RETRY", "CANCEL", "SCAN",
-        "SAVE", "HELP", "MENU", "DONE", "EXIT", "SD CARD", "HUB", "LOG", "INSPECT",
+        "SAVE", "HELP", "MENU", "DONE", "EXIT", "SD CARD", "HUB", "LOG", "INSPECT", "OPTIONS",
     };
     for (const char *label : LABELS) {
         CHECK(strlen(label) <= 7);
@@ -323,6 +323,29 @@ bool firmware_delete_selected_version_only() {
     return true;
 }
 
+bool sd_favourite_options() {
+    using namespace sd_firmware_browser_ui;
+    CHECK(option_count(true) == 3 && option_count(false) == 1);
+    CHECK(option_action(0, true) == OPTION_DETAILS);
+    CHECK(option_action(1, true) == OPTION_FAVOURITE);
+    CHECK(option_action(2, true) == OPTION_FILTER);
+    CHECK(option_action(0, false) == OPTION_FILTER);
+    CHECK(option_action(1, false) == OPTION_CANCEL);
+    CHECK(strcmp(option_label(OPTION_FAVOURITE, false, false), "Favourite") == 0);
+    CHECK(strcmp(option_label(OPTION_FAVOURITE, true, false), "Unfavourite") == 0);
+    CHECK(strcmp(option_label(OPTION_FILTER, false, false), "Favourites Only") == 0);
+    CHECK(strcmp(option_label(OPTION_FILTER, false, true), "Show All") == 0);
+    for (int starred = 0; starred < 2; ++starred) {
+        for (uint8_t row = 0; row < option_count(true); ++row) {
+            CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18,
+                       option_label(option_action(row, true), starred, starred), 0) <= ROW_WIDTH - 10);
+        }
+    }
+    CHECK(LIST_Y + VISIBLE_ROWS * (ROW_HEIGHT + ROW_GAP) <= contextual_ui::ACTION_Y);
+    CHECK(contextual_ui::map_key('f') == contextual_ui::INPUT_NONE);
+    return true;
+}
+
 bool navigation_never_dispatches() {
     home_ui::State home = home_ui::initial_state(1);
     uint8_t action = 77;
@@ -354,6 +377,7 @@ int main() {
     run_test("file details navigation is read only", file_details_navigation_is_read_only);
     run_test("firmware delete confirmation and scope", firmware_delete_confirmation_and_scope);
     run_test("firmware delete selected version only", firmware_delete_selected_version_only);
+    run_test("SD favourite options and geometry", sd_favourite_options);
     run_test("navigation never dispatches", navigation_never_dispatches);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;

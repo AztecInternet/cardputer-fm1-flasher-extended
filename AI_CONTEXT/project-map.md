@@ -4,7 +4,7 @@ Navigation index only; verify in source.
 
 - `src/advanced.cpp` — 1102 lines
 - `src/advanced.h` — 7 lines
-- `src/advanced_ui.cpp` — 303 lines
+- `src/advanced_ui.cpp` — 308 lines
 - `src/advanced_ui.h` — 82 lines
 - `src/artifact.cpp` — 213 lines
 - `src/artifact.h` — 113 lines
@@ -36,6 +36,8 @@ Navigation index only; verify in source.
 - `src/firmware_delete.cpp` — 108 lines
 - `src/firmware_delete.h` — 59 lines
 - `src/firmware_dispatch.h` — 34 lines
+- `src/firmware_favourites.h` — 105 lines
+- `src/firmware_favourites_nvs.h` — 44 lines
 - `src/firmware_identity.cpp` — 127 lines
 - `src/firmware_identity.h` — 61 lines
 - `src/firmware_identity_store.cpp` — 96 lines
@@ -48,7 +50,7 @@ Navigation index only; verify in source.
 - `src/fm1_fwsc_package.h` — 98 lines
 - `src/fm1_installation_evidence.cpp` — 65 lines
 - `src/fm1_installation_evidence.h` — 59 lines
-- `src/fm1_installation_ui.cpp` — 1151 lines
+- `src/fm1_installation_ui.cpp` — 1236 lines
 - `src/fm1_installation_ui.h` — 19 lines
 - `src/fm1_loader_classifier.h` — 147 lines
 - `src/fm1_ota_preflight.cpp` — 227 lines
@@ -136,11 +138,11 @@ Navigation index only; verify in source.
 - `src/rescue_ui.cpp` — 22 lines
 - `src/rescue_ui.h` — 20 lines
 - `src/sd.cpp` — 47 lines
-- `src/sd_firmware_browser_ui.cpp` — 293 lines
-- `src/sd_firmware_browser_ui.h` — 80 lines
+- `src/sd_firmware_browser_ui.cpp` — 345 lines
+- `src/sd_firmware_browser_ui.h` — 93 lines
 - `src/sd_readonly.cpp` — 126 lines
 - `src/sd_readonly.h` — 51 lines
-- `src/sd_readonly_core.h` — 386 lines
+- `src/sd_readonly_core.h` — 391 lines
 - `src/sdcard.h` — 24 lines
 - `src/search_ui.cpp` — 40 lines
 - `src/search_ui.h` — 25 lines
@@ -153,8 +155,8 @@ Navigation index only; verify in source.
 - `src/ui.h` — 65 lines
 - `src/ui_key_repeat.h` — 45 lines
 - `src/ui_keys.h` — 23 lines
-- `src/ui_presentation.cpp` — 306 lines
-- `src/ui_presentation.h` — 80 lines
+- `src/ui_presentation.cpp` — 319 lines
+- `src/ui_presentation.h` — 81 lines
 - `src/ui_typography.cpp` — 193 lines
 - `src/ui_typography.h` — 72 lines
 - `src/usbkey.cpp` — 420 lines
@@ -165,7 +167,7 @@ Navigation index only; verify in source.
 - `src/writer.cpp` — 201 lines
 - `src/writer.h` — 58 lines
 - `src/writer_policy.cpp` — 13 lines
-- `tests/advanced_ui_test.cpp` — 395 lines
+- `tests/advanced_ui_test.cpp` — 398 lines
 - `tests/artifact_test.cpp` — 385 lines
 - `tests/backup_metadata_test.cpp` — 152 lines
 - `tests/backup_recovery_ui_test.cpp` — 205 lines
@@ -183,7 +185,7 @@ Navigation index only; verify in source.
 - `tests/fm1pkg_writer_source_test.cpp` — 211 lines
 - `tests/fw_file_test.cpp` — 535 lines
 - `tests/help_ui_test.cpp` — 215 lines
-- `tests/home_ui_test.cpp` — 360 lines
+- `tests/home_ui_test.cpp` — 384 lines
 - `tests/hub_catalog_test.cpp` — 1272 lines
 - `tests/hub_catalog_update_test.cpp` — 214 lines
 - `tests/hub_release_test.cpp` — 81 lines
@@ -202,6 +204,6 @@ Navigation index only; verify in source.
 - `tests/recipe_test.cpp` — 387 lines
 - `tests/recognition_test.cpp` — 377 lines
 - `tests/rescue_ui_test.cpp` — 123 lines
-- `tests/sd_readonly_test.cpp` — 455 lines
+- `tests/sd_readonly_test.cpp` — 580 lines
 - `tests/system_time_test.cpp` — 54 lines
 - `tests/ui_key_repeat_test.cpp` — 109 lines

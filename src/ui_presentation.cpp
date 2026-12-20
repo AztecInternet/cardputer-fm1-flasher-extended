@@ -74,6 +74,19 @@ static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {
             lcd.drawFastHLine(x + 12, y + 4, 2, color);
             lcd.drawFastHLine(x + 12, y + 9, 2, color);
             break;
+        case ICON_FAVOURITE: {
+            // Solid five-point star in the same 14-pixel cell as the chip.
+            static constexpr uint8_t START[] = {6, 6, 5, 5, 0, 1, 2, 3, 3, 2, 2, 2, 2};
+            static constexpr uint8_t WIDTH[] = {2, 2, 4, 4, 14, 12, 10, 8, 8, 10, 4, 3, 1};
+            for (uint8_t row = 0; row < 13; ++row) {
+                if (row < 10) lcd.drawFastHLine(x + START[row], y + row, WIDTH[row], color);
+                else {
+                    lcd.drawFastHLine(x + START[row], y + row, WIDTH[row], color);
+                    lcd.drawFastHLine(x + 14 - START[row] - WIDTH[row], y + row, WIDTH[row], color);
+                }
+            }
+            break;
+        }
         default:
             break;
     }

@@ -2,7 +2,7 @@
 
 Navigation index only; source files are authoritative.
 
-### `tests/advanced_ui_test.cpp` (395 lines)
+### `tests/advanced_ui_test.cpp` (398 lines)
 Includes: `advanced_ui.h`, `development_build.h`, `contextual_ui.h`, `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typography.h`, `stdio.h`, `string.h`
 - L29: `struct has_execute : std::false_type {};`
 - L31: `struct has_execute<T, std::void_t<decltype(&T::execute)>> : std::true_type {};`
@@ -19,9 +19,9 @@ Includes: `advanced_ui.h`, `development_build.h`, `contextual_ui.h`, `help_ui.h`
 - L266: `bool exit_and_no_accidental_dispatch() {`
 - L284: `bool measured_text_fit() {`
 - L306: `bool credits_and_licence_documents() {`
-- L358: `bool home_help_regression() {`
-- L367: `void run_test(const char *name, bool (*test)()) {`
-- L379: `int main() {`
+- L361: `bool home_help_regression() {`
+- L370: `void run_test(const char *name, bool (*test)()) {`
+- L382: `int main() {`
 
 ### `tests/artifact_test.cpp` (385 lines)
 Includes: `artifact.h`, `stdint.h`, `stdio.h`, `string.h`, `limits`, `string`, `vector`
@@ -326,7 +326,7 @@ Includes: `help_ui.h`, `home_ui.h`, `inspector_fonts.h`, `ui_keys.h`, `ui_typogr
 - L189: `void run_test(const char *name, bool (*test)()) {`
 - L201: `int main() {`
 
-### `tests/home_ui_test.cpp` (360 lines)
+### `tests/home_ui_test.cpp` (384 lines)
 Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build.h`, `firmware_source_ui.h`, `firmware_delete.h`, `home_ui.h`, `inspector_fonts.h`, `sd_firmware_browser_ui.h`, `ui_keys.h`
 - L25: `bool visual_constants_fit_screen() {`
 - L52: `bool action_labels_fit_without_shrinking() {`
@@ -342,9 +342,10 @@ Includes: `contextual_ui.h`, `battery_ui.h`, `branding_ui.h`, `development_build
 - L283: `struct Storage {`
 - L292: `bool matches(const char *path, uint32_t size) {`
 - L297: `bool remove(const char *path) {`
-- L326: `bool navigation_never_dispatches() {`
-- L338: `void run_test(const char *name, bool (*test)()) {`
-- L345: `int main() {`
+- L326: `bool sd_favourite_options() {`
+- L349: `bool navigation_never_dispatches() {`
+- L361: `void run_test(const char *name, bool (*test)()) {`
+- L368: `int main() {`
 
 ### `tests/hub_catalog_test.cpp` (1272 lines)
 Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
@@ -748,7 +749,7 @@ Includes: `contextual_ui.h`, `help_ui.h`, `inspector_fonts.h`, `rescue_ui.h`, `u
 - L104: `void run_test(const char *name, bool (*test)()) {`
 - L116: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (455 lines)
+### `tests/sd_readonly_test.cpp` (580 lines)
 Includes: `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`, `utility`
 - L17: `struct FakeFileRecord {`
 - L26: `struct FakeFilesystem {`

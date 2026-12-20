@@ -320,6 +320,9 @@ bool credits_and_licence_documents() {
             CHECK(inherited != nullptr);
             CHECK(strstr(inherited, "Copyright (c) 2026 Julius Vitkauskas") != nullptr);
             CHECK(strstr(inherited, "Copyright (c) 2023 Andrey Grigoryev") != nullptr);
+            CHECK(strstr(topic.body, "Copyright (c) 2005-2013 Arduino Team") != nullptr);
+            CHECK(strstr(topic.body, "LGPL-2.1-or-later") != nullptr);
+            CHECK(strstr(topic.body, "LICENSES/Arduino/Arduino-ESP32-LGPL-2.1.md") != nullptr);
         }
         help_ui::WrappedDocument wrapped;
         CHECK(help_ui::wrap_document(inspector_fonts::BarlowMedium18, topic.body, help_ui::BODY_WIDTH, &wrapped));

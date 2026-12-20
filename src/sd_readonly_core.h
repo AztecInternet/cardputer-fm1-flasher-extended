@@ -205,6 +205,9 @@ struct CatalogOptions {
     // A retry can keep one exact, otherwise eligible file in the bounded list.
     // Never bypass directory, extension, size or paging filters.
     const char *preferred_path = nullptr;
+    // Optional read-only eligibility predicate, applied before bounded retention.
+    bool (*include_entry)(void *, const CatalogEntry &) = nullptr;
+    void *include_context = nullptr;
 };
 
 class FirmwareCatalog {
@@ -339,6 +342,8 @@ private:
         candidate.size = static_cast<uint32_t>(source.size);
         candidate.extension = extension;
         candidate.root_index = context.root_index;
+        if (context.options->include_entry &&
+            !context.options->include_entry(context.options->include_context, candidate)) return;
 
         for (uint16_t i = 0; i < count_; ++i) {
             if (strcmp(entries_[i].path, candidate.path) == 0) {

@@ -10,7 +10,7 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r22`.
+- Current implemented development source: `9.0.0-r25`.
 - `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
 - This revision corrects version-encoded community FWSC classification while
   retaining the existing creator-origin acquisition, package validation and
@@ -33,6 +33,39 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
+
+### Task 9.0.0-r25 — SD firmware favourites
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- SD FWSC browser: F toggles favourites; Options provides File Details,
+  Favourite/Unfavourite and Favourites Only/Show All, including empty-filter recovery.
+- Filled star replaces the chip in the existing icon cell and uses the row foreground.
+- Up to 32 records in separate Cardputer NVS storage; path and size are browsing
+  hints, SHA-256 is recorded when saving. No identity or installation authority
+  follows from favourite status. No automatic rename or cross-catalogue matching.
+- Filter before the existing catalogue capacity limit; default browsing remains
+  unchanged. Missing files are not displayed; each new browser starts unfiltered.
+- Firmware Hub favourites and category icons are deferred to separate tasks.
+  Preserve Inspector, BIN browsing, file deletion and all installation gates.
+
+### Task 9.0.0-r24 — Permanent catalogue test fixture
+
+- Retain the verified 13 December catalogue in tests/fixtures.
+- Remove dependence on temporary macOS files.
+- No firmware functionality changes.
+
+### Task 9.0.0-r23 — Arduino copyright notice
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Add the verified Arduino Team copyright, LGPL-2.1-or-later identifier and
+  reference to the full LGPL licence in the release downloads to the existing
+  Licence & Copyright document. Preserve all existing attribution and MIT terms.
+- Retain the existing document viewer, typography, navigation and installer.
+  Extend the existing notice and full-document wrapping regression.
+- Release packaging, remaining SDK notices and corresponding-source/rebuild
+  validation remain separate distribution checks.
 
 ### Task 9.0.0-r22 — Copyright presentation correction
 
