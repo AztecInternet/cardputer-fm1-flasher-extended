@@ -1,6 +1,8 @@
+#include "firmware_category_ui.h"
 #include "favourite_digest_cache.h"
 #include "sd_readonly_core.h"
 #include "sd_firmware_browser_ui.h"
+#include "sd_session_index.h"
 #include "firmware_catalog_owner.h"
 
 #include <stdint.h>
@@ -66,6 +68,7 @@ struct FakeFilesystem {
     std::vector<Directory> directories;
     unsigned open_read_calls = 0;
     unsigned mutation_calls = 0;
+    unsigned directory_scan_calls = 0;
 
     bool open_read(const char *path, File *out) {
         ++open_read_calls;
@@ -80,6 +83,7 @@ struct FakeFilesystem {
     }
 
     sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {
+        ++directory_scan_calls;
         for (const auto &directory : directories) {
             if (directory.path != path) continue;
             if (directory.status != sdreadonly::DirectoryStatus::OK) return directory.status;
@@ -363,6 +367,260 @@ bool catalog_bounded_forward_and_reverse_pages() {
     return true;
 }
 
+bool installer_pages_scroll(bool indexed) {
+    using namespace sdreadonly;
+    using namespace sd_firmware_browser_ui;
+    using namespace contextual_ui;
+    FakeFilesystem fs;
+    const char *roots[] = {"/fm1/firmware", "/", "/fm1"};
+    for (const char *path : roots) {
+        std::vector<FakeFilesystem::ListedEntry> entries;
+        for (int i = 34; i >= 0; --i) {
+            char name[24];
+            snprintf(name, sizeof name, "package-%02d.fwsc", i);
+            entries.push_back({name, 1});
+            snprintf(name, sizeof name, "backup-%02d.bin", i);
+            entries.push_back({name, 1});
+        }
+        entries.push_back({".hidden.fwsc", 1});
+        entries.push_back({"too-large.fwsc", 3u * 1024u * 1024u});
+        fs.directories.push_back(root(path, std::move(entries)));
+    }
+    FirmwareCatalog catalog;
+    for (const auto filter : {FILTER_FWSC, FILTER_BIN}) {
+        CatalogOptions options;
+        options.filters = filter;
+        options.maximum_size = filter == FILTER_FWSC ? 2u * 1024u * 1024u : UINT32_MAX;
+        CatalogPage page;
+        SessionIndex index;
+        const unsigned initial_scans = fs.directory_scan_calls;
+        const auto live = [&](const CatalogOptions &o) { catalog.scan(fs, o); };
+        const auto scan = [&](const CatalogOptions &o) {
+            if (!indexed) live(o);
+            else if (index.ready() || index.capture(catalog, o, live))
+                index.load_page(catalog, o);
+        };
+        const CatalogView view{&catalog, filter, nullptr, false, nullptr, &page,
+                               indexed ? &index : nullptr};
+        std::vector<std::string> expected;
+        for (const char *path : roots) {
+            for (int i = 0; i < 35; ++i) {
+                char name[24];
+                snprintf(name, sizeof name, filter == FILTER_FWSC
+                         ? "package-%02d.fwsc" : "backup-%02d.bin", i);
+                expected.push_back(std::string(path) + (strcmp(path, "/") == 0 ? "" : "/") + name);
+            }
+        }
+        std::sort(expected.begin(), expected.end());
+        page.first(catalog, options, scan);
+        CHECK(!page.has_previous() && page.has_next() && catalog.count() == 48);
+        State state = initial_state(view);
+        CHECK(transition(&state, view, INPUT_UP) == EFFECT_NONE);
+        size_t visited = 0;
+        for (;;) {
+            CHECK(selection_visible(state, view));
+            CHECK(visited < expected.size());
+            if (indexed) {
+                char displayed[16], wanted[32];
+                format_position(view, state, displayed, sizeof displayed);
+                snprintf(wanted, sizeof wanted, "%u/%u", static_cast<unsigned>(visited + 1),
+                         static_cast<unsigned>(expected.size()));
+                CHECK(strcmp(displayed, wanted) == 0);
+            }
+            uint16_t selected = UINT16_MAX;
+            CHECK(transition(&state, view, INPUT_SELECT, &selected) == EFFECT_SELECT);
+            CHECK(expected[visited++] == catalog.entry(selected).path);
+            const Effect effect = transition(&state, view, INPUT_DOWN);
+            if (effect == EFFECT_NONE) break;
+            if (effect == EFFECT_NEXT_PAGE) {
+                CHECK(page.move(catalog, options, scan, false));
+                CHECK(page.has_previous() && catalog.count() <= MAX_CATALOG_ENTRIES);
+                state = initial_state(view);
+            } else CHECK(effect == EFFECT_REDRAW);
+        }
+        CHECK(visited == expected.size() && !page.has_next());
+        for (;;) {
+            CHECK(selection_visible(state, view));
+            CHECK(visited > 0);
+            uint16_t selected = UINT16_MAX;
+            CHECK(transition(&state, view, INPUT_ACTION_RIGHT, &selected) == EFFECT_SELECT);
+            CHECK(expected[--visited] == catalog.entry(selected).path);
+            const Effect effect = transition(&state, view, INPUT_LEFT);
+            if (effect == EFFECT_NONE) break;
+            if (effect == EFFECT_PREVIOUS_PAGE) {
+                CHECK(page.move(catalog, options, scan, true));
+                state = initial_state(view, catalog.count() - 1);
+            } else CHECK(effect == EFFECT_REDRAW);
+        }
+        CHECK(visited == 0 && !page.has_previous() && page.has_next());
+        if (indexed) {
+            CHECK(index.ready() && static_cast<size_t>(index.count()) == expected.size());
+            CHECK(fs.directory_scan_calls - initial_scans == 3);  // One visit per root.
+        }
+    }
+    CHECK(fs.open_read_calls == 0 && fs.mutation_calls == 0);
+    return true;
+}
+
+bool installer_pages_scroll_in_both_directions() { return installer_pages_scroll(false); }
+bool session_index_scrolls_without_sd_rescan() { return installer_pages_scroll(true); }
+
+bool session_index_metadata_and_invalidation() {
+    using namespace sdreadonly;
+    using namespace ui_present;
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (int i = 0; i < 97; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "package-%02d.fwsc", i);
+        entries.push_back({name, 1});
+    }
+    entries.push_back({"package-96.fwsc", 1});  // Exact duplicate must not consume an index slot.
+    fs.directories.push_back(root("/", std::move(entries)));
+    fs.directories.push_back(root("/fm1/firmware", {{"package-96.fwsc", 2}}));
+    FirmwareCatalog catalog;
+    CatalogOptions options;
+    options.filters = FILTER_FWSC;
+    CatalogPage page;
+    SessionIndex index;
+    bool favourites_only = false;
+    const auto live = [&](const CatalogOptions &o) { catalog.scan(fs, o); };
+    const auto scan = [&](const CatalogOptions &o) {
+        if (index.ready() || index.capture(catalog, o, live))
+            index.load_page(catalog, o, favourites_only);
+    };
+    page.first(catalog, options, scan, "/package-96.fwsc");
+    CHECK(index.ready() && index.count() == 98 && fs.directory_scan_calls == 3);
+    CHECK(catalog.count() && strcmp(catalog.entry(0).path, "/package-96.fwsc") == 0);
+    const uint16_t late = index.find(catalog.entry(0));
+    CHECK(late < index.count());
+    const auto selected = index.entry(late);
+    CHECK(selected.extension == EXTENSION_FWSC && selected.size == 1 && selected.root_index == 2);
+    index.observe_category("PACKAGE-96.FWSC", 1, ICON_SYNTH);
+    CHECK(index.category(late) == ICON_SYNTH);
+    for (uint16_t i = 0; i < index.count(); ++i)
+        if (index.entry(i).size == 2) CHECK(index.category(i) == ICON_CATEGORY_CHIP);
+    index.observe_category("package-96.fwsc", 1, ICON_DRUMS);
+    CHECK(index.category(late) == ICON_CATEGORY_CHIP);
+    index.set_favourite(late, true);
+    index.clear_categories();
+    CHECK(index.favourite(late) && index.category(late) == ICON_CATEGORY_CHIP);
+    favourites_only = true;
+    page.first(catalog, options, scan, selected.path);
+    CHECK(catalog.count() == 1 && !page.has_previous() && !page.has_next());
+    CHECK(strcmp(catalog.entry(0).path, selected.path) == 0 && fs.directory_scan_calls == 3);
+    const sd_firmware_browser_ui::CatalogView view{&catalog, options.filters, nullptr,
+                                                   true, nullptr, &page, &index};
+    char position[16];
+    sd_firmware_browser_ui::format_position(view, sd_firmware_browser_ui::initial_state(view),
+                                            position, sizeof position);
+    CHECK(strcmp(position, "1/1") == 0);
+    index.set_favourite(late, false);
+    page.refresh(catalog, options, scan);
+    CHECK(!catalog.count() && fs.directory_scan_calls == 3);
+    favourites_only = false;
+    page.first(catalog, options, scan, selected.path);
+    CHECK(catalog.count() == 1 && page.has_previous() && !page.has_next());
+    // A confirmed deletion invalidates the snapshot; a new real scan removes
+    // the row and the prior page is recovered using the existing anchor.
+    fs.directories[0].entries.resize(96);
+    index.invalidate();
+    CHECK(page.refresh(catalog, options, scan));
+    CHECK(index.ready() && index.count() == 97 && fs.directory_scan_calls == 6);
+    CHECK(index.find(selected) == index.count());
+    CHECK(strcmp(catalog.entry(catalog.count() - 1).path, "/package-95.fwsc") == 0);
+    CHECK(fs.open_read_calls == 0 && fs.mutation_calls == 0);
+    return true;
+}
+
+bool session_index_overflow_preserves_live_page() {
+    using namespace sdreadonly;
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (unsigned i = 0; i <= SessionIndex::CAPACITY; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "p-%03u.fwsc", i);
+        entries.push_back({name, i == SessionIndex::CAPACITY ? 2u : 1u});
+    }
+    fs.directories.push_back(root("/", std::move(entries)));
+    FirmwareCatalog catalog;
+    CatalogOptions options;
+    options.filters = FILTER_FWSC;
+    options.include_entry = [](void *, const CatalogEntry &entry) { return entry.size == 2; };
+    SessionIndex index;
+    const auto live = [&](const CatalogOptions &o) { catalog.scan(fs, o); };
+    CHECK(!index.capture(catalog, options, live) && !index.ready());
+    CHECK(catalog.count() == 1 && catalog.entry(0).size == 2 && fs.directory_scan_calls == 3);
+    CHECK(strcmp(catalog.entry(0).path, "/p-512.fwsc") == 0);
+
+    // Path-arena exhaustion is independent of the record limit.
+    fs.directories[0].entries.clear();
+    for (unsigned i = 0; i < 200; ++i) {
+        char suffix[16];
+        snprintf(suffix, sizeof suffix, "%03u.fwsc", i);
+        fs.directories[0].entries.push_back({std::string(84, 'x') + suffix, 1});
+    }
+    options.include_entry = nullptr;
+    CHECK(!index.capture(catalog, options, live) && !index.ready());
+    CHECK(catalog.count() == 48 && catalog.report().capacity_exhausted);
+    CHECK(fs.directory_scan_calls == 6 && fs.mutation_calls == 0);
+    return true;
+}
+
+bool installer_page_anchor_and_rescan_after_deletion() {
+    using namespace sdreadonly;
+    using namespace sd_firmware_browser_ui;
+    using namespace contextual_ui;
+    FakeFilesystem fs;
+    std::vector<FakeFilesystem::ListedEntry> entries;
+    for (int i = 0; i < 97; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "package-%02d.fwsc", i);
+        entries.push_back({name, 1});
+    }
+    fs.directories.push_back(root("/", std::move(entries)));
+    FirmwareCatalog catalog;
+    CatalogOptions options;
+    options.filters = FILTER_FWSC;
+    CatalogPage page;
+    const auto scan = [&](const CatalogOptions &o) { catalog.scan(fs, o); };
+    const CatalogView view{&catalog, options.filters, nullptr, false, nullptr, &page};
+    page.first(catalog, options, scan, "/package-96.fwsc");
+    CHECK(catalog.count() == 1 && page.has_previous() && !page.has_next());
+    State state = initial_state(view);
+    CHECK(restore_path(&state, view, "/package-96.fwsc"));
+    CHECK(transition(&state, view, INPUT_DOWN) == EFFECT_NONE);
+    CHECK(transition(&state, view, INPUT_UP) == EFFECT_PREVIOUS_PAGE);
+
+    // Removing the only item on a later page exposes its immediate predecessor.
+    fs.directories[0].entries.pop_back();
+    CHECK(page.refresh(catalog, options, scan));
+    CHECK(catalog.count() == 48 && page.has_previous() && !page.has_next());
+    state = initial_state(view, catalog.count() - 1);
+    CHECK(strcmp(entry(view, state.selection)->path, "/package-95.fwsc") == 0);
+
+    // Removing the first row of this page does not strand the later files.
+    fs.directories[0].entries.erase(fs.directories[0].entries.begin() + 48);
+    CHECK(!page.refresh(catalog, options, scan));
+    CHECK(catalog.count() == 47 && page.has_previous() && !page.has_next());
+    CHECK(restore_path(&state, view, "/package-95.fwsc"));
+    CHECK(strcmp(catalog.entry(0).path, "/package-49.fwsc") == 0);
+
+    // Missing retry paths do not silently select a similarly named file.
+    page.first(catalog, options, scan, "/package-96.fwsc");
+    CHECK(catalog.count() == 48 && !page.has_previous() && page.has_next());
+    CHECK(!restore_path(&state, view, "/package-96.fwsc"));
+    CHECK(strcmp(catalog.entry(0).path, "/package-00.fwsc") == 0);
+
+    // The last unvisited page can disappear while the first page is displayed.
+    fs.directories[0].entries.resize(48);
+    CHECK(!page.move(catalog, options, scan, false));
+    CHECK(catalog.count() == 48 && !page.has_previous() && !page.has_next());
+    state = initial_state(view, 47);
+    CHECK(transition(&state, view, INPUT_RIGHT) == EFFECT_NONE);
+    return true;
+}
+
 bool retry_path_is_retained_and_selected_without_opening() {
     FakeFilesystem fs;
     std::vector<FakeFilesystem::ListedEntry> entries;
@@ -601,7 +859,82 @@ bool favourites_filter_before_catalogue_capacity() {
     options.include_context = nullptr;
     catalog.scan(fs, options);
     CHECK(catalog.count() == 48);
+    // The page-aware installer can switch back to Show All while preserving a
+    // favourite beyond the first page. Non-favourites must not imply pages
+    // in the filtered view.
+    CHECK(store.add(backend, 55, late) == SAVED);
+    sdreadonly::CatalogPage page;
+    const auto scan = [&](const sdreadonly::CatalogOptions &o) { catalog.scan(fs, o); };
+    const sd_firmware_browser_ui::CatalogView paged_view{
+        &catalog, options.filters, nullptr, false, nullptr, &page};
+    options.include_entry = fixture_favourite;
+    options.include_context = &store;
+    page.first(catalog, options, scan, "/package-54.fwsc");
+    CHECK(catalog.count() == 1 && !page.has_previous() && !page.has_next());
+    CHECK(strcmp(catalog.entry(0).path, "/package-54.fwsc") == 0);
+    options.include_entry = nullptr;
+    options.include_context = nullptr;
+    page.first(catalog, options, scan, "/package-54.fwsc");
+    CHECK(catalog.count() == 1 && page.has_previous() && !page.has_next());
+    state = sd_firmware_browser_ui::initial_state(paged_view);
+    CHECK(sd_firmware_browser_ui::restore_path(&state, paged_view, "/package-54.fwsc"));
+    options.include_entry = fixture_favourite;
+    options.include_context = &store;
+    page.first(catalog, options, scan, "/package-54.fwsc");
+    CHECK(store.remove(backend, 55, late) == REMOVED);
+    CHECK(!page.refresh(catalog, options, scan));
+    CHECK(catalog.count() == 0 && !page.has_previous() && !page.has_next());
     CHECK(fs.open_read_calls == 0 && fs.mutation_calls == 0);
+    return true;
+}
+
+bool category_icons_fit_and_favourites_override() {
+    using namespace ui_present;
+    CHECK(firmware_category_ui::ICON_CELL == 14);
+    struct Kind { const char *name; ListIcon icon; };
+    const Kind kinds[] = {{"synth", ICON_SYNTH}, {"groove", ICON_GROOVEBOX},
+        {"drums", ICON_DRUMS}, {"tracker", ICON_TRACKER}, {"chords", ICON_CHORDS},
+        {"dev", ICON_TOOLS}, {"other", ICON_CATEGORY_CHIP}};
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+        CHECK(firmware_category_ui::kind_icon(kinds[i].name) == kinds[i].icon);
+        CHECK(firmware_category_ui::row_icon(kinds[i].icon, true) == ICON_FAVOURITE);
+        CHECK(firmware_category_ui::row_icon(kinds[i].icon, false) == kinds[i].icon);
+        const uint8_t *mask = firmware_category_ui::icon_mask(kinds[i].icon);
+        CHECK(mask);
+        bool solid = false, clear = false, antialiased = false;
+        for (uint8_t row = 0; row < 14; ++row) {
+            for (uint8_t col = 0; col < 14; ++col) {
+                const uint8_t alpha = firmware_category_ui::icon_coverage(mask, row, col);
+                solid |= alpha >= 12;
+                clear |= alpha == 0;
+                antialiased |= alpha > 0 && alpha < 15;
+            }
+        }
+        CHECK(solid && clear && antialiased);
+        CHECK(firmware_category_ui::icon_coverage(mask, 14, 0) == 0);
+        CHECK(firmware_category_ui::icon_coverage(mask, 0, 14) == 0);
+        for (size_t j = 0; j < i; ++j)
+            CHECK(memcmp(mask, firmware_category_ui::icon_mask(kinds[j].icon),
+                         firmware_category_ui::ICON_MASK_BYTES) != 0);
+    }
+    CHECK(firmware_category_ui::kind_icon("SYNTH") == ICON_SYNTH);
+    CHECK(firmware_category_ui::kind_icon("other") == ICON_CATEGORY_CHIP);
+    CHECK(firmware_category_ui::kind_icon(nullptr) == ICON_CATEGORY_CHIP);
+    CHECK(!firmware_category_ui::icon_mask(ICON_FAVOURITE));
+    FakeFilesystem fs;
+    fs.directories.push_back(root("/", {{"one.fwsc", 123, false, true}, {"two.fwsc", 456, false, true}}));
+    sdreadonly::FirmwareCatalog catalog;
+    catalog.scan(fs);
+    CHECK(catalog.count() == 2);
+    ListIcon icons[] = {ICON_SYNTH, ICON_DRUMS};
+    bool starred[] = {true, false};
+    const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC, starred, false, icons};
+    CHECK(sd_firmware_browser_ui::row_icon(view, catalog.entry(0)) == ICON_FAVOURITE);
+    CHECK(sd_firmware_browser_ui::row_icon(view, catalog.entry(1)) == ICON_DRUMS);
+    starred[0] = false;
+    CHECK(sd_firmware_browser_ui::row_icon(view, catalog.entry(0)) == ICON_SYNTH);
+    const sd_firmware_browser_ui::CatalogView inspector{&catalog, sdreadonly::FILTER_INSPECTOR};
+    CHECK(sd_firmware_browser_ui::row_icon(inspector, catalog.entry(0)) == ICON_FIRMWARE);
     return true;
 }
 
@@ -638,10 +971,16 @@ int main() {
     run("catalog duplicates sizes and long paths", catalog_duplicates_sizes_and_long_paths);
     run("catalog capacity ordering and rescan", catalog_capacity_order_and_rescan);
     run("catalog bounded forward and reverse pages", catalog_bounded_forward_and_reverse_pages);
+    run("both installers scroll across multiple bounded pages", installer_pages_scroll_in_both_directions);
+    run("session index scrolls both installers without SD rescans", session_index_scrolls_without_sd_rescan);
+    run("session index metadata, favourites and deletion invalidation", session_index_metadata_and_invalidation);
+    run("session index overflow preserves live fallback", session_index_overflow_preserves_live_page);
+    run("installer page anchors and deletion refresh", installer_page_anchor_and_rescan_after_deletion);
     run("favourite storage, reload, capacity and write failures", favourite_storage_and_failure);
     run("favourite digest cache lifetime and capacity", favourite_digest_cache_lifetime);
     run("Hub favourite candidate collisions", favourite_hub_candidate_collisions);
     run("favourites filter before catalogue capacity", favourites_filter_before_catalogue_capacity);
+    run("category icon bounds and favourite precedence", category_icons_fit_and_favourites_override);
     run("catalog owner supports scoped browser storage", catalog_owner_supports_scoped_browser_storage);
     run("retry path retained and selected without opening", retry_path_is_retained_and_selected_without_opening);
     printf("sizeof(CatalogEntry)=%zu sizeof(FirmwareCatalog)=%zu sizeof(TestStream)=%zu\n",

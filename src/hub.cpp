@@ -6,6 +6,8 @@
 #include <memory>
 #include <new>
 #include "firmware_favourites_nvs.h"
+#include "firmware_category_ui.h"
+#include "sd_category_hints.h"
 #include "catalogue_wait_ui.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -51,8 +53,8 @@ static constexpr const char *STRINGS_TEMP_PATH = "/fm1/hub_strings.tmp";
 static constexpr const char *WIFI_PATH = "/fm1/wifi.txt";
 static constexpr int MAX_ENTRIES = hub_catalog::MAX_ENTRIES;
 static constexpr int MAX_RAM_ENTRIES = hub_catalog::MAX_RAM_ENTRIES;
-static constexpr int GITHUB_GET_UNSAFE_REDIRECT = -1001;
-static constexpr int GITHUB_GET_REDIRECT_LIMIT = -1002;
+using hub_security::GITHUB_GET_UNSAFE_REDIRECT;
+using hub_security::GITHUB_GET_REDIRECT_LIMIT;
 
 using hub_catalog::Hub2Header;
 using hub_catalog::Hub3Header;
@@ -264,11 +266,31 @@ static void show_transfer_failure(HubTransferUi *state, const char *message) {
     update_transfer_screen(state, hub_ui::TRANSFER_FAILED, state->downloaded, state->total);
     if (message && message[0]) {
         lcd.startWrite();
-        lcd.fillRect(8, hub_ui::PROGRESS_VERSION_Y, 224,
-                     inspector_fonts::Barlow15.line_height, ui_present::COLOR_DARK_TEAL);
-        ui_present::fitted_text(inspector_fonts::Barlow15, 8, hub_ui::PROGRESS_VERSION_Y,
-                                224, message, ui_present::COLOR_WARNING,
-                                ui_present::COLOR_DARK_TEAL);
+        // Replace the version, activity and inactive progress bar with a
+        // measured error block. Retain the firmware name and Back footer.
+        lcd.fillRect(0, hub_ui::PROGRESS_VERSION_Y, contextual_ui::SCREEN_WIDTH,
+                     contextual_ui::ACTION_Y - hub_ui::PROGRESS_VERSION_Y,
+                     ui_present::COLOR_DARK_TEAL);
+        const auto &font = inspector_fonts::Barlow15;
+        constexpr int width = hub_ui::PROGRESS_FAILURE_WIDTH;
+        const uint16_t lines = hub_ui::wrapped_line_count(font, message, width);
+        int y = hub_ui::PROGRESS_VERSION_Y;
+        uint8_t rows = hub_ui::PROGRESS_FAILURE_ROWS;
+        if (lines < rows) {
+            const auto view = hub_ui::transfer_presentation(
+                state->kind, state->stage, state->downloaded, state->total);
+            ui_present::fitted_text(font, 8, y, width, view.activity,
+                                    ui_present::COLOR_WARNING, ui_present::COLOR_DARK_TEAL);
+            y += font.line_height;
+            --rows;
+        }
+        for (uint8_t i = 0; i < rows && i < lines; ++i) {
+            char line[hub_ui::WRAP_LINE_CHARS];
+            if (!hub_ui::wrapped_line_at(font, message, width, i, line, sizeof line)) break;
+            ui_present::fitted_text(font, 8, y, width, line,
+                                    ui_present::COLOR_WARNING, ui_present::COLOR_DARK_TEAL);
+            y += font.line_height;
+        }
         lcd.endWrite();
     }
 }
@@ -307,6 +329,12 @@ static bool ensure_ram_buf() {
 static void wifi_off() {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+}
+
+static void log_https_memory(const char *stage) {
+    ulog("TLS memory %s: %lu free, %lu largest", stage,
+         static_cast<unsigned long>(ESP.getFreeHeap()),
+         static_cast<unsigned long>(ESP.getMaxAllocHeap()));
 }
 
 static void log_https_error(const char *operation, int http_code,
@@ -1081,6 +1109,54 @@ static const char *usable_cache_path(CacheInfo *info = nullptr,
     }
     if (info) *info = backup;
     return INDEX_BACKUP_PATH;
+}
+
+bool read_sd_category_entries(void (*observe)(void *, const HubEntry &),
+                              void *observer_context,
+                              void (*service)(void *), void *context) {
+    if (!observe) return false;
+    const uint32_t generation = sd_mount_generation();
+    // Never call usable_cache_path: SD browsing must not repair or change
+    // Hub files, mount media again, or trigger network activity.
+    File file = SD.open(INDEX_PATH, FILE_READ);
+    CacheInfo cache;
+    if (!inspect_cache(file, &cache)) {
+        if (file) file.close();
+        return false;
+    }
+    static_assert(offsetof(HubRecord, entry) == 0, "Hub3 entries must start at record offset zero");
+    const size_t record_size = cache.format == CACHE_HUB3 ? sizeof(HubRecord) : sizeof(HubEntry);
+    const size_t header_size = cache.format == CACHE_HUB3 ? sizeof(Hub3Header) : sizeof(Hub2Header);
+    // Batch contiguous reads instead of hundreds of individual SD reads.
+    static constexpr uint8_t BATCH = 8;
+    std::unique_ptr<uint8_t[]> buffer(new (std::nothrow) uint8_t[BATCH * record_size]);
+    if (!buffer || !file.seek(header_size)) { file.close(); return false; }
+    bool ok = true;
+    for (uint32_t i = 0; ok && i < cache.count;) {
+        const uint32_t remaining = cache.count - i;
+        const uint32_t batch = remaining < BATCH ? remaining : BATCH;
+        const size_t bytes = batch * record_size;
+        if (file.read(buffer.get(), bytes) != bytes) { ok = false; break; }
+        for (uint32_t j = 0; j < batch; ++j) {
+            HubEntry entry{};
+            memcpy(&entry, buffer.get() + j * record_size, sizeof entry);
+            if (!valid_core_entry(entry)) { ok = false; break; }
+            observe(observer_context, entry);
+        }
+        i += batch;
+        if (service) service(context);
+        delay(0);
+    }
+    file.close();
+    return ok && sd_mount_generation() == generation;
+}
+
+bool read_sd_category_hints(firmware_category_ui::SdHints &hints,
+                            void (*service)(void *), void *context) {
+    return read_sd_category_entries(
+        [](void *opaque, const HubEntry &entry) {
+            static_cast<firmware_category_ui::SdHints *>(opaque)->observe(entry);
+        }, &hints, service, context);
 }
 
 static bool read_cache_entry(File &file, const CacheInfo &info, uint32_t index, HubEntry *entry) {
@@ -1931,7 +2007,8 @@ static void draw_category_menu(int sel) {
         char count[8];
         snprintf(count, sizeof count, "%d", cat_counts[i]);
         ui_present::instrument_tile(x, y, hub_ui::CATEGORY_TILE_WIDTH, hub_ui::CATEGORY_TILE_HEIGHT,
-                                    hub_ui::category_name(i), count, i == sel);
+                                    hub_ui::category_name(i), count, i == sel,
+                                    firmware_category_ui::tile_icon(i));
     }
 
     ui_present::instrument_action_bar(hub_ui::actions(hub_ui::CONTEXT_CATEGORIES));
@@ -2216,8 +2293,8 @@ static void draw_fw_browser(CatId cat, const hub_ui::ListState &state) {
         const int y = hub_ui::BROWSER_LIST_Y + i * (hub_ui::BROWSER_ROW_HEIGHT + hub_ui::BROWSER_ROW_GAP);
         const bool active = state.first_visible + i == state.selection;
         ui_present::list_row(5, y, 230, hub_ui::BROWSER_ROW_HEIGHT, e.name, active,
-                             hub_browse_index::favourite(browse_index[raw]) ? ui_present::ICON_FAVOURITE :
-                                 ui_present::ICON_EMPTY_CELL, hub_ui::browser_row_secondary(
+                             firmware_category_ui::row_icon(firmware_category_ui::kind_icon(e.kind),
+                                 hub_browse_index::favourite(browse_index[raw])), hub_ui::browser_row_secondary(
                                  e.kind, hub_browse_index::available(browse_index[raw]),
                                  hub_browse_index::on_sd(browse_index[raw])));
         if (!active) lcd.drawFastHLine(10, y + hub_ui::BROWSER_ROW_HEIGHT - 1, 220,
@@ -2301,8 +2378,8 @@ static int firmware_get(WiFiClientSecure &client, HTTPClient &http,
                                 : !hub_security::allowed_github_url(initial_url)))
         return HTTPC_ERROR_NO_HTTP_SERVER;
     String url(initial_url);
-    char *next_url = static_cast<char *>(malloc(hub_security::MAX_GITHUB_URL + 1));
-    if (!next_url) return HTTPC_ERROR_CONNECTION_LOST;
+    if (url.length() != strlen(initial_url) || strcmp(url.c_str(), initial_url) != 0)
+        return HTTPC_ERROR_TOO_LESS_RAM;
     const char *response_headers[] = {"X-RateLimit-Remaining", "Retry-After", "X-RateLimit-Reset"};
     int result = HTTPC_ERROR_NO_HTTP_SERVER;
     for (uint8_t redirects = 0;; ++redirects) {
@@ -2315,6 +2392,7 @@ static int firmware_get(WiFiClientSecure &client, HTTPClient &http,
         http.addHeader("Accept", "application/octet-stream");
         http.setUserAgent("FM-1-Ninja/" APP_VERSION);
         http.addHeader("Accept-Encoding", "identity");
+        log_https_memory(redirects ? "before redirected GET" : "before firmware GET");
         const int code = http.GET();
         if (!hub_security::redirect_status(code)) {
             result = code;
@@ -2326,22 +2404,29 @@ static int firmware_get(WiFiClientSecure &client, HTTPClient &http,
             break;
         }
         const String location = http.getLocation();
+        // Preserve the response location, then release the previous TLS session
+        // before allocating redirect scratch. Never hold scratch over a handshake.
+        http.end();
+        client.stop();
+        log_https_memory("after redirect close");
+        std::unique_ptr<char[]> next_url(
+            new (std::nothrow) char[hub_security::MAX_GITHUB_URL + 1]);
+        if (!next_url) return HTTPC_ERROR_TOO_LESS_RAM;
         const bool allowed = origin
             ? hub_origin::redirect(*origin, initial_url, url.c_str(), location.c_str(),
-                                   next_url, hub_security::MAX_GITHUB_URL + 1)
+                                   next_url.get(), hub_security::MAX_GITHUB_URL + 1)
             : hub_security::github_redirect_url(url.c_str(), location.c_str(),
-                                                next_url, hub_security::MAX_GITHUB_URL + 1);
+                                                next_url.get(), hub_security::MAX_GITHUB_URL + 1);
         if (!allowed) {
             ulog("Blocked unsafe firmware redirect.");
             result = GITHUB_GET_UNSAFE_REDIRECT;
             break;
         }
-        http.end();
-        client.stop();
-        url = next_url;
+        url = next_url.get();
+        if (url.length() != strlen(next_url.get()) || strcmp(url.c_str(), next_url.get()) != 0)
+            return HTTPC_ERROR_TOO_LESS_RAM;
         ulog("Following authenticated GitHub asset redirect.");
     }
-    free(next_url);
     return result;
 }
 
@@ -2449,28 +2534,29 @@ static bool resolve_release_asset(const DownloadSelection &selection, const char
     return true;
 }
 
-static bool download_from_url(const HubEntry &e, const char *dst_path,
-                              HubTransferUi &progress, const char *url,
-                              const hub_origin::Route *origin, const char **fallback_reason) {
+static bool download_from_url_once(const HubEntry &e, const char *dst_path,
+                                   HubTransferUi &progress, const char *url,
+                                   const hub_origin::Route *origin, const char **fallback_reason,
+                                   bool retry_available, bool &retry_requested) {
     *fallback_reason = nullptr;
+    retry_requested = false;
     WiFiClientSecure client;
     client.useBuiltinCACertBundle();
     client.setTimeout(25000);
     client.setHandshakeTimeout(20);
     HTTPClient http;
-    int code = firmware_get(client, http, url, origin, e);
-    if (code < 0 && code != GITHUB_GET_UNSAFE_REDIRECT &&
-        code != GITHUB_GET_REDIRECT_LIMIT) {
+    const int code = firmware_get(client, http, url, origin, e);
+    if (code < 0 && retry_available) {
         char ssl_error[128] = {};
         const int ssl_code = client.lastError(ssl_error, sizeof ssl_error);
-        if (!hub_security::certificate_error(ssl_code, ssl_error) &&
-            !hub_security::memory_error(code, ssl_error)) {
+        if (hub_security::retry_firmware_get(code, ssl_code, ssl_error, retry_available)) {
             log_https_error("Package GET", code, client, http);
-            ulog("Retrying package download...");
+            retry_requested = true;
+            // No SD transfer has begun. Return through both destructors before
+            // a new authenticated attempt from the original creator route.
             http.end();
-            delay(500);
             client.stop();
-            code = firmware_get(client, http, url, origin, e);
+            return false;
         }
     }
     if (code != HTTP_CODE_OK) {
@@ -2590,6 +2676,7 @@ static bool download_from_url(const HubEntry &e, const char *dst_path,
     }
     out.close();
     http.end();
+    client.stop();
 
     update_transfer_screen(&progress, hub_ui::TRANSFER_FINALISING,
                            static_cast<uint32_t>(done),
@@ -2627,6 +2714,23 @@ static bool download_from_url(const HubEntry &e, const char *dst_path,
                            static_cast<uint32_t>(done),
                            e.size);
     return true;
+}
+
+static bool download_from_url(const HubEntry &e, const char *dst_path,
+                              HubTransferUi &progress, const char *url,
+                              const hub_origin::Route *origin, const char **fallback_reason) {
+    bool retry_requested = false;
+    bool ok = download_from_url_once(e, dst_path, progress, url, origin,
+                                     fallback_reason, true, retry_requested);
+    log_https_memory("after firmware attempt");
+    if (retry_requested) {
+        ulog("Retrying package download with a fresh secure connection...");
+        delay(500);
+        ok = download_from_url_once(e, dst_path, progress, url, origin,
+                                    fallback_reason, false, retry_requested);
+        log_https_memory("after firmware retry");
+    }
+    return ok;
 }
 
 static bool download_firmware(const DownloadSelection &selection,

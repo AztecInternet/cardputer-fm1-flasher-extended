@@ -190,14 +190,18 @@ struct CatalogReport {
     uint16_t over_uint32 = 0;
     uint16_t overlong_paths = 0;
     bool capacity_exhausted = false;
+    // An otherwise eligible path was excluded by the page boundary.
+    bool boundary_excluded = false;
 };
 
 struct CatalogOptions {
     FilterMask filters = FILTER_INSPECTOR;
     uint32_t maximum_size = DEFAULT_MAX_INSPECTION_SIZE;
     // Optional exclusive lexicographic cursor used for bounded catalogue pages.
-    // Matching paths at or before this value are ignored before insertion.
+    // Matching paths before this value are ignored; equality is excluded
+    // unless the caller explicitly requests an inclusive anchor.
     const char *after_path = nullptr;
+    bool include_after_path = false;  // Inclusive anchor for rescanning a page.
     // The reverse-page equivalent. Matching paths at or after this value are
     // ignored, and the greatest matching paths are retained when requested.
     const char *before_path = nullptr;
@@ -334,16 +338,24 @@ private:
             increment(report_.overlong_paths);
             return;
         }
-        if (context.options->after_path && context.options->after_path[0] &&
-            strcmp(candidate.path, context.options->after_path) <= 0) return;
-        if (context.options->before_path && context.options->before_path[0] &&
-            strcmp(candidate.path, context.options->before_path) >= 0) return;
         memcpy(candidate.name, base, strlen(base) + 1);
         candidate.size = static_cast<uint32_t>(source.size);
         candidate.extension = extension;
         candidate.root_index = context.root_index;
         if (context.options->include_entry &&
             !context.options->include_entry(context.options->include_context, candidate)) return;
+        if (context.options->after_path && context.options->after_path[0]) {
+            const int order = strcmp(candidate.path, context.options->after_path);
+            if (order < 0 || (order == 0 && !context.options->include_after_path)) {
+                report_.boundary_excluded = true;
+                return;
+            }
+        }
+        if (context.options->before_path && context.options->before_path[0] &&
+            strcmp(candidate.path, context.options->before_path) >= 0) {
+            report_.boundary_excluded = true;
+            return;
+        }
 
         for (uint16_t i = 0; i < count_; ++i) {
             if (strcmp(entries_[i].path, candidate.path) == 0) {

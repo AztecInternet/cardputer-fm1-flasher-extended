@@ -1,4 +1,6 @@
 #include "sd_firmware_browser_ui.h"
+#include "firmware_category_ui.h"
+#include "sd_session_index.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -88,14 +90,39 @@ const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_ind
     return catalog_index(view, item_index, &index) ? &view.catalog->entry(index) : nullptr;
 }
 
+void format_position(const CatalogView &view, const State &state, char *output, size_t size) {
+    if (!output || !size) return;
+    uint16_t ordinal = 0, total = 0;
+    if (view.session_index && view.session_index->position(entry(view, state.selection),
+                                                           view.favourites_only, &ordinal, &total)) {
+        snprintf(output, size, "%u/%u", static_cast<unsigned>(ordinal), static_cast<unsigned>(total));
+        return;
+    }
+    const uint16_t count = item_count(view);
+    const bool more = view.page && (view.page->has_previous() || view.page->has_next());
+    snprintf(output, size, "%u/%u%s", static_cast<unsigned>(count ? state.selection + 1 : 0),
+             static_cast<unsigned>(count), more ? "+" : "");
+}
+
 State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {
     return initial_state(item_count(view), selection, visible_rows);
 }
 
 Effect transition(State *state, const CatalogView &view, contextual_ui::Input input,
                   uint16_t *selected_catalog_index, uint8_t visible_rows) {
+    if (!state) return EFFECT_NONE;
+    const uint16_t count = item_count(view);
+    normalize(state, count, visible_rows);
+    if (view.page && count) {
+        if (state->selection == 0 && view.page->has_previous() &&
+            (input == contextual_ui::INPUT_UP || input == contextual_ui::INPUT_LEFT))
+            return EFFECT_PREVIOUS_PAGE;
+        if (state->selection + 1 == count && view.page->has_next() &&
+            (input == contextual_ui::INPUT_DOWN || input == contextual_ui::INPUT_RIGHT))
+            return EFFECT_NEXT_PAGE;
+    }
     uint16_t selected_item = 0;
-    const Effect effect = transition(state, item_count(view), input, &selected_item, visible_rows);
+    const Effect effect = transition(state, count, input, &selected_item, visible_rows);
     if ((effect == EFFECT_SELECT || effect == EFFECT_DETAILS) && selected_catalog_index &&
         !catalog_index(view, selected_item, selected_catalog_index)) return EFFECT_NONE;
     return effect;
@@ -149,6 +176,15 @@ bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry
     for (uint16_t i = 0; i < view.catalog->count(); ++i)
         if (&view.catalog->entry(i) == &entry) return view.favourite_rows[i];
     return false;
+}
+
+ui_present::ListIcon row_icon(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {
+    if (is_favourite(view, entry)) return ui_present::ICON_FAVOURITE;
+    if (view.catalog && view.category_rows) {
+        for (uint16_t i = 0; i < view.catalog->count(); ++i)
+            if (&view.catalog->entry(i) == &entry) return view.category_rows[i];
+    }
+    return ui_present::ICON_FIRMWARE;
 }
 
 uint16_t maximum_detail_scroll(uint16_t line_count) {
@@ -249,8 +285,9 @@ void draw_browser(const char *title, const CatalogView &view, const State &state
     lcd.startWrite();
     lcd.fillScreen(ui_present::COLOR_DARK_TEAL);
     char position[16];
-    snprintf(position, sizeof position, "%u/%u", static_cast<unsigned>(count ? state.selection + 1 : 0),
-             static_cast<unsigned>(count));
+    const bool previous = view.page && view.page->has_previous();
+    const bool next = view.page && view.page->has_next();
+    format_position(view, state, position, sizeof position);
     ui_present::instrument_header(title, position);
     if (!count) {
         ui_present::text_center(inspector_fonts::BarlowMedium18, 120, 48,
@@ -266,12 +303,11 @@ void draw_browser(const char *title, const CatalogView &view, const State &state
             if (!candidate) break;
             const int y = LIST_Y + row * (ROW_HEIGHT + ROW_GAP);
             ui_present::list_row(LIST_X, y, ROW_WIDTH, ROW_HEIGHT, candidate->name,
-                                 item == state.selection, is_favourite(view, *candidate)
-                                     ? ui_present::ICON_FAVOURITE : ui_present::ICON_FIRMWARE);
+                                 item == state.selection, row_icon(view, *candidate));
         }
-        if (state.first_visible > 0)
+        if (state.first_visible > 0 || previous)
             lcd.fillTriangle(238, 27, 236, 32, 239, 32, ui_present::COLOR_PALE_ORANGE);
-        if (state.first_visible + VISIBLE_ROWS < count)
+        if (state.first_visible + VISIBLE_ROWS < count || next)
             lcd.fillTriangle(238, 105, 236, 100, 239, 100, ui_present::COLOR_PALE_ORANGE);
     }
     ui_present::instrument_action_bar(actions);

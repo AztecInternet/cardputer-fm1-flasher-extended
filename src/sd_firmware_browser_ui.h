@@ -4,7 +4,11 @@
 
 #include "contextual_ui.h"
 #include "sd_readonly_core.h"
+#include "sd_catalog_page.h"
 #include "firmware_favourites.h"
+#include "ui_presentation.h"
+
+namespace sdreadonly { class SessionIndex; }
 
 namespace sd_firmware_browser_ui {
 
@@ -22,6 +26,8 @@ enum Effect : uint8_t {
     EFFECT_SELECT,
     EFFECT_DETAILS,
     EFFECT_BACK,
+    EFFECT_PREVIOUS_PAGE,
+    EFFECT_NEXT_PAGE,
 };
 
 struct State {
@@ -34,6 +40,9 @@ struct CatalogView {
     sdreadonly::FilterMask filters = sdreadonly::FILTER_INSPECTOR;
     const bool *favourite_rows = nullptr;  // Indexed by retained catalogue entry.
     bool favourites_only = false;
+    const ui_present::ListIcon *category_rows = nullptr;  // Optional descriptive hints.
+    const sdreadonly::CatalogPage *page = nullptr;  // Installer paging only.
+    const sdreadonly::SessionIndex *session_index = nullptr;  // Optional full-list counter.
 };
 
 enum OptionAction : uint8_t {
@@ -44,6 +53,7 @@ uint8_t option_count(bool has_selected);
 OptionAction option_action(uint8_t index, bool has_selected);
 const char *option_label(OptionAction action, bool starred, bool favourites_only);
 bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry);
+ui_present::ListIcon row_icon(const CatalogView &view, const sdreadonly::CatalogEntry &entry);
 
 enum DetailEffect : uint8_t {
     DETAIL_EFFECT_NONE = 0,
@@ -65,6 +75,7 @@ bool selection_visible(const State &state, uint16_t item_count,
 uint16_t item_count(const CatalogView &view);
 bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);
 const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);
+void format_position(const CatalogView &view, const State &state, char *output, size_t size);
 State initial_state(const CatalogView &view, uint16_t selection = 0,
                     uint8_t visible_rows = VISIBLE_ROWS);
 Effect transition(State *state, const CatalogView &view, contextual_ui::Input input,

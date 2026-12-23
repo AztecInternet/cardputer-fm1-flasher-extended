@@ -190,6 +190,8 @@ const help_ui::HelpTopic &document_topic(Action action) {
         "\n"
         "Barlow fonts: Copyright 2017 The Barlow Project Authors. SIL Open Font License 1.1.\n"
         "\n"
+        "Lucide icons: Copyright (c) 2026 Lucide Icons and Contributors, ISC. Feather-derived icons: Copyright (c) 2013-present Cole Bemis, MIT. See third_party/lucide/LICENSE.txt.\n"
+        "\n"
         "Arduino-ESP32\n"
         "Copyright (c) 2005-2013 Arduino Team.\n"
         "GNU Lesser General Public Licence (LGPL-2.1-or-later).\n"

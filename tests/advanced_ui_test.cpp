@@ -322,6 +322,9 @@ bool credits_and_licence_documents() {
             CHECK(strstr(inherited, "Copyright (c) 2023 Andrey Grigoryev") != nullptr);
             CHECK(strstr(topic.body, "Copyright (c) 2005-2013 Arduino Team") != nullptr);
             CHECK(strstr(topic.body, "LGPL-2.1-or-later") != nullptr);
+            CHECK(strstr(topic.body, "Lucide Icons and Contributors") != nullptr);
+            CHECK(strstr(topic.body, "Cole Bemis") != nullptr);
+            CHECK(strstr(topic.body, "third_party/lucide/LICENSE.txt") != nullptr);
             CHECK(strstr(topic.body, "LICENSES/Arduino/Arduino-ESP32-LGPL-2.1.md") != nullptr);
         }
         help_ui::WrappedDocument wrapped;

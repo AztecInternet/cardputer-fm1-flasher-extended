@@ -10,6 +10,9 @@ static constexpr const char *GITHUB_API_ORIGIN = "https://api.github.com";
 static constexpr const char *GITHUB_ASSET_ORIGIN = "https://release-assets.githubusercontent.com";
 static constexpr uint8_t MAX_REDIRECTS = 3;
 static constexpr size_t MAX_GITHUB_URL = 2048;
+// Internal terminal errors, distinct from HTTPClient transport errors.
+static constexpr int GITHUB_GET_UNSAFE_REDIRECT = -1001;
+static constexpr int GITHUB_GET_REDIRECT_LIMIT = -1002;
 
 enum AcquisitionDecision : uint8_t {
     ACQUIRE_USE_CACHE = 0,
@@ -42,5 +45,9 @@ AcquisitionDecision acquisition_decision(bool cache_valid, const char *repositor
 GithubResponse github_response(int http_code, const char *rate_limit_remaining);
 bool certificate_error(int ssl_code, const char *ssl_message);
 bool memory_error(int http_code, const char *ssl_message);
+// A single fresh pre-transfer attempt may retry a transport/allocation failure,
+// but never a rejected certificate, rejected redirect or HTTP response.
+bool retry_firmware_get(int http_code, int ssl_code, const char *ssl_message,
+                        bool retry_available);
 
 }  // namespace hub_security

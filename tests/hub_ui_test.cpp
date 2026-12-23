@@ -1,3 +1,4 @@
+#include "firmware_category_ui.h"
 #include "advanced_ui.h"
 #include "help_ui.h"
 #include "home_ui.h"
@@ -46,12 +47,21 @@ static_assert(sizeof(wifi_ui::ListState) == 2, "Wi-Fi list state remains fixed a
 
 bool category_order_and_labels() {
     static const char *const NAMES[] = {"All", "Synth", "Groove", "Drums", "Tracker", "Chords+"};
+    const ui_present::ListIcon icons[] = {ui_present::ICON_ALL_CATEGORIES, ui_present::ICON_SYNTH,
+        ui_present::ICON_GROOVEBOX, ui_present::ICON_DRUMS, ui_present::ICON_TRACKER, ui_present::ICON_CHORDS};
     for (uint8_t i = 0; i < hub_ui::CATEGORY_COUNT; i++) {
+        CHECK(firmware_category_ui::tile_icon(i) == icons[i]);
+        CHECK(firmware_category_ui::icon_mask(icons[i]) != nullptr);
         CHECK(strcmp(hub_ui::category_name(i), NAMES[i]) == 0);
         CHECK(hub_ui::category_subtitle(i)[0] != 0);
         CHECK(ui_type::text_width(inspector_fonts::BarlowMedium18, hub_ui::category_name(i)) <=
               hub_ui::CATEGORY_TITLE_WIDTH);
     }
+    CHECK(firmware_category_ui::tile_icon(hub_ui::CATEGORY_COUNT) == ui_present::ICON_NONE);
+    CHECK(1 + firmware_category_ui::ICON_CELL <= 15);
+    CHECK(15 + inspector_fonts::BarlowMedium18.line_height < hub_ui::CATEGORY_TILE_HEIGHT);
+    CHECK(5 + firmware_category_ui::ICON_CELL + 5 +
+          ui_type::text_width(inspector_fonts::Barlow15, "65535") <= hub_ui::CATEGORY_TILE_WIDTH - 5);
     CHECK(hub_ui::CATEGORY_TILE_X + 3 * hub_ui::CATEGORY_TILE_WIDTH +
               2 * hub_ui::CATEGORY_TILE_X_GAP <= contextual_ui::SCREEN_WIDTH);
     CHECK(hub_ui::CATEGORY_TILE_Y + 2 * hub_ui::CATEGORY_TILE_HEIGHT +
@@ -501,6 +511,58 @@ bool transfer_cancellation_and_failure_presentation() {
     return true;
 }
 
+bool transfer_error_messages_fit() {
+    const auto &font = inspector_fonts::Barlow15;
+    const int width = hub_ui::PROGRESS_FAILURE_WIDTH;
+    CHECK(hub_ui::PROGRESS_VERSION_Y + font.line_height * hub_ui::PROGRESS_FAILURE_ROWS <=
+          contextual_ui::ACTION_Y);
+    const char *messages[] = {
+        "Not enough memory for a secure connection.",
+        "Secure connection check failed.",
+        "The server returned an untrusted download address.",
+        "The download redirected too many times.",
+        "GitHub's download limit was reached. Try again later.",
+        "A previous partial download could not be removed.",
+        "The SD card could not safely replace the firmware file.",
+        "Not enough memory to update the catalogue.",
+        "The SD card could not prepare the catalogue.",
+        "File integrity check failed. Please try again.",
+        "The catalogue could not be updated.",
+        "Firmware release address was rejected.",
+        "Could not connect to GitHub.",
+        "Could not find the firmware release.",
+        "Could not identify the correct firmware file.",
+        "Could not read the firmware release.",
+        "No matching firmware file was found.",
+        "This firmware download is no longer available.",
+        "Firmware size did not match the catalogue.",
+        "The server refused this firmware download.",
+        "Check Wi-Fi and try again.",
+        "Firmware filename was rejected.",
+        "Could not save firmware to the SD card.",
+        "The SD card could not save the firmware.",
+        "A partial download could not be removed.",
+        "Direct download information is unavailable.",
+        "GitHub asset address was rejected.",
+    };
+    CHECK(hub_ui::wrapped_line_count(font, messages[0], width) > 1);
+    for (const char *message : messages) {
+        const uint16_t count = hub_ui::wrapped_line_count(font, message, width);
+        CHECK(count > 0 && count <= hub_ui::PROGRESS_FAILURE_ROWS);
+        const char *cursor = message;
+        for (uint16_t i = 0; i < count; ++i) {
+            char output[hub_ui::WRAP_LINE_CHARS];
+            CHECK(hub_ui::wrapped_line_at(font, message, width, i, output, sizeof output));
+            CHECK(ui_type::text_width(font, output) <= width);
+            while (*cursor == ' ') ++cursor;
+            CHECK(strncmp(cursor, output, strlen(output)) == 0);
+            cursor += strlen(output);
+        }
+        CHECK(*cursor == 0);
+    }
+    return true;
+}
+
 bool measured_description_wrapping() {
     static const char TEXT[] = "Measured Hub descriptions wrap by proportional pixel width without dropping words.";
     const int width = ui_type::text_width(inspector_fonts::Barlow15, "Measured Hub", 0);
@@ -817,6 +879,7 @@ int main() {
     run_test("local loading message fit and bouncing scanner timing", local_loading_feedback);
     run_test("transfer stage transitions and wording", transfer_stage_transitions_and_wording);
     run_test("transfer cancellation and failure presentation", transfer_cancellation_and_failure_presentation);
+    run_test("transfer error messages fit and wrap", transfer_error_messages_fit);
     run_test("measured description wrapping", measured_description_wrapping);
     run_test("long description has no UI line cap", long_description_has_no_ui_line_cap);
     run_test("help topics and action isolation", help_topics_and_action_isolation);

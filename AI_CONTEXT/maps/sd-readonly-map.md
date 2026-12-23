@@ -86,50 +86,73 @@ Includes: `stdint.h`, `stddef.h`, `stdio.h`, `time.h`, `limits`, `system_time.h`
 - L65: `struct tm local = {};`
 - L83: `inline void format_wait(uint32_t seconds, char *output, size_t size) {`
 
-### `src/sd_firmware_browser_ui.cpp` (348 lines)
-Includes: `sd_firmware_browser_ui.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`, `ui_presentation.h`, `ui_typography.h`
-- L6: `namespace sd_firmware_browser_ui {`
-- L10: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
-- L27: `State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {`
-- L59: `bool selection_visible(const State &state, uint16_t item_count, uint8_t visible_rows) {`
-- L64: `uint16_t item_count(const CatalogView &view) {`
-- L73: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index_out) {`
-- L86: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index) {`
-- L91: `State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {`
-- L104: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
-- L108: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
-- L130: `OptionAction option_action(uint8_t index, bool has_selected) {`
-- L138: `const char *option_label(OptionAction action, bool starred, bool favourites_only) {`
-- L147: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
-- L154: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
-- L177: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
-- L184: `const char *source_directory_name(uint8_t root_index) {`
-- L189: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
-- L217: `namespace sd_firmware_browser_ui {`
-- L219: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
-- L281: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
+### `src/sd_catalog_page.h` (97 lines)
+Includes: `sd_readonly_core.h`
+- L5: `namespace sdreadonly {`
+- L9: `class CatalogPage {`
+- L33: `bool move(FirmwareCatalog &catalog, CatalogOptions options, Scan scan, bool previous) {`
+- L52: `bool refresh(FirmwareCatalog &catalog, CatalogOptions options, Scan scan) {`
+- L63: `enum Direction { FIRST, AFTER, BEFORE, ANCHOR };`
+- L65: `static void copy_path(char (&destination)[MAX_CATALOG_PATH], const char *source) {`
 
-### `src/sd_firmware_browser_ui.h` (93 lines)
-Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`, `firmware_favourites.h`
-- L9: `namespace sd_firmware_browser_ui {`
-- L19: `enum Effect : uint8_t {`
-- L27: `struct State {`
-- L32: `struct CatalogView {`
-- L39: `enum OptionAction : uint8_t {`
-- L43: `uint8_t option_count(bool has_selected);`
-- L44: `OptionAction option_action(uint8_t index, bool has_selected);`
-- L45: `const char *option_label(OptionAction action, bool starred, bool favourites_only);`
-- L46: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry);`
-- L48: `enum DetailEffect : uint8_t {`
-- L55: `struct DetailState {`
-- L65: `uint16_t item_count(const CatalogView &view);`
-- L66: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
-- L67: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
-- L79: `uint16_t maximum_detail_scroll(uint16_t line_count);`
-- L80: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
-- L81: `const char *source_directory_name(uint8_t root_index);`
-- L82: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
-- L85: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only);`
+### `src/sd_category_hints.h` (96 lines)
+Includes: `string.h`, `strings.h`, `firmware_category_ui.h`, `hub_catalog.h`, `hub_security.h`, `sd_readonly_core.h`
+- L11: `namespace firmware_category_ui {`
+- L16: `class SdHints {`
+- L20: `void prepare(const sdreadonly::FirmwareCatalog &catalog, uint32_t generation) {`
+- L32: `void observe(const hub_catalog::HubEntry &entry) {`
+- L52: `void finish(bool success) {`
+- L83: `struct Row {`
+
+### `src/sd_firmware_browser_ui.cpp` (384 lines)
+Includes: `sd_firmware_browser_ui.h`, `firmware_category_ui.h`, `sd_session_index.h`, `stdio.h`, `string.h`, `Arduino.h`, `inspector_fonts.h`, `firmware_delete.h`, `sdcard.h`, `ui.h`
+- L8: `namespace sd_firmware_browser_ui {`
+- L12: `void normalize(State *state, uint16_t item_count, uint8_t visible_rows) {`
+- L29: `State initial_state(uint16_t item_count, uint16_t selection, uint8_t visible_rows) {`
+- L61: `bool selection_visible(const State &state, uint16_t item_count, uint8_t visible_rows) {`
+- L66: `uint16_t item_count(const CatalogView &view) {`
+- L75: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index_out) {`
+- L88: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index) {`
+- L93: `void format_position(const CatalogView &view, const State &state, char *output, size_t size) {`
+- L107: `State initial_state(const CatalogView &view, uint16_t selection, uint8_t visible_rows) {`
+- L131: `bool selection_visible(const State &state, const CatalogView &view, uint8_t visible_rows) {`
+- L135: `bool restore_path(State *state, const CatalogView &view, const char *path, uint8_t visible_rows) {`
+- L157: `OptionAction option_action(uint8_t index, bool has_selected) {`
+- L165: `const char *option_label(OptionAction action, bool starred, bool favourites_only) {`
+- L174: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
+- L181: `ui_present::ListIcon row_icon(const CatalogView &view, const sdreadonly::CatalogEntry &entry) {`
+- L190: `uint16_t maximum_detail_scroll(uint16_t line_count) {`
+- L213: `const char *file_type_hint(sdreadonly::ExtensionHint extension) {`
+- L220: `const char *source_directory_name(uint8_t root_index) {`
+- L225: `void format_file_size(uint32_t bytes, char *output, size_t output_size) {`
+- L253: `namespace sd_firmware_browser_ui {`
+- L255: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only) {`
+- L317: `bool show_file_details(const sdreadonly::CatalogEntry &selected, const char *title, bool allow_delete) {`
+
+### `src/sd_firmware_browser_ui.h` (104 lines)
+Includes: `stdint.h`, `contextual_ui.h`, `sd_readonly_core.h`, `sd_catalog_page.h`, `firmware_favourites.h`, `ui_presentation.h`
+- L11: `namespace sdreadonly { class SessionIndex; }`
+- L13: `namespace sd_firmware_browser_ui {`
+- L23: `enum Effect : uint8_t {`
+- L33: `struct State {`
+- L38: `struct CatalogView {`
+- L48: `enum OptionAction : uint8_t {`
+- L52: `uint8_t option_count(bool has_selected);`
+- L53: `OptionAction option_action(uint8_t index, bool has_selected);`
+- L54: `const char *option_label(OptionAction action, bool starred, bool favourites_only);`
+- L55: `bool is_favourite(const CatalogView &view, const sdreadonly::CatalogEntry &entry);`
+- L56: `ui_present::ListIcon row_icon(const CatalogView &view, const sdreadonly::CatalogEntry &entry);`
+- L58: `enum DetailEffect : uint8_t {`
+- L65: `struct DetailState {`
+- L75: `uint16_t item_count(const CatalogView &view);`
+- L76: `bool catalog_index(const CatalogView &view, uint16_t item_index, uint16_t *catalog_index);`
+- L77: `const sdreadonly::CatalogEntry *entry(const CatalogView &view, uint16_t item_index);`
+- L78: `void format_position(const CatalogView &view, const State &state, char *output, size_t size);`
+- L90: `uint16_t maximum_detail_scroll(uint16_t line_count);`
+- L91: `const char *file_type_hint(sdreadonly::ExtensionHint extension);`
+- L92: `const char *source_directory_name(uint8_t root_index);`
+- L93: `void format_file_size(uint32_t bytes, char *output, size_t output_size);`
+- L96: `OptionAction show_options(bool has_selected, bool starred, bool favourites_only);`
 
 ### `src/sd_readonly.cpp` (126 lines)
 Includes: `sd_readonly.h`, `stdio.h`
@@ -156,7 +179,7 @@ Includes: `SD.h`, `inspection_service.h`, `sd_readonly_core.h`
 - L37: `class SdFileStream final : public BasicSdFileStream<ArduinoReadOnlyFilesystem> {`
 - L43: `void scan_firmware_catalog(FirmwareCatalog *catalog, const CatalogOptions &options = CatalogOptions{});`
 
-### `src/sd_readonly_core.h` (391 lines)
+### `src/sd_readonly_core.h` (403 lines)
 Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L13: `namespace sdreadonly {`
 - L15: `using CancelCallback = bool (*)(void *context);`
@@ -178,49 +201,73 @@ Includes: `ctype.h`, `stddef.h`, `stdint.h`, `string.h`, `fw_file.h`
 - L171: `using DirectoryVisitor = bool (*)(void *context, const DirectoryEntry &entry);`
 - L173: `struct CatalogEntry {`
 - L181: `struct CatalogReport {`
-- L195: `struct CatalogOptions {`
-- L213: `class FirmwareCatalog {`
-- L215: `void clear() {`
-- L229: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
-- L248: `struct ScanContext {`
-- L255: `static void increment(uint16_t &value) {`
-- L259: `static bool ends_with_ci(const char *value, const char *suffix) {`
-- L271: `static ExtensionHint extension_hint(const char *name) {`
-- L278: `static const char *base_name(const char *name) {`
-- L283: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
+- L197: `struct CatalogOptions {`
+- L217: `class FirmwareCatalog {`
+- L219: `void clear() {`
+- L233: `void scan(FileSystem &filesystem, const CatalogOptions &options = CatalogOptions{}) {`
+- L252: `struct ScanContext {`
+- L259: `static void increment(uint16_t &value) {`
+- L263: `static bool ends_with_ci(const char *value, const char *suffix) {`
+- L275: `static ExtensionHint extension_hint(const char *name) {`
+- L282: `static const char *base_name(const char *name) {`
+- L287: `static bool build_path(const char *root, const char *name, char *path, size_t path_capacity) {`
 
-### `tests/hub_catalog_test.cpp` (1286 lines)
-Includes: `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`, `fstream`
-- L27: `struct ParseStats {`
-- L34: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
-- L39: `void append_string(std::vector<uint8_t> *output, const char *value) {`
-- L54: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
-- L115: `struct PromotionFile {`
-- L121: `struct PromotionFilesystem {`
-- L126: `bool valid_hub3(const char *path) {`
-- L130: `bool valid(const char *path) {`
-- L136: `bool rename(const char *from, const char *to) {`
-- L183: `bool fixed_layout_and_memory_bounds() {`
-- L198: `bool checked_asset_and_date_parsing() {`
-- L218: `bool actual_structure_ignores_nested_duplicates() {`
-- L252: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
-- L321: `bool filters_external_packages_without_relaxing_package_bounds() {`
-- L374: `bool cache_headers_offsets_and_legacy_layout() {`
-- L419: `bool complete_december_catalogue_structure() {`
-- L420: `struct ExternalFixtureEntry {`
-- L578: `bool complete_hub3_creation_offsets_and_validation() {`
-- L579: `struct BufferedPositionModel {`
-- L602: `std::vector<uint8_t> browse_index(records.size());`
-- L603: `struct ImageFile {`
-- L607: `bool seek(uint32_t position) {`
-- L612: `size_t read(uint8_t *out, size_t count) {`
-- L702: `bool safe_hub3_promotion_and_rollback() {`
-- L734: `bool validated_cache_session_reuse_and_invalidation() {`
-- L735: `struct SessionInfo {`
-- L766: `bool buffered_string_pool_validation() {`
-- L767: `struct BufferFile {`
-- L774: `bool seek(uint32_t offset) {`
-- L780: `size_t read(uint8_t *output, size_t length) {`
+### `src/sd_session_index.h` (214 lines)
+Includes: `strings.h`, `sd_readonly_core.h`, `ui_presentation.h`, `Arduino.h`, `memory`, `new`
+- L14: `namespace sdreadonly {`
+- L20: `class SessionIndex {`
+- L27: `void invalidate() {`
+- L37: `bool capture(FirmwareCatalog &catalog, CatalogOptions options, Scan scan) {`
+- L50: `void load_page(FirmwareCatalog &catalog, CatalogOptions options, bool favourites_only = false) {`
+- L58: `DirectoryStatus scan_directory(const char *root, DirectoryVisitor visitor, void *context) const {`
+- L73: `CatalogEntry entry(uint16_t i) const {`
+- L87: `uint16_t find(const CatalogEntry &entry) const {`
+- L110: `bool favourite(uint16_t i) const {`
+- L113: `void set_favourite(uint16_t i, bool value) {`
+- L119: `bool may_match_size(uint32_t size) const {`
+- L127: `void observe_category(const char *name, uint32_t size, ui_present::ListIcon icon) {`
+- L137: `void clear_categories() {`
+- L141: `ui_present::ListIcon category(uint16_t i) const {`
+- L153: `struct Record {`
+- L160: `struct Capture {`
+- L165: `static bool collect(void *opaque, const CatalogEntry &candidate) {`
+- L170: `static const char *base_name(const char *path) {`
+- L176: `void add(const CatalogEntry &entry) {`
+- L203: `inline std::unique_ptr<SessionIndex> make_session_index() {`
+- L208: `std::unique_ptr<SessionIndex> index(new (std::nothrow) SessionIndex);`
+
+### `tests/hub_catalog_test.cpp` (1346 lines)
+Includes: `sd_category_hints.h`, `hub_catalog.h`, `hub_availability.h`, `hub_browse_index.h`, `hub_sort.h`, `hub_cache_promotion.h`, `hub_cache_session.h`, `hub_cache_validation.h`, `stdio.h`, `string.h`
+- L28: `struct ParseStats {`
+- L35: `void append_bytes(std::vector<uint8_t> *output, const void *data, size_t length) {`
+- L40: `void append_string(std::vector<uint8_t> *output, const char *value) {`
+- L55: `bool valid_hub3_image(const std::vector<uint8_t> &image) {`
+- L116: `struct PromotionFile {`
+- L122: `struct PromotionFilesystem {`
+- L127: `bool valid_hub3(const char *path) {`
+- L131: `bool valid(const char *path) {`
+- L137: `bool rename(const char *from, const char *to) {`
+- L184: `bool fixed_layout_and_memory_bounds() {`
+- L199: `bool checked_asset_and_date_parsing() {`
+- L219: `bool actual_structure_ignores_nested_duplicates() {`
+- L253: `bool filters_non_fm1_and_rejects_incomplete_updates() {`
+- L322: `bool filters_external_packages_without_relaxing_package_bounds() {`
+- L375: `bool cache_headers_offsets_and_legacy_layout() {`
+- L420: `bool complete_december_catalogue_structure() {`
+- L421: `struct ExternalFixtureEntry {`
+- L579: `bool complete_hub3_creation_offsets_and_validation() {`
+- L580: `struct BufferedPositionModel {`
+- L603: `std::vector<uint8_t> browse_index(records.size());`
+- L604: `struct ImageFile {`
+- L608: `bool seek(uint32_t position) {`
+- L613: `size_t read(uint8_t *out, size_t count) {`
+- L703: `bool safe_hub3_promotion_and_rollback() {`
+- L735: `bool validated_cache_session_reuse_and_invalidation() {`
+- L736: `struct SessionInfo {`
+- L767: `bool buffered_string_pool_validation() {`
+- L768: `struct BufferFile {`
+- L775: `bool seek(uint32_t offset) {`
+- L781: `size_t read(uint8_t *output, size_t length) {`
 
 ### `tests/hub_catalog_update_test.cpp` (214 lines)
 Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initializer_list`, `stdio.h`, `string.h`
@@ -235,35 +282,35 @@ Includes: `hub_catalog_update.h`, `inspector_fonts.h`, `ui_typography.h`, `initi
 - L199: `void run(const char *name, bool (*test)()) {`
 - L205: `int main() {`
 
-### `tests/sd_readonly_test.cpp` (651 lines)
-Includes: `favourite_digest_cache.h`, `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`, `string`, `type_traits`
-- L18: `struct FakeFileRecord {`
-- L27: `struct FakeFilesystem {`
-- L28: `struct File {`
-- L34: `bool seek(uint32_t offset) {`
-- L39: `size_t read(uint8_t *buffer, size_t length) {`
-- L47: `void close() {`
-- L53: `struct ListedEntry {`
-- L59: `struct Directory {`
-- L70: `bool open_read(const char *path, File *out) {`
-- L82: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
-- L96: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
-- L99: `struct has_write : std::false_type {};`
-- L101: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
-- L103: `struct has_append : std::false_type {};`
-- L105: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
-- L107: `struct has_truncate : std::false_type {};`
-- L109: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
-- L111: `struct has_erase : std::false_type {};`
-- L113: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
-- L139: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
-- L147: `bool stream_open_close_and_bounds() {`
-- L151: `TestStream stream(fs);`
-- L176: `bool stream_failures_and_reopen() {`
-- L185: `TestStream stream(fs);`
-- L208: `struct CancelState {`
-- L213: `bool cancel_on_poll(void *opaque) {`
-- L219: `bool stream_cancellation() {`
-- L222: `TestStream stream(fs);`
-- L242: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
-- L246: `bool catalog_empty_missing_and_filters() {`
+### `tests/sd_readonly_test.cpp` (990 lines)
+Includes: `firmware_category_ui.h`, `favourite_digest_cache.h`, `sd_readonly_core.h`, `sd_firmware_browser_ui.h`, `sd_session_index.h`, `firmware_catalog_owner.h`, `stdint.h`, `stdio.h`, `string.h`, `algorithm`
+- L20: `struct FakeFileRecord {`
+- L29: `struct FakeFilesystem {`
+- L30: `struct File {`
+- L36: `bool seek(uint32_t offset) {`
+- L41: `size_t read(uint8_t *buffer, size_t length) {`
+- L49: `void close() {`
+- L55: `struct ListedEntry {`
+- L61: `struct Directory {`
+- L73: `bool open_read(const char *path, File *out) {`
+- L85: `sdreadonly::DirectoryStatus scan_directory(const char *path, sdreadonly::DirectoryVisitor visitor, void *context) {`
+- L100: `using TestStream = sdreadonly::BasicSdFileStream<FakeFilesystem>;`
+- L103: `struct has_write : std::false_type {};`
+- L105: `struct has_write<T, std::void_t<decltype(&T::write)>> : std::true_type {};`
+- L107: `struct has_append : std::false_type {};`
+- L109: `struct has_append<T, std::void_t<decltype(&T::append)>> : std::true_type {};`
+- L111: `struct has_truncate : std::false_type {};`
+- L113: `struct has_truncate<T, std::void_t<decltype(&T::truncate)>> : std::true_type {};`
+- L115: `struct has_erase : std::false_type {};`
+- L117: `struct has_erase<T, std::void_t<decltype(&T::erase)>> : std::true_type {};`
+- L143: `FakeFileRecord make_file(const char *path, std::vector<uint8_t> bytes) {`
+- L151: `bool stream_open_close_and_bounds() {`
+- L155: `TestStream stream(fs);`
+- L180: `bool stream_failures_and_reopen() {`
+- L189: `TestStream stream(fs);`
+- L212: `struct CancelState {`
+- L217: `bool cancel_on_poll(void *opaque) {`
+- L223: `bool stream_cancellation() {`
+- L226: `TestStream stream(fs);`
+- L246: `FakeFilesystem::Directory root(const char *path, std::vector<FakeFilesystem::ListedEntry> entries) {`
+- L250: `bool catalog_empty_missing_and_filters() {`

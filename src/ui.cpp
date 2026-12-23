@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "installation_log.h"
+#include "diagnostic_log.h"
 
 #include <algorithm>
 #include <memory>
@@ -135,11 +136,10 @@ void ulog(const char *fmt, ...) {
     dbg_serial.println(line);
     installation_log::capture(millis(), line);
     if (sd_ok) {
-        File f = SD.open("/fm1/log.txt", FILE_APPEND);
-        if (f) {
-            f.printf("%9lu %s\n", (unsigned long)millis(), line);
-            f.close();
-        }
+        char record[192];
+        const int length = snprintf(record, sizeof record, "%9lu %s\n", (unsigned long)millis(), line);
+        if (length > 0 && static_cast<size_t>(length) < sizeof record)
+            diagnostic_log::append_record(record, static_cast<size_t>(length));
     }
     for (size_t off = 0, n = strlen(line); off < n || off == 0; off += 40) {
         const int slot = log_n % LOG_LINES;

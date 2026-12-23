@@ -106,10 +106,28 @@ bool accepts_only_safe_fwsc_basenames() {
 
 bool classifies_tls_failures_without_overclaiming() {
     CHECK(hub_security::certificate_error(-9984, "X509 certificate verification failed"));
+    CHECK(hub_security::certificate_error(-9984, ""));
     CHECK(!hub_security::certificate_error(-1, "Connection reset"));
     CHECK(hub_security::memory_error(-8, ""));
     CHECK(hub_security::memory_error(-1, "Memory allocation failed"));
     CHECK(!hub_security::memory_error(-1, "Connection reset"));
+    return true;
+}
+
+bool retries_only_pretransfer_transport_failures_once() {
+    using hub_security::retry_firmware_get;
+    CHECK(retry_firmware_get(-1, -32512, "SSL - Memory allocation failed", true));
+    CHECK(retry_firmware_get(-8, 0, "", true));
+    CHECK(retry_firmware_get(-1, 0, "", true));
+    CHECK(!retry_firmware_get(-1, -32512, "SSL - Memory allocation failed", false));
+    CHECK(!retry_firmware_get(-1, -9984, "", true));
+    CHECK(!retry_firmware_get(-1, -1, "Certificate verification failed", true));
+    CHECK(!retry_firmware_get(hub_security::GITHUB_GET_UNSAFE_REDIRECT, 0, "", true));
+    CHECK(!retry_firmware_get(hub_security::GITHUB_GET_REDIRECT_LIMIT, 0, "", true));
+    CHECK(!retry_firmware_get(403, 0, "", true));
+    CHECK(!retry_firmware_get(429, 0, "", true));
+    CHECK(!retry_firmware_get(404, 0, "", true));
+    CHECK(!retry_firmware_get(200, 0, "", true));
     return true;
 }
 
@@ -128,6 +146,7 @@ int main() {
     run("cache-first and GitHub status policy", selects_cache_before_network_and_classifies_statuses);
     run("safe firmware basenames", accepts_only_safe_fwsc_basenames);
     run("TLS failure classification", classifies_tls_failures_without_overclaiming);
+    run("Bounded pre-transfer GET retry policy", retries_only_pretransfer_transport_failures_once);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

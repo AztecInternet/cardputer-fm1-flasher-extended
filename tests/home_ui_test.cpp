@@ -1,7 +1,6 @@
 #include "contextual_ui.h"
 #include "battery_ui.h"
 #include "branding_ui.h"
-#include "development_build.h"
 #include "firmware_source_ui.h"
 #include "firmware_delete.h"
 #include "home_ui.h"
@@ -88,13 +87,10 @@ bool branded_header_geometry_and_title_fit() {
                             ui_type::text_width(inspector_fonts::Barlow18,
                                                 branding_ui::TITLE, 0);
     const int build_x = title_right + branding_ui::BUILD_GAP;
-    // The development-build suite checks the exact revision; this checks its fit.
+    CHECK(strcmp(branding_ui::RELEASE_LABEL, "1.0.0 Beta") == 0);
     CHECK(build_x > title_right);
     CHECK(build_x + ui_type::text_width(inspector_fonts::Barlow15,
-                                        development_build::IDENTIFIER, 0) <=
-          branding_ui::BUILD_RIGHT);
-    CHECK(build_x + ui_type::text_width(inspector_fonts::Barlow15,
-                                        "9.0.0-r99", 0) <=
+                                        branding_ui::RELEASE_LABEL, 0) <=
           branding_ui::BUILD_RIGHT);
     CHECK(branding_ui::BUILD_RIGHT < battery_ui::REGION_X);
     CHECK(branding_ui::BUILD_Y + inspector_fonts::Barlow15.line_height <=

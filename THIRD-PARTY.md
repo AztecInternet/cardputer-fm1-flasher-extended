@@ -12,6 +12,7 @@ come from elsewhere and keep their own licences.
 | The restart program (34 bytes), from pi32v2-isa's `tools/hwtest/app/reset.S` as in M-Flasher | `src/jl.cpp` | MIT-0 |
 | The rescue images: m-bootloader's boot areas, on a flash header, file table and chip-key record from M-VAVE's packages | `rescue/` | MIT ([rescue/README.md](rescue/README.md), `rescue/LICENSES/`) |
 | Barlow fonts and generated bitmap derivatives | `third_party/barlow/`, `src/inspector_fonts.cpp` | SIL OFL 1.1, Copyright 2017 The Barlow Project Authors ([full licence](third_party/barlow/OFL.txt)) |
+| Lucide icons (v1.8.0) and generated coverage masks | `third_party/lucide/`, `src/firmware_category_masks.h` | ISC, Copyright (c) 2026 Lucide Icons and Contributors; Feather-derived icons MIT, Copyright (c) 2013-present Cole Bemis ([full licences](third_party/lucide/LICENSE.txt)) |
 
 Timings and findings, not code, come from
 [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter) and

@@ -45,6 +45,14 @@ enum ListIcon : uint8_t {
     ICON_FIRMWARE,
     ICON_FAVOURITE,
     ICON_EMPTY_CELL,
+    ICON_SYNTH,
+    ICON_GROOVEBOX,
+    ICON_DRUMS,
+    ICON_TRACKER,
+    ICON_CHORDS,
+    ICON_TOOLS,
+    ICON_CATEGORY_CHIP,
+    ICON_ALL_CATEGORIES,
 };
 
 // Browser titles may reclaim the counter area when it is not displayed.
@@ -72,7 +80,7 @@ void card(int x, int y, int width, int height, bool selected);
 void list_row(int x, int y, int width, int height, const char *label, bool selected,
               ListIcon icon = ICON_NONE, const char *secondary = nullptr);
 void instrument_tile(int x, int y, int width, int height, const char *label,
-                     const char *metadata, bool selected);
+                     const char *metadata, bool selected, ListIcon icon = ICON_NONE);
 void action_bar(const contextual_ui::Actions &actions);
 void instrument_action_bar(const contextual_ui::Actions &actions);
 void instrument_input_bar(const char *left, const char *right);

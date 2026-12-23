@@ -4,6 +4,8 @@
 #include <mbedtls/sha256.h>
 #include "catalogue_wait_ui.h"
 #include "favourite_digest_cache.h"
+#include "sd_category_hints.h"
+#include "sd_session_index.h"
 #include <memory>
 #include <new>
 #include <esp_attr.h>
@@ -272,6 +274,23 @@ struct FavouriteScan {
     }
 };
 
+void refresh_index_favourites(sdreadonly::SessionIndex &index, FavouriteScan &scan,
+                              uint32_t changed_size = 0) {
+    for (uint16_t i = 0; i < index.count(); ++i) {
+        const auto candidate = index.entry(i);
+        if (!changed_size || candidate.size == changed_size)
+            index.set_favourite(i, scan.matches(candidate));
+    }
+}
+
+void observe_index_category(void *opaque, const hub_catalog::HubEntry &entry) {
+    auto &index = *static_cast<sdreadonly::SessionIndex *>(opaque);
+    if (!index.may_match_size(entry.size)) return;
+    char name[sizeof entry.pkg];
+    if (!hub_security::safe_firmware_filename(entry.pkg, name, sizeof name)) return;
+    index.observe_category(name, entry.size, firmware_category_ui::kind_icon(entry.kind));
+}
+
 bool toggle_favourite(FavouriteScan &scan, firmware_favourites::NvsBackend &backend,
                       const sdreadonly::CatalogEntry &entry) {
     using namespace firmware_favourites;
@@ -324,12 +343,54 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
     sdreadonly::CatalogOptions options;
     options.filters = sdreadonly::FILTER_FWSC;
     options.maximum_size = 2u * 1024u * 1024u;
-    options.preferred_path = preferred_path;
     FavouriteScan scan;
     scan.loading = &loading;
     options.include_entry = FavouriteScan::include;
     options.include_context = &scan;
-    sdreadonly::scan_firmware_catalog(&catalog, options);
+
+    firmware_favourites::NvsBackend backend;
+    std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);
+    if (favourites && (!backend.begin() || !favourites->load(backend))) favourites.reset();
+    std::unique_ptr<firmware_favourites::DigestCache> digest_cache(
+        favourites ? new (std::nothrow) firmware_favourites::DigestCache : nullptr);
+    scan.store = favourites.get();
+    scan.cache = digest_cache.get();
+    if (scan.cache) scan.cache->clear(sd_mount_generation());
+
+    auto index = sdreadonly::make_session_index();
+    uint32_t index_generation = 0;
+    sdreadonly::CatalogPage page;
+    const auto scan_live = [&](const sdreadonly::CatalogOptions &page_options) {
+        sdreadonly::scan_firmware_catalog(&catalog, page_options);
+    };
+    const auto scan_page = [&](const sdreadonly::CatalogOptions &page_options) {
+        if (index && index_generation != sd_mount_generation()) index->invalidate();
+        if (!index) {
+            loading.begin("SD Firmware");
+            scan_live(page_options);
+            return;
+        }
+        if (!index->ready()) {
+            loading.begin("SD Firmware");
+            const uint32_t generation = sd_mount_generation();
+            if (!index->capture(catalog, page_options, scan_live)) {
+                index.reset();  // The original live page is already valid.
+                return;
+            }
+            refresh_index_favourites(*index, scan);
+            const bool ok = hub::read_sd_category_entries(observe_index_category, index.get(),
+                                catalogue_wait_ui::Screen::service_callback, &loading);
+            if (!ok) index->clear_categories();
+            if (sd_mount_generation() != generation) {
+                index.reset();
+                scan_live(page_options);
+                return;
+            }
+            index_generation = generation;
+        }
+        index->load_page(catalog, page_options, scan.favourites_only);
+    };
+    page.first(catalog, options, scan_page, preferred_path);
     if (catalog.count() == 0) {
         ui::clear_log();
         ui::console("Install Firmware", ui::ORANGE);
@@ -341,37 +402,58 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
         return false;
     }
 
-    firmware_favourites::NvsBackend backend;
-    std::unique_ptr<firmware_favourites::Store> favourites(new (std::nothrow) firmware_favourites::Store);
-    if (favourites && (!backend.begin() || !favourites->load(backend))) favourites.reset();
-    std::unique_ptr<firmware_favourites::DigestCache> digest_cache(
-        favourites ? new (std::nothrow) firmware_favourites::DigestCache : nullptr);
-    scan.store = favourites.get();
-    scan.cache = digest_cache.get();
-    if (scan.cache) scan.cache->clear(sd_mount_generation());
     bool favourite_rows[sdreadonly::MAX_CATALOG_ENTRIES] = {};
-    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC, favourite_rows, false};
+    ui_present::ListIcon category_rows[sdreadonly::MAX_CATALOG_ENTRIES];
+    std::unique_ptr<firmware_category_ui::SdHints> category_hints;
+    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_FWSC,
+                                             favourite_rows, false, category_rows, &page};
+    const auto mark_categories = [&]() {
+        // All rows in the filtered list are starred, so no lookup is needed.
+        for (uint16_t i = 0; i < catalog.count(); ++i) category_rows[i] = ui_present::ICON_CATEGORY_CHIP;
+        if (view.favourites_only || !catalog.count()) return;
+        if (index && index->ready()) {
+            for (uint16_t i = 0; i < catalog.count(); ++i)
+                category_rows[i] = index->category(index->find(catalog.entry(i)));
+            return;
+        }
+        if (!category_hints) category_hints.reset(new (std::nothrow) firmware_category_ui::SdHints);
+        if (!category_hints) return;
+        const uint32_t generation = sd_mount_generation();
+        if (category_hints->copy(catalog, generation, category_rows)) return;
+        category_hints->prepare(catalog, generation);
+        const bool ok = hub::read_sd_category_hints(*category_hints,
+                            catalogue_wait_ui::Screen::service_callback, &loading);
+        category_hints->finish(ok);
+        if (!category_hints->copy(catalog, sd_mount_generation(), category_rows))
+            for (uint16_t i = 0; i < catalog.count(); ++i) category_rows[i] = ui_present::ICON_CATEGORY_CHIP;
+    };
     const auto mark_rows = [&](uint32_t changed_size = 0) {
         for (uint16_t i = 0; i < catalog.count(); ++i) {
             if (changed_size && catalog.entry(i).size != changed_size) continue;
-            favourite_rows[i] = view.favourites_only || scan.matches(catalog.entry(i));
+            favourite_rows[i] = view.favourites_only || (index && index->ready()
+                ? index->favourite(index->find(catalog.entry(i))) : scan.matches(catalog.entry(i)));
         }
     };
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
-    const auto rescan = [&](const char *path) {
-        // Filter before retention, not after the existing 48-file catalogue cap.
+    const auto rescan = [&](const char *path, bool filter_changed = false) {
+        // Filter before paging, preserving the exact selected path if eligible.
         scan.favourites_only = view.favourites_only;
-        options.preferred_path = path;
-        sdreadonly::scan_firmware_catalog(&catalog, options);
-        options.preferred_path = nullptr;
+        bool moved_back = false;
+        if (filter_changed) page.first(catalog, options, scan_page, path);
+        else moved_back = page.refresh(catalog, options, scan_page);
         mark_rows();
-        state = sd_firmware_browser_ui::initial_state(view, state.selection);
+        mark_categories();
+        const uint16_t selection = filter_changed ? 0
+            : moved_back ? catalog.count() - 1 : state.selection;
+        state = sd_firmware_browser_ui::initial_state(view, selection);
         sd_firmware_browser_ui::restore_path(&state, view, path);
     };
     mark_rows();
+    mark_categories();
     sd_firmware_browser_ui::restore_path(&state, view, preferred_path);
     ui::wait_released();
     for (;;) {
+        view.session_index = index.get();
         sd_firmware_browser_ui::draw_browser(view.favourites_only ? "Favourites" : "SD Firmware",
                                              view, state,
                                              {"BACK", "OPTIONS", "OPEN"},
@@ -384,7 +466,8 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
             if (key == 'i') {
                 help_ui::run({"SD Firmware", "F: Favourite / Unfavourite.\n"
                     "5: Options, File Details and Favourites Only / Show All.\n"
-                    "6: Open selected firmware."});
+                    "6: Open selected firmware.\n"
+                    "Keep scrolling to see more files."});
                 ui::wait_released();
                 break;
             }
@@ -400,11 +483,15 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
                     if (show_file_details(*current, "File Details", true)) {
                         loading.begin("SD Firmware");
                         if (scan.cache) scan.cache->clear(sd_mount_generation());
+                        if (category_hints) category_hints->invalidate();
+                        if (index) index->invalidate();
                         rescan(path);
                     }
                 } else if (action == OPTION_FAVOURITE && current) {
                     loading.begin("SD Firmware", "Updating favourite...");
                     const bool changed = toggle_favourite(scan, backend, *current);
+                    if (changed && index && index->ready())
+                        refresh_index_favourites(*index, scan, current->size);
                     if (!changed) loading.begin("SD Firmware");
                     if (view.favourites_only) rescan(path);
                     else mark_rows(current->size);
@@ -412,8 +499,7 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
                     if (!favourites) favourite_error("Favourite storage unavailable.");
                     else {
                         view.favourites_only = !view.favourites_only;
-                        loading.begin("SD Firmware");
-                        rescan(path);
+                        rescan(path, true);
                     }
                 }
                 ui::wait_released();
@@ -422,6 +508,19 @@ bool select_fwsc(sdreadonly::CatalogEntry *selected, const char *preferred_path 
             uint16_t selection = 0;
             const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
                 &state, view, contextual_ui::map_key(key), &selection);
+            if (effect == sd_firmware_browser_ui::EFFECT_PREVIOUS_PAGE ||
+                effect == sd_firmware_browser_ui::EFFECT_NEXT_PAGE) {
+                const bool previous = effect == sd_firmware_browser_ui::EFFECT_PREVIOUS_PAGE;
+                char path[sdreadonly::MAX_CATALOG_PATH] = {};
+                if (current) snprintf(path, sizeof path, "%s", current->path);
+                const bool moved = page.move(catalog, options, scan_page, previous);
+                mark_rows();
+                mark_categories();
+                const uint16_t row = moved ? (previous ? catalog.count() - 1 : 0) : state.selection;
+                state = sd_firmware_browser_ui::initial_state(view, row);
+                if (!moved) sd_firmware_browser_ui::restore_path(&state, view, path);
+                break;
+            }
             if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) break;
             if (effect == sd_firmware_browser_ui::EFFECT_BACK) return false;
             if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {

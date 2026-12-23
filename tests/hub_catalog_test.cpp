@@ -1,3 +1,4 @@
+#include "sd_category_hints.h"
 #include "hub_catalog.h"
 #include "hub_availability.h"
 #include "hub_browse_index.h"
@@ -1254,6 +1255,64 @@ bool sort_complete_fixture_and_capacity() {
     return true;
 }
 
+bool sd_category_hints_are_bounded_and_unambiguous() {
+    using namespace ui_present;
+    struct Files {
+        bool extra = false;
+        sdreadonly::DirectoryStatus scan_directory(const char *root, sdreadonly::DirectoryVisitor visitor, void *context) {
+            using namespace sdreadonly;
+            if (strcmp(root, "/") != 0) return DirectoryStatus::NOT_FOUND;
+            visitor(context, DirectoryEntry{"alpha.fwsc", 100, false, true});
+            visitor(context, DirectoryEntry{"beta.fwsc", 200, false, true});
+            visitor(context, DirectoryEntry{"unknown.fwsc", 100, false, true});
+            if (extra) visitor(context, DirectoryEntry{"new.fwsc", 300, false, true});
+            return DirectoryStatus::OK;
+        }
+    } files;
+    sdreadonly::FirmwareCatalog catalog;
+    catalog.scan(files);
+    CHECK(catalog.count() == 3);
+    firmware_category_ui::SdHints hints;
+    ListIcon icons[sdreadonly::MAX_CATALOG_ENTRIES] = {};
+    CHECK(!hints.copy(catalog, 1, icons));
+    hints.prepare(catalog, 1);
+    hub_catalog::HubEntry item{};
+    strcpy(item.pkg, "releases/ALPHA.FWSC");
+    strcpy(item.kind, "synth");
+    item.size = 100;
+    hints.observe(item);
+    strcpy(item.pkg, "releases/beta.fwsc");
+    strcpy(item.kind, "groove");
+    item.size = 200;
+    hints.observe(item);
+    hints.observe(item); // Duplicate same category is not ambiguous.
+    strcpy(item.kind, "drums");
+    hints.observe(item); // Conflicting metadata falls back to chip.
+    strcpy(item.pkg, "releases/unknown.fwsc");
+    item.size = 999; // Correct filename, wrong file size.
+    hints.observe(item);
+    strcpy(item.pkg, "../unknown.fwsc");
+    item.size = 100; // Unsafe path is not an eligible match.
+    hints.observe(item);
+    hints.finish(true);
+    CHECK(hints.copy(catalog, 1, icons));
+    CHECK(icons[0] == ICON_SYNTH && icons[1] == ICON_CATEGORY_CHIP && icons[2] == ICON_CATEGORY_CHIP);
+    CHECK(!hints.copy(catalog, 2, icons));
+    files.extra = true;
+    catalog.scan(files);
+    CHECK(!hints.copy(catalog, 1, icons));
+    hints.prepare(catalog, 1);
+    strcpy(item.pkg, "new.fwsc");
+    item.size = 300;
+    hints.observe(item);
+    hints.finish(false); // A short/corrupt catalogue must not expose partial results.
+    CHECK(hints.copy(catalog, 1, icons));
+    for (uint16_t j = 0; j < catalog.count(); ++j) CHECK(icons[j] == ICON_CATEGORY_CHIP);
+    hints.invalidate();
+    CHECK(!hints.copy(catalog, 1, icons));
+    return true;
+}
+
 void run(const char *name, bool (*test)()) {
     if (test()) { ++passed; printf("PASS %s\n", name); }
     else { ++failed; printf("FAIL %s\n", name); }
@@ -1281,6 +1340,7 @@ int main() {
     run("validated cache session reuse and invalidation", validated_cache_session_reuse_and_invalidation);
     run("buffered string pool validation", buffered_string_pool_validation);
     run("bounded browse index category switching", bounded_browse_index_category_switching);
+    run("SD category hints and ambiguity fallback", sd_category_hints_are_bounded_and_unambiguous);
     printf("%d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

@@ -11,9 +11,11 @@
 
 #include <M5Cardputer.h>
 #include <nvs_flash.h>
+#include <stdio.h>
 
 #include "advanced.h"
 #include "development_build.h"
+#include "diagnostic_log.h"
 #include "guided.h"
 #include "fm1_installation_ui.h"
 #include "hub.h"
@@ -45,12 +47,11 @@ void setup() {
     gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);
     usbkey::init();  // take the USB pins away from the USB PHY right away
     if (sd_mount()) {
-        File f = SD.open("/fm1/log.txt", FILE_APPEND);
-        if (f) {
-            f.printf("\n--- boot, synth rescue %s, development %s\n",
-                     APP_VERSION, development_build::IDENTIFIER);
-            f.close();
-        }
+        char boot[160];
+        const int length = snprintf(boot, sizeof boot, "\n--- boot, synth rescue %s, development %s\n",
+                                    APP_VERSION, development_build::IDENTIFIER);
+        if (length > 0 && static_cast<size_t>(length) < sizeof boot)
+            diagnostic_log::append_record(boot, static_cast<size_t>(length));
     }
 }
 

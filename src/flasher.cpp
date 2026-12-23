@@ -1,6 +1,8 @@
 #include "flasher.h"
 
 #include <M5Cardputer.h>
+#include <memory>
+#include <new>
 #include <stdio.h>
 #include <string.h>
 
@@ -17,6 +19,7 @@
 #include "operation_log_support.h"
 #include "sd_firmware_browser_ui.h"
 #include "sd_readonly.h"
+#include "sd_session_index.h"
 #include "sdcard.h"
 #include "ui.h"
 #include "writer.h"
@@ -46,12 +49,10 @@ struct SdStream : fw::Stream {
     }
 };
 
-static void scan_sd(sdreadonly::FirmwareCatalog &catalog) {
+static void scan_sd(sdreadonly::FirmwareCatalog &catalog,
+                    const sdreadonly::CatalogOptions &options) {
     catalog.clear();
     if (!sd_ready()) return;
-    sdreadonly::CatalogOptions options;
-    options.filters = sdreadonly::FILTER_BIN;
-    options.maximum_size = UINT32_MAX;
     sdreadonly::scan_firmware_catalog(&catalog, options);
 }
 
@@ -519,12 +520,45 @@ void run() {
         return;
     }
     sdreadonly::FirmwareCatalog &catalog = catalog_owner.get();
-    scan_sd(catalog);
-    const sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_BIN};
+    sdreadonly::CatalogOptions options;
+    options.filters = sdreadonly::FILTER_BIN;
+    options.maximum_size = UINT32_MAX;
+    sdreadonly::CatalogPage page;
+    auto index = sdreadonly::make_session_index();
+    uint32_t index_generation = 0;
+    const auto scan_live = [&](const sdreadonly::CatalogOptions &page_options) {
+        scan_sd(catalog, page_options);
+    };
+    const auto scan_page = [&](const sdreadonly::CatalogOptions &page_options) {
+        if (index && index_generation != sd_mount_generation()) index->invalidate();
+        if (!index) { scan_live(page_options); return; }
+        if (!index->ready()) {
+            if (!index->capture(catalog, page_options, scan_live) || !sd_ok) {
+                index.reset();
+                return;
+            }
+            index_generation = sd_mount_generation();
+        }
+        index->load_page(catalog, page_options);
+    };
+    page.first(catalog, options, scan_page);
+    sd_firmware_browser_ui::CatalogView view{&catalog, sdreadonly::FILTER_BIN,
+                                            nullptr, false, nullptr, &page};
     sd_firmware_browser_ui::State state = sd_firmware_browser_ui::initial_state(view);
-    sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
-                                         {"BACK", "DETAILS", "OPEN"},
-                                         sd_ok ? "No BIN files" : "No SD card");
+    const auto refresh = [&](const char *path) {
+        if (index) index->invalidate();
+        const bool moved_back = page.refresh(catalog, options, scan_page);
+        state = sd_firmware_browser_ui::initial_state(view,
+                    moved_back ? catalog.count() - 1 : state.selection);
+        sd_firmware_browser_ui::restore_path(&state, view, path);
+    };
+    const auto draw = [&]() {
+        view.session_index = index.get();
+        sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
+                                             {"BACK", "DETAILS", "OPEN"},
+                                             sd_ok ? "No BIN files" : "No SD card");
+    };
+    draw();
     ui::wait_released();
 
     for (;;) {
@@ -537,40 +571,46 @@ void run() {
             char selected_path[sdreadonly::MAX_CATALOG_PATH] = {};
             const sdreadonly::CatalogEntry *selected = sd_firmware_browser_ui::entry(view, state.selection);
             if (selected) snprintf(selected_path, sizeof selected_path, "%s", selected->path);
-            scan_sd(catalog);
-            sd_firmware_browser_ui::restore_path(&state, view, selected_path);
-            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
-                                                 {"BACK", "DETAILS", "OPEN"},
-                                                 sd_ok ? "No BIN files" : "No SD card");
+            refresh(selected_path);
+            draw();
             ui::wait_released();
             continue;
         }
         uint16_t selected = 0;
         const sd_firmware_browser_ui::Effect effect = sd_firmware_browser_ui::transition(
             &state, view, contextual_ui::map_key(k), &selected);
+        if (effect == sd_firmware_browser_ui::EFFECT_PREVIOUS_PAGE ||
+            effect == sd_firmware_browser_ui::EFFECT_NEXT_PAGE) {
+            const bool previous = effect == sd_firmware_browser_ui::EFFECT_PREVIOUS_PAGE;
+            char path[sdreadonly::MAX_CATALOG_PATH] = {};
+            const auto *current = sd_firmware_browser_ui::entry(view, state.selection);
+            if (current) snprintf(path, sizeof path, "%s", current->path);
+            const bool moved = page.move(catalog, options, scan_page, previous);
+            state = sd_firmware_browser_ui::initial_state(view,
+                moved ? (previous ? catalog.count() - 1 : 0) : state.selection);
+            if (!moved) sd_firmware_browser_ui::restore_path(&state, view, path);
+            draw();
+            continue;
+        }
         if (effect == sd_firmware_browser_ui::EFFECT_BACK) {
             ui::wait_released();
             return;
         }
         if (effect == sd_firmware_browser_ui::EFFECT_REDRAW) {
-            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
-                                                 {"BACK", "DETAILS", "OPEN"},
-                                                 sd_ok ? "No BIN files" : "No SD card");
+            draw();
         } else if (effect == sd_firmware_browser_ui::EFFECT_DETAILS) {
             sd_firmware_browser_ui::show_file_details(catalog.entry(selected), "Raw BIN Details");
-            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
-                                                 {"BACK", "DETAILS", "OPEN"},
-                                                 sd_ok ? "No BIN files" : "No SD card");
+            draw();
             ui::wait_released();
         } else if (effect == sd_firmware_browser_ui::EFFECT_SELECT) {
             const sdreadonly::CatalogEntry selected_entry = catalog.entry(selected);
             ui::wait_released();
+            const bool rebuild_index = index != nullptr;
+            index.reset();  // The optional browsing allocation is never held during a write.
             flash_path(selected_entry.path);
-            scan_sd(catalog);
-            sd_firmware_browser_ui::restore_path(&state, view, selected_entry.path);
-            sd_firmware_browser_ui::draw_browser("Advanced Raw BIN", view, state,
-                                                 {"BACK", "DETAILS", "OPEN"},
-                                                 sd_ok ? "No BIN files" : "No SD card");
+            if (rebuild_index) index = sdreadonly::make_session_index();
+            refresh(selected_entry.path);
+            draw();
             ui::wait_released();
         }
     }

@@ -10,11 +10,10 @@ validation, target checks and every firmware-writing safety gate remain in force
 
 ### Current position and evidence limits
 
-- Current implemented development source: `9.0.0-r27`.
-- `APP_VERSION` remains `0.2.0`; no public 9.0.0 release is claimed.
-- This revision corrects version-encoded community FWSC classification while
-  retaining the existing creator-origin acquisition, package validation and
-  installation safety boundaries. No Hub acquisition or write-authority change.
+- Current implemented development source: `9.0.0-r34`.
+- Public beta candidate version: `1.0.0-beta`. The Home header displays
+  `1.0.0 Beta`; the internal development identifier remains separate.
+- No public release or hardware validation of r34 is claimed.
 - Owner-run r1 compilation recorded RAM use of 142,760 / 327,680 bytes (43.6%)
   and flash use of 1,701,331 / 3,342,336 bytes (50.9%). These are confirmed r1
   compile metrics, not r2 measurements or physical acceptance evidence.
@@ -33,6 +32,136 @@ validation, target checks and every firmware-writing safety gate remain in force
   remount/generation changes, RAM catalogue release and access failures. The development
   identifier for those corrections was `9.0.0-r2`.
 
+
+### Task 9.0.0-r34 — First beta version branding
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Set the public application version to `1.0.0-beta` and show
+  `1.0.0 Beta` on Home. Retain the internal revision in diagnostics.
+- Account for the longer human-readable version in the existing Home
+  header and update the focused label and geometry regression checks.
+- No changes to firmware management, safety, Hub or diagnostic behaviour.
+
+### Task 9.0.0-r33 — Bounded general diagnostic logs
+
+**Status: IMPLEMENTED / OWNER VERIFIED ON-CARD ROTATION**
+
+- The general diagnostic log was append-only. The owner's 23 December
+  log is 1,125,520 bytes; it has no existing size or age retention limit.
+- Route boot markers and normal diagnostic lines through a shared writer.
+  Limit the active log to 2 MiB, rotating to `/fm1/log.previous.txt`
+  before an append would exceed the limit. Keep one previous archive;
+  normal combined diagnostic storage is at most 4 MiB. An existing legacy
+  log already larger than 2 MiB is archived intact once rather than silently
+  discarded, then replaced on the next rotation.
+- Close files before remove/rename; only the reserved diagnostic log paths
+  are affected. If rotation or an SD write fails, do not extend the full
+  log. Console, serial and the independent latest-20 installation-attempt
+  log retention remain unchanged. New rotated logs include a build marker.
+- Host regressions exercise exact limits, repeated rotation, failures,
+  legacy oversized input and directory protection. On 23 December the
+  owner reported successful rotation and showed a 2 MB previous archive
+  and a new 113-byte active log; full failure-path hardware coverage is
+  not implied.
+
+### Task 9.0.0-r32 — Responsive SD library scrolling
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Owner verified r31 loads successive 48-file pages; a subsequent page takes
+  about two or three seconds and shows the catalogue loading screen.
+- Capture one compact RAM-only session index during the existing directory
+  scan. Store each exact path and size once with descriptive category and
+  favourite flags. Read the Hub's cached category data once per index build;
+  compute favourites using the existing exact size and digest rules.
+- Reuse the r31 bounded page/view and navigation logic against the snapshot:
+  page transitions and filtering need no new SD reads or loading screen.
+  The counter shows the actual position and total in the current indexed view.
+- The optional index is capped at 512 records and a 16 KiB path pool, with
+  heap headroom checks. If unavailable, incomplete or over either bound, keep
+  live r31 pagination with no loss of eligible files. Release the index when
+  the browser leaves or before Raw BIN installation, and rebuild following
+  deletion, explicit Raw BIN refresh/return or SD generation change. The
+  snapshot never authorises installation, deletion or package identity.
+- Regression checks cover both extension filters across multiple pages,
+  one actual directory pass, exact counters, category conflicts, favourites,
+  deletion invalidation and both overflow bounds. Timing and RAM headroom
+  on actual Cardputer ADV hardware remain to be verified.
+- Owner reported the indexed scrolling was much better on r32. The supplied
+  23 December log confirms five consecutive r32 downloads including Guru-600,
+  all with SHA-256 success; after each attempt free heap returned to 83,088
+  bytes and largest block to 38,900. No progressive loss in that sequence.
+  This is encouraging physical acceptance evidence, not proof that every
+  intermittent failure or every hardware variant has been eliminated.
+
+### Task 9.0.0-r31 — Full SD installer browsing
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Owner reproduced the SD FWSC list stopping at gabare-0.15.fwsc in both r29
+  and r30 despite further files being present on the card. The installer used
+  the bounded 48-entry catalogue without the existing Inspector page cursors.
+- Both the FWSC and Advanced Raw BIN installers now scroll forward/reverse
+  across bounded pages, with an inclusive anchor for rescans and later retry
+  paths. Preserve extension/size/eligibility filters, exact selected paths,
+  favourites, category hints, and existing deletion and install safety gates.
+  The retained catalogue size is unchanged; no full-directory RAM allocation.
+- Host regressions exercise multiple pages, mixed roots, boundary navigation,
+  later retry paths, deletion/rescans and favourite filters. Owner-run tests,
+  build and physical scrolling/selection/deletion checks remain required.
+
+### Task 9.0.0-r30 — Hub HTTPS allocation failure recovery
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Owner's r28 log records Guru-600 1.9.0 GET failing after an authenticated
+  redirect (SSL -32512; 78,272 bytes free, largest block 32,756). A subsequent
+  Arctic Scream download and a later Guru-600 download succeeded. The log
+  establishes allocation failure, not a confirmed leak or fragmentation cause.
+- Release the preceding HTTP/TLS connection before allocating redirect scratch,
+  and release scratch before opening the redirected handshake. Record free
+  heap and largest block before GET, after redirect teardown and after each
+  complete firmware request attempt.
+- Permit at most one fresh authenticated retry of the original route for a
+  pre-transfer negative GET, including memory allocation failure. Certificate
+  errors, unsafe/over-limit redirects, server responses and SD/transfer/hash
+  failures are not retried. No change to the trusted origins, redirect limits,
+  size/SHA-256 checks, safe promotion, catalogue reservation or install gates.
+- Wrap terminal transfer details within the existing screen without covering
+  the name or footer. Focused host checks cover the retry policy and message fit.
+  Owner must run tests/build and repeated uncached downloads on actual hardware;
+  the intermittent allocation failure cannot be declared fixed by source alone.
+- Owner subsequently reported all 42 focused host checks passed, successful
+  compilation/export and seven or eight consecutive successful Hub downloads.
+  The Guru-600 uncached retest was interrupted by the separate SD list bug;
+  extended physical validation of the intermittent TLS failure remains pending.
+
+### Task 9.0.0-r29 — Lucide category artwork and Hub tiles
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Replace the hand-drawn category glyphs with 14-pixel antialiased Lucide
+  coverage masks, retaining row text colour, alignment and favourite star.
+- Display the same icons beside counts on the six Hub category tiles.
+  Chords+ uses the chord/music icon; All uses layers. Preserve generic
+  inspector artwork and existing category matching, browsing and safety logic.
+- Include upstream icon sources, licences and reproducible mask generator.
+
+### Task 9.0.0-r28 — Firmware category icons
+
+**Status: IMPLEMENTED / HOST AND PHYSICAL VALIDATION PENDING**
+
+- Six compact original category icons (synth, groovebox, drums, tracker, chords,
+  tools) plus the existing generic chip for other/unknown. The solid favourite
+  star overrides the category in both Hub and SD; fixed row alignment, theme,
+  right-hand labels and action bars remain unchanged.
+- SD uses optional read-only cached Hub filename/size category hints, batched
+  in one pass for the retained normal list and reused on filter switches.
+  Ambiguous/missing/invalid hints fall back to the chip; favourites-only needs
+  no lookup. No new firmware hashes, network requests, cache repairs or writes.
+- Metadata hints never grant installation authority. Preserve Inspector and
+  BIN browsing and all existing installer, favourites and transport behaviour.
 
 ### Task 9.0.0-r27 — Favourites responsiveness
 

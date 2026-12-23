@@ -8,8 +8,8 @@
 #include "battery_policy.h"
 #include "battery_ui.h"
 #include "branding_ui.h"
-#include "development_build.h"
 #include "inspector_fonts.h"
+#include "firmware_category_ui.h"
 #include "ui.h"
 
 namespace ui_present {
@@ -32,7 +32,18 @@ static void lcd_pixel(void *, int16_t x, int16_t y, uint16_t color) { lcd.writeP
 
 static const ui_type::Surface SURFACE = {SCREEN_WIDTH, SCREEN_HEIGHT, nullptr, lcd_pixel};
 
-static void draw_icon(ListIcon icon, int x, int y, uint16_t color) {
+static void draw_icon(ListIcon icon, int x, int y, uint16_t color, uint16_t background) {
+    const uint8_t *mask = firmware_category_ui::icon_mask(icon);
+    if (mask) {
+        for (uint8_t row = 0; row < firmware_category_ui::ICON_CELL; ++row) {
+            for (uint8_t col = 0; col < firmware_category_ui::ICON_CELL; ++col) {
+                const uint8_t coverage = firmware_category_ui::icon_coverage(mask, row, col);
+                if (coverage) lcd.writePixel(x + col, y + row,
+                    ui_type::blend_rgb565(color, background, coverage));
+            }
+        }
+        return;
+    }
     switch (icon) {
         case ICON_INSTALL:
             lcd.fillTriangle(x, y, x, y + 12, x + 10, y + 6, color);
@@ -202,7 +213,7 @@ void branded_instrument_header() {
     const int build_x = branding_ui::TITLE_X + title_width + branding_ui::BUILD_GAP;
     fitted_text(inspector_fonts::Barlow15, build_x, branding_ui::BUILD_Y,
                 branding_ui::BUILD_RIGHT - build_x,
-                development_build::IDENTIFIER, COLOR_PALE_TEAL, COLOR_DARK_ORANGE);
+                branding_ui::RELEASE_LABEL, COLOR_PALE_TEAL, COLOR_DARK_ORANGE);
     draw_battery(COLOR_DARK_ORANGE);
     header_visible = true;
     header_background = COLOR_DARK_ORANGE;
@@ -235,7 +246,7 @@ void list_row(int x, int y, int width, int height, const char *label, bool selec
     const int icon_x = x + 5;
     const int icon_y = y + (height - 14) / 2;
     const int label_x = icon == ICON_NONE ? x + 5 : x + 24;
-    draw_icon(icon, icon_x, icon_y, foreground);
+    draw_icon(icon, icon_x, icon_y, foreground, background);
     const int secondary_width = secondary && secondary[0]
                                     ? ui_type::text_width(inspector_fonts::Barlow15, secondary, 0) : 0;
     const int label_width = width - (label_x - x) - secondary_width - (secondary_width ? 12 : 5);
@@ -246,7 +257,7 @@ void list_row(int x, int y, int width, int height, const char *label, bool selec
 }
 
 void instrument_tile(int x, int y, int width, int height, const char *label,
-                     const char *metadata, bool selected) {
+                     const char *metadata, bool selected, ListIcon icon) {
     const uint16_t background = selected ? COLOR_INSTRUMENT_SELECTED : COLOR_DARK_TEAL;
     const uint16_t primary = selected ? COLOR_SELECTED_TEXT : COLOR_PALE_ORANGE;
     const uint16_t secondary = selected ? COLOR_SELECTED_TEXT : COLOR_PALE_TEAL;
@@ -256,8 +267,9 @@ void instrument_tile(int x, int y, int width, int height, const char *label,
         text_right(inspector_fonts::Barlow15, x + width - 5, y + 1, metadata,
                    secondary, background);
     }
-    fitted_text(inspector_fonts::BarlowMedium18, x + 5, y + 14, width - 10,
-                label, primary, background);
+    if (icon != ICON_NONE) draw_icon(icon, x + 5, y + 1, primary, background);
+    fitted_text(inspector_fonts::BarlowMedium18, x + 5, y + (icon == ICON_NONE ? 14 : 15),
+                width - 10, label, primary, background);
 }
 
 void instrument_body_line(int y, const char *value, uint16_t color) {

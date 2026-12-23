@@ -180,6 +180,8 @@ GithubResponse github_response(int http_code, const char *rate_limit_remaining) 
 
 bool certificate_error(int ssl_code, const char *ssl_message) {
     if (!ssl_code) return false;
+    // MBEDTLS_ERR_X509_CERT_VERIFY_FAILED, even if the error text is absent.
+    if (ssl_code == -0x2700) return true;
     return contains_ignore_case(ssl_message, "certificate") ||
            contains_ignore_case(ssl_message, "x509") ||
            contains_ignore_case(ssl_message, "verify");
@@ -188,6 +190,14 @@ bool certificate_error(int ssl_code, const char *ssl_message) {
 bool memory_error(int http_code, const char *ssl_message) {
     return http_code == -8 || contains_ignore_case(ssl_message, "alloc") ||
            contains_ignore_case(ssl_message, "memory");
+}
+
+bool retry_firmware_get(int http_code, int ssl_code, const char *ssl_message,
+                        bool retry_available) {
+    return retry_available && http_code < 0 &&
+           http_code != GITHUB_GET_UNSAFE_REDIRECT &&
+           http_code != GITHUB_GET_REDIRECT_LIMIT &&
+           !certificate_error(ssl_code, ssl_message);
 }
 
 }  // namespace hub_security

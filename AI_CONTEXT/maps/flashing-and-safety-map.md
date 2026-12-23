@@ -77,25 +77,24 @@ Includes: `stddef.h`, `stdint.h`, `contextual_ui.h`, `ui_typography.h`
 - L114: `bool details_back_requested(int key);`
 - L117: `void draw_progress(const ProgressPresentation &presentation, bool low_battery = false);`
 
-### `src/flasher.cpp` (579 lines)
-Includes: `flasher.h`, `M5Cardputer.h`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`, `firmware_catalog_owner.h`, `firmware_dispatch.h`
-- L24: `namespace flasher {`
-- L31: `struct SdStream : fw::Stream {`
-- L33: `bool open(const char *path) {`
-- L39: `void close() {`
-- L42: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
-- L49: `static void scan_sd(sdreadonly::FirmwareCatalog &catalog) {`
-- L58: `static bool key_poll(const usbkey::KeyStats *) {`
-- L70: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
-- L78: `static void compare_progress(uint32_t done, uint32_t total) {`
-- L82: `static void write_progress(uint32_t done, uint32_t total) {`
-- L88: `static int wait_choice(const char *keys) {`
-- L151: `struct FlashSourceCtx {`
-- L156: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
-- L165: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
-- L475: `void flash_path(const char *path) {`
-- L479: `void flash_path(const char *path, FirmwareSource source) {`
-- L509: `void run() {`
+### `src/flasher.cpp` (619 lines)
+Includes: `flasher.h`, `M5Cardputer.h`, `memory`, `new`, `stdio.h`, `string.h`, `backup_recovery_ui.h`, `battery_monitor.h`, `battery_protection.h`, `engine.h`
+- L27: `namespace flasher {`
+- L34: `struct SdStream : fw::Stream {`
+- L36: `bool open(const char *path) {`
+- L42: `void close() {`
+- L45: `bool read_at(uint32_t offset, uint8_t *buf, size_t len) override {`
+- L59: `static bool key_poll(const usbkey::KeyStats *) {`
+- L71: `static void backup_progress(engine::BackupStage stage, uint32_t done, uint32_t total) {`
+- L79: `static void compare_progress(uint32_t done, uint32_t total) {`
+- L83: `static void write_progress(uint32_t done, uint32_t total) {`
+- L89: `static int wait_choice(const char *keys) {`
+- L152: `struct FlashSourceCtx {`
+- L157: `static bool flash_read_sector(void *ctx_ptr, uint32_t addr, uint8_t out[writer::SECTOR], char *err, size_t errlen) {`
+- L166: `static void flash_selected(const sdreadonly::CatalogEntry &entry) {`
+- L476: `void flash_path(const char *path) {`
+- L480: `void flash_path(const char *path, FirmwareSource source) {`
+- L510: `void run() {`
 
 ### `src/flasher.h` (20 lines)
 - L9: `namespace flasher {`
